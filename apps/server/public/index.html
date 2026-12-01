@@ -455,6 +455,10 @@
   .badge.health.stale, .badge.health.moved { background: var(--accent-soft); color: var(--muted); }
   .stars { color: var(--star); }
   .rating { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .rating-btn { all: unset; font-size: 12px; color: var(--accent); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+  .rating-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .ai-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; background: var(--bg); font-size: 13px; }
+  .ai-banner span { flex: 1; min-width: 200px; }
   .rating.must { color: var(--star); font-weight: 600; }
   .rating .ico { width: 13px; height: 13px; fill: currentColor; vertical-align: -2px; margin-right: 2px; }
   .worth-must-see { color: var(--star); }
@@ -527,14 +531,16 @@
     main { padding: 12px 12px calc(40px + env(safe-area-inset-bottom)); gap: 10px; }
     .card { padding: 13px 14px; }
     .top { padding-right: 0; }
-    .tools { position: static; justify-content: flex-end; margin: 4px -6px -8px 0; }
+    /* The tool row shares the meta line instead of adding a mostly empty row under every card. */
+    .tools { position: absolute; top: auto; right: 6px; bottom: 4px; margin: 0; }
+    .card .meta { padding-right: 184px; min-height: 44px; align-content: center; }
     .card ul { padding-left: 18px; }
   }
   /* Card list: a thumbnail, the name, the one-liner and what you would see. Everything else lives in the modal. */
   .card { cursor: pointer; }
   .crow { display: flex; gap: 14px; align-items: flex-start; }
   .cbody { flex: 1; min-width: 0; }
-  .thumb { position: relative; flex: 0 0 132px; height: 88px; border-radius: 10px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
+  .thumb { position: relative; flex: 0 0 132px; aspect-ratio: 3 / 2; align-self: flex-start; border-radius: 10px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
   .thumb .more-pics { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 12px; font-weight: 600; }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb .play, .g-slide .play { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
@@ -587,7 +593,7 @@
   .g-th.on { border-color: var(--accent); opacity: 1; }
   .g-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
   @media (max-width: 720px) {
-    .thumb { flex-basis: 96px; height: 72px; }
+    .thumb { flex-basis: 96px; }
     .crow { gap: 10px; }
     dialog.mdl { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; transition: transform .2s ease; }
     .md-handle { display: block; position: absolute; left: 50%; top: 6px; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--line); }
@@ -598,6 +604,14 @@
   }
   @media (prefers-reduced-motion: reduce) { dialog.mdl { transition: none; } }
   @media (prefers-reduced-motion: reduce) { .card, .swipe, .toast, nav, .scrim, nav .twist, .mnode, .mnode .tw, .tool { transition: none !important; } }
+  /* Touch: every tap target is at least 44px (WCAG 2.5.5). Last in the sheet so it wins over the base sizes above. */
+  @media (pointer: coarse) {
+    .btn, .keyrow .btn, .chip, .tabs button, select, .lang, .set-row input:not([type="checkbox"]), .hbtn, .crumb, .tool, .rating-btn, .hint.corrected button { min-height: 44px; }
+    .tool, .hbtn { min-width: 44px; }
+    .tool { width: 44px; height: 44px; }
+    .rating-btn { display: inline-flex; align-items: center; }
+    input[type="checkbox"] { width: 22px; height: 22px; }
+  }
 </style>
 </head>
 <body>
@@ -795,7 +809,7 @@
       kind: "Kind", switchTo: "中文", nav: "Views and categories",
       stats: (n, s) => `${n} ${n === 1 ? "item" : "items"} · shared ${s}×`, shared: (n) => `shared ${n}×`,
       empty: "Nothing here yet.", emptyStart: "Nothing here yet. Paste a link below to start — or save one with the Chrome extension, or run npx driftnet add <link>.",
-      noMatch: (q, v) => `No cards match “${q}” in ${v}.`, searchAll: "Search everything", searchIn: (v) => `Search ${v}…`,
+      noMatch: (q, v) => `No cards match “${q}” in ${v}.`, searchAll: "Search everything", clearSearch: "Clear search", searchIn: (v) => `Search ${v}…`,
       showingFor: (c) => `Showing results for “${c}”`, searchInstead: (q) => `search for “${q}” instead`,
       addTitle: "Add a link", addHelp: "A link to a tool, post or video (example.com works too)", addThis: (u) => `Add this link: ${u}`, kAdd: "Add a link",
       addedAlready: "Already saved — here it is", addNothing: "No link found in that.", noSuggestion: "No suggestion for this card — press m to pick a folder", emptyFav: "No favorites yet — swipe a card right, or tap the star.",
@@ -804,7 +818,7 @@
       kind1: { repo: "Repo", product: "Product", video: "Video", article: "Article", post: "Post", other: "Other" },
       worth: { skip: "skip", low: "low", normal: "worth a look", "must-see": "must-see" },
       flags: { injection: "prompt injection", "hidden-chars": "hidden characters", "low-reputation": "low-reputation source", "video-read": "read from video", "video-captions": "video captions", "video-ocr": "video on-screen text", "video-speech": "video speech", "video-watch": "watched by the model", "video-vision": "frames seen by the model" },
-      pending: "waiting for a summary", noModel: "no summary — no model set up", enrichedBy: (a) => `summary by ${a}`,
+      pending: "waiting for a summary", noModel: "no summary — no model set up", noModelTip: "Open Settings to enable a model for summaries", aiBannerText: "Summaries are off: no AI model is set up yet. Open Settings → AI to enable a model detected on this computer.", aiBannerOpen: "Set up AI", aiBannerDismiss: "Dismiss", enrichedBy: (a) => `summary by ${a}`,
       favorite: "Add to favorites", unfavorite: "Remove from favorites", remove: "Move to trash", restore: "Restore",
       swipeFav: "Favorite", swipeUnfav: "Unfavorite", swipeTrash: "Remove", swipeRestore: "Restore",
       removed: (n) => `“${n}” moved to the trash`, restored: (n) => `“${n}” restored`, faved: (n) => `“${n}” added to favorites`,
@@ -919,7 +933,7 @@
         passwordWarn: "Anyone with this password can add, move and delete in your catalogue. Don't reuse a password from elsewhere, and don't paste it into public chats.",
         accessMode: "Who can read", accessChoices: { "": "Anyone who can reach this page", public: "Anyone who can reach this page", private: "Only with the password or the share key" },
         shareKey: "Read-only share key", shareKeyHelp: "For AIs that can only open links (ChatGPT, Grok, Claude.ai): they can read your catalogue (notes included), nothing more. If it leaks, make a new one.",
-        newShareKey: "New key", noShareKey: "No share key yet.",
+        newShareKey: "Replace key", shareKeySure: "Click again: the old key stops working", langPlaceholder: "Default: English", noShareKey: "No share key yet.",
         agentTokens: "Agent tokens", agentTokensHelp: "One key per agent instead of the admin password. A write token can add, move and tidy; a read token can only look. Revoke one and only that agent is cut off; changing the admin password doesn't affect them.",
         tokName: "Agent name", tokScope: "Access", tokScopes: { write: "Read and write", read: "Read only" }, tokCreate: "Create token",
         tokNew: "New token for “{name}”", tokNewWarn: "Copy it now. It will not be shown again; only a fingerprint is kept.",
@@ -1769,7 +1783,7 @@
         if (s.choices) input = `<select data-key="${s.key}" ${dis}>${s.choices.map((c) => opt(c, st.choices[s.key]?.[c] ?? c, s.value ?? "")).join("")}</select>`;
         else if (s.multiline) input = `<textarea data-key="${s.key}" rows="3" ${dis}>${esc(s.value)}</textarea>`;
         else if (s.secret) input = `<input data-key="${s.key}" type="password" autocomplete="off" placeholder="${esc(s.set ? st.keep : st.unset)}" ${dis}>`;
-        else input = `<input data-key="${s.key}" value="${esc(s.value)}" autocomplete="off" ${dis}>`;
+        else input = `<input data-key="${s.key}" value="${esc(s.value)}" autocomplete="off" ${s.key === "DRIFTNET_LANGUAGE" ? `placeholder="${esc(st.langPlaceholder)}"` : ""} ${dis}>`;
         return `<label class="set-row"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ""}<small class="envname">${esc(s.key)}</small></label>`;
       };
       const group = (g) => `<fieldset class="set-group"><legend>${esc(st[g])}</legend>${serverSettings.settings.filter((s) => s.group === g).map(field).join("")}</fieldset>`;
@@ -1870,10 +1884,12 @@
     GOOGLE_CLOUD_PROJECT: "vertex", DRIFTNET_VERTEX_CREDENTIALS: "vertex" };
   const AI_ADVANCED = ["TYPESAFE_API_KEY", "GITHUB_TOKEN", "DRIFTNET_EMBED", "DRIFTNET_EMBED_PROVIDER", "DRIFTNET_EMBED_MODEL", "DRIFTNET_EMBED_BASE_URL",
     "DRIFTNET_EMBED_API_KEY", "DRIFTNET_EMBED_FLOOR", "DRIFTNET_YTDLP", "DRIFTNET_FFMPEG", "DRIFTNET_TESSERACT", "DRIFTNET_WHISPER", "DRIFTNET_YTDLP_COOKIES", "DRIFTNET_YTDLP_IMPERSONATE"];
+  // Rarely needed knobs: kept out of the first screen of Settings › AI.
+  const AI_ADVANCED_EXTRA = ["DRIFTNET_JUDGE", "DRIFTNET_BLOCK_DOMAINS", "DRIFTNET_LINKS_PER_MESSAGE", "DRIFTNET_LINKS_PER_HOUR", "DRIFTNET_HEALTH", "DRIFTNET_VIDEO", "DRIFTNET_VIDEO_FRAMES"];
   let detectedAi = [];
   function aiPanel(sv, field) {
     const st = T().st, all = sv.settings;
-    const adv = new Set(AI_ADVANCED);
+    const adv = new Set([...AI_ADVANCED, ...AI_ADVANCED_EXTRA]);
     if (all.find((x) => x.key === "DRIFTNET_JUDGE")?.value !== "rules") adv.add("DRIFTNET_JUDGE_RULES");
     const row = (s, n) => field(s).replace('<label class="set-row"', `<label class="set-row" data-n="${n}"${PROVIDER_FIELDS[s.key] ? ` data-for="${PROVIDER_FIELDS[s.key]}"` : ""}`);
     const pick = (test) => all.map((s, n) => (test(s) ? row(s, n) : "")).join("");
@@ -2269,9 +2285,14 @@
       await navigator.clipboard?.writeText(i.value).catch(() => {});
       toast(st.genCopied);
     } else if (b.id === "ac-newkey") {
-      // Whatever was typed (a new password, private reading) is saved first, not thrown away.
-      if (!(await saveSettings())) return;
-      if (await adminFetch("/api/read-key", "POST", {})) openSettings();
+      const regen = async () => {
+        // Whatever was typed (a new password, private reading) is saved first, not thrown away.
+        if (!(await saveSettings())) return;
+        if (await adminFetch("/api/read-key", "POST", {})) openSettings();
+      };
+      // An existing key stops working when replaced: ask twice. The first key needs no confirmation.
+      if ($("ac-key")) return confirmClick(b, st.shareKeySure, regen);
+      return regen();
     } else if (b.id === "at-create") {
       const name = $("at-name").value.trim();
       if (!name) { $("st-error").textContent = st.tokNameNeeded; return; }
@@ -2951,7 +2972,7 @@
     $("md-scroll").innerHTML = `${galleryHtml(i)}
       <h3 id="md-title"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a></h3>
       <p class="md-sub"><span class="badge folder" style="--c:${folderColor(i.category)}">${esc(folderPath(i.category))}</span>
-        <span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>
+        ${i.worth === "normal" ? "" : `<span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>`}
         ${healthBadge(i)}${starsHtml(i)}
         <span>#${i.id} · ${esc(t.kind1?.[i.kind] ?? t.kinds[i.kind] ?? i.kind)}</span></p>
       ${s?.oneLiner ? `<p class="md-one">${esc(s.oneLiner)}</p>` : ""}
@@ -3775,13 +3796,17 @@
         <div class="onboard-card"><h3>${ic("plug")} ${esc(t.obConnTitle)}</h3><p>${esc(t.obConnDesc)}</p>
           <div class="onboard-acts"><button class="btn" type="button" data-connect-empty>${ic("plug")} ${esc(t.obConnBtn)}</button></div></div>
       </div></div>${templateChooser(t)}`;
+    // One-time, dismissible hint when cards are waiting but no summary model is configured.
+    const aiBanner = role === "admin" && !summaries && items.some((x) => x.pending) && store.get("driftnet-ai-banner") !== "dismissed"
+      ? `<div class="ai-banner" role="note"><span>${esc(t.aiBannerText)}</span><button type="button" class="btn primary compact" data-open-ai>${esc(t.aiBannerOpen)}</button><button type="button" class="btn compact" data-ai-banner-dismiss>${esc(t.aiBannerDismiss)}</button></div>` : "";
     $("list").innerHTML = items.length
-      ? fixed + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
+      ? aiBanner + fixed + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
       : state.q
         // Searching found nothing: say so (not "Inbox zero"), and offer the whole catalogue when only part of it was searched.
-        ? `<div class="empty nomatch"><span>${esc(t.noMatch(state.q, viewName()))}</span>${scoped ? `<button class="btn" type="button" data-search-all>${esc(t.searchAll)}</button>` : ""}${addQ}</div>`
+        ? `<div class="empty nomatch"><span>${esc(t.noMatch(state.q, viewName()))}</span>${scoped ? `<button class="btn" type="button" data-search-all>${esc(t.searchAll)}</button>` : ""}<button class="btn" type="button" data-clear-search>${esc(t.clearSearch)}</button>${addQ}</div>`
         : `<div class="empty first">${fresh ? onboardHtml : `<span>${esc(empty)}</span>`}</div>`;
     $("list").querySelector("[data-add-q]")?.addEventListener("click", (e) => { const b = e.currentTarget; b.disabled = true; addUrl(state.q).then(() => { if (b.isConnected) b.disabled = false; }); });
+    $("list").querySelector("[data-clear-search]")?.addEventListener("click", () => { $("q").value = ""; state.q = ""; load(); $("q").focus(); });
     $("list").querySelector("[data-search-all]")?.addEventListener("click", () => { Object.assign(state, { view: "all", category: "", kind: "" }); load(); });
     $("list").querySelector("[data-search-exact]")?.addEventListener("click", () => { exactQ = state.q; render(); });
     watchMore();
@@ -3854,8 +3879,8 @@
             <div class="top">
               <a class="name" id="name-${i.id}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s?.name ?? i.title)}</a>
               <span class="badge folder" style="--c:${folderColor(i.category)}">${esc(catLabel(i.category))}</span>
-              <span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>
-              ${i.pending ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>` : ""}
+              ${i.worth === "normal" ? "" : `<span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>`}
+              ${i.pending ? (summaries || role !== "admin" ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>` : `<button type="button" class="rating rating-btn" data-open-ai title="${esc(t.noModelTip)}">${esc(t.noModel)}</button>`) : ""}
               ${healthBadge(i)}
             </div>
             ${s ? `<p>${esc(s.oneLiner)}</p>` : ""}
@@ -4109,6 +4134,8 @@
   }
   $("list").addEventListener("click", (e) => {
     // With cards selected a click picks or drops the card; Shift-click selects a range. Links and buttons don't fire meanwhile.
+    if (e.target.closest("[data-ai-banner-dismiss]")) { store.set("driftnet-ai-banner", "dismissed"); e.target.closest(".ai-banner")?.remove(); return; }
+    if (e.target.closest("[data-open-ai]")) return openSettings(false, "ai");
     const sw = e.target.closest(".swipe");
     if (sw && role === "admin" && (e.shiftKey || selected.size) && !e.target.closest(".tool, .link-btn, .chip")) {
       e.preventDefault();

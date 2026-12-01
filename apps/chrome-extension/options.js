@@ -1,6 +1,8 @@
 const t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
 const $ = (id) => document.getElementById(id);
 
+document.documentElement.lang = chrome.i18n.getUILanguage();
+
 for (const [id, key] of [["title", "settingsTitle"], ["serverLabel", "serverUrl"], ["serverHint", "serverHint"],
   ["tokenLabel", "token"], ["save", "save"], ["privacy", "privacy"]]) $(id).textContent = t(key);
 

@@ -1,9 +1,9 @@
 :root {
-  --bg: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e4e4df; --accent: #2f6fdb; --ok: #2e7d32; --err: #c62828;
+  --bg: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e4e4df; --accent: #2f6fdb; --on-accent: #ffffff; --ok: #2e7d32; --err: #c62828;
   font-family: ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #1b1b1a; --text: #ececea; --muted: #9a9a94; --line: #2d2d2b; --accent: #7aa7ff; --ok: #81c784; --err: #ef9a9a; }
+  :root { --bg: #1b1b1a; --text: #ececea; --muted: #9a9a94; --line: #2d2d2b; --accent: #7aa7ff; --on-accent: #0b1220; --ok: #81c784; --err: #ef9a9a; }
 }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
 a { color: var(--accent); }
@@ -19,5 +19,6 @@ ul { margin: 6px 0; padding-left: 18px; }
 label { display: block; font-weight: 600; margin-top: 16px; }
 input { width: 100%; box-sizing: border-box; padding: 8px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; }
 .hint, .privacy { color: var(--muted); font-size: 13px; }
-button { margin-top: 18px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { margin-top: 18px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
 #result { margin-top: 12px; }
