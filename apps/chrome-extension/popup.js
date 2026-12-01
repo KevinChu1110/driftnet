@@ -2,6 +2,7 @@ const t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", ...(cls ? { className: cls } : {}) });
 
+document.documentElement.lang = chrome.i18n.getUILanguage();
 $("settings").textContent = t("openSettings");
 
 /** Category display names come from the server, in the browser's language. */

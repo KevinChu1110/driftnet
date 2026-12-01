@@ -19,5 +19,6 @@ ul { margin: 6px 0; padding-left: 18px; }
 label { display: block; font-weight: 600; margin-top: 16px; }
 input { width: 100%; box-sizing: border-box; padding: 8px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; }
 .hint, .privacy { color: var(--muted); font-size: 13px; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button { margin-top: 18px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
 #result { margin-top: 12px; }
