@@ -10,6 +10,7 @@ export const COMMANDS: Record<string, string[]> = {
   restore: ["--print-settings"],
   completion: [],
   status: ["--url", "--token"],
+  lint: ["--json", "--limit"],
   init: ["--client", "--remote", "--token", "--yes", "--dry-run"],
   service: ["install", "uninstall", "status", "--dry-run"],
   help: [],

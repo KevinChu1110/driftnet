@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createDriftnet, formatLint, lintCatalogue } from "@driftnet/core";
+import { createMcpServer } from "../src/mcp.ts";
+import { HANDLERS } from "../src/cli/commands.ts";
+
+const home = mkdtempSync(join(tmpdir(), "driftnet-lint-"));
+const dn = createDriftnet({ DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" });
+const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
+const sum = (name: string) => ({ name, oneLiner: "x", highlights: [], useCases: [], tags: [] });
+const add = (url: string, title: string, summary: ReturnType<typeof sum> | null = sum(title)) =>
+  dn.store.upsert({ url, aliases: [], title, judgement, summary, flags: [], source: "s" });
+
+async function connect(readOnly = false) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(dn, "test", readOnly ? { readOnly: true } : {}).connect(a);
+  const client = new Client({ name: "t", version: "0" });
+  await client.connect(b);
+  return client;
+}
+const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
+
+test("driftnet_save_note stores a note that points at cards and a folder, and rejects unknown ones", async () => {
+  const one = add("https://note.test/one", "One");
+  const two = add("https://note.test/two", "Two");
+  const client = await connect();
+  const tool = (await client.listTools()).tools.find((t) => t.name === "driftnet_save_note")!;
+  assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+  const folder = Object.keys(dn.categories)[0]!;
+  const r = await client.callTool({ name: "driftnet_save_note", arguments: { title: "Compared", body: "A beats B.", item_ids: [one.id, two.id, one.id], folder } });
+  assert.equal(r.isError, undefined);
+  const { id } = r.structuredContent as { id: number };
+  const note = dn.store.getNote(id)!;
+  assert.equal(note.title, "Compared");
+  assert.match(note.body, /^A beats B\.\n\n---\nRelated: #\d+ #\d+\nFolder: /);
+  assert.equal(note.body.match(new RegExp(`#${one.id}\\b`, "g"))?.length, 1, "repeated ids count once");
+
+  const before = dn.store.listNotes().length;
+  const badItem = await client.callTool({ name: "driftnet_save_note", arguments: { title: "t", body: "b", item_ids: [999999] } });
+  assert.equal(badItem.isError, true);
+  assert.match(text(badItem), /No item 999999; nothing saved/);
+  assert.equal((await client.callTool({ name: "driftnet_save_note", arguments: { title: "t", body: "b", folder: "nope" } })).isError, true);
+  dn.store.setTrashed(two.id, true);
+  assert.equal((await client.callTool({ name: "driftnet_save_note", arguments: { title: "t", body: "b", item_ids: [two.id] } })).isError, true, "trashed counts as missing");
+  assert.equal(dn.store.listNotes().length, before, "a refused note leaves nothing behind");
+
+  const plain = await client.callTool({ name: "driftnet_save_note", arguments: { title: "Plain", body: "just text" } });
+  assert.equal(dn.store.getNote((plain.structuredContent as { id: number }).id)!.body, "just text");
+  await client.close();
+});
+
+test("a read-only session gets neither tool; lint is annotated read-only", async () => {
+  const ro = await connect(true);
+  const names = (await ro.listTools()).tools.map((t) => t.name);
+  assert.ok(!names.includes("driftnet_save_note") && !names.includes("driftnet_lint"));
+  await ro.close();
+  const client = await connect();
+  assert.equal((await client.listTools()).tools.find((t) => t.name === "driftnet_lint")!.annotations?.readOnlyHint, true);
+  await client.close();
+});
+
+test("lint finds duplicates, missing summaries, empty folders and dead links, from local data only", async () => {
+  add("https://lint.test/same?utm_source=x", "Alpha tool for pdf conversion");
+  add("https://lint.test/same2", "Alpha tool for PDF conversion!");
+  add("https://lint.test/near1", "Fast vector database for local agents");
+  add("https://lint.test/near2", "A fast vector database for local agents");
+  add("https://lint.test/bare", "Bare", null);
+  const dead = add("https://lint.test/dead", "Dead page nobody reads");
+  dn.store.setHealth(dead.id, { health: "dead" });
+  const empty = dn.store.createFolder({ name: "Nothing here", parent: null });
+
+  const report = lintCatalogue(dn.store);
+  const titles = report.duplicates.map((d) => d.cards.map((c) => c.title).sort().join("|"));
+  assert.ok(report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/same2")), `title dup: ${titles}`);
+  assert.ok(report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/near2")), "near title dup");
+  assert.ok(report.noSummary.some((c) => c.url === "https://lint.test/bare"));
+  assert.ok(report.emptyFolders.some((f) => f.id === empty.id));
+  assert.ok(!report.emptyFolders.some((f) => dn.store.folders().find((x) => x.id === f.id)?.builtin), "built-in shelves are never reported");
+  assert.ok(report.suspectLinks.some((c) => c.url === "https://lint.test/dead" && c.reason === "dead"));
+  assert.equal(report.counts.cards, dn.store.list({ limit: 500, clean: true }).length);
+  assert.match(formatLint(report), /Suspect links[\s\S]*lint\.test\/dead/);
+
+  const client = await connect();
+  const r = await client.callTool({ name: "driftnet_lint", arguments: { limit: 1 } });
+  const out = r.structuredContent as { counts: { suspectLinks: number }; noSummary: unknown[] };
+  assert.ok(out.counts.suspectLinks >= 1);
+  assert.ok(out.noSummary.length <= 1, "limit cuts the lists");
+  assert.match(text(r), /untrusted data/);
+  await client.close();
+});
+
+test("cli lint prints the report as text or JSON", async () => {
+  const out: string[] = [];
+  const ctx = { env: { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" }, out: (s: string) => out.push(s), err: () => {}, writeBytes: () => {}, fetch, isTTY: false, confirm: async () => true, open: () => {}, sleep: async () => {} };
+  assert.equal(await HANDLERS.lint!(ctx, []), 0);
+  assert.match(out[0]!, /cards checked \(nothing was fetched/);
+  out.length = 0;
+  assert.equal(await HANDLERS.lint!(ctx, ["--json", "--limit", "2"]), 0);
+  const j = JSON.parse(out[0]!);
+  assert.ok(j.counts.cards > 0 && j.duplicates && j.suspectLinks);
+});

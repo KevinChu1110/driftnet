@@ -56,6 +56,7 @@ export { PACK_MAX_BYTES, PACK_MAX_ITEMS, PackError, buildPack, isPackJson, packD
 export { Semantic, embedText, EMBED_TEXT_MAX, type SemanticOptions } from "./semantic.ts";
 export { createEmbedder, EmbedConfigError, geminiEmbedder, ollamaEmbedder, openaiEmbedder, DEFAULT_MODELS, type Embedder } from "./llm/embed.ts";
 export { DEFAULT_FLOOR } from "./store.ts";
+export { lintCatalogue, formatLint, titleKey, type LintCard, type LintReport } from "./lint.ts";
 export { renderLink, renderText } from "./render.ts";
 export { categoryLabel, categoryLabels, LOCALES, messages, resolveLocale, type Locale, type Messages } from "./i18n.ts";
 export type { Judge, JudgeResult } from "./judge/index.ts";

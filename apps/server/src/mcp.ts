@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { BlockedUrl, canonicalize, linkTo, FolderError, HistoryError, ItemError, suggestionsFor, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
+import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, HistoryError, ItemError, suggestionsFor, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
 import { shareLinks } from "./access.ts";
 import { saveUndo, undoById } from "./bulk.ts";
 import { planForAgent } from "./plan.ts";
@@ -503,6 +503,60 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         if (err instanceof ItemError) return fail(`Not deleted: ${err.message}.`);
         throw err;
       }
+    },
+  );
+
+  server.registerTool(
+    "driftnet_save_note",
+    {
+      title: "Save an answer as a note",
+      description:
+        "Keep a piece of work (an answer, a comparison, a reading list) as a note in the reader's Notes, so it is there next time instead of lost with the chat. " +
+        "It adds a new note on every call and never changes a card or an existing note. " +
+        "title is the note's name; body is Markdown. item_ids attach the note to cards: it ends with a line 'Related: #12 #13', and the web page turns #12 into a link to that card, " +
+        "so the note also shows up when the reader searches Notes for those cards. folder attaches it to a folder: the line 'Folder: Name' is added. " +
+        "Fails, saving nothing, if an item id (trashed ones count as missing) or the folder id is unknown. Returns the note id. " +
+        "Write it only when the reader asked to keep something; to change one card's own note use driftnet_update_item. Needs write access.",
+      inputSchema: {
+        title: z.string().min(1).max(120).describe("Note title, 1–120 chars, e.g. 'PDF tools compared'"),
+        body: z.string().min(1).max(20000).describe("The note text as Markdown, 1–20000 chars"),
+        item_ids: z.array(z.number().int().positive()).max(20).optional().describe("Card ids this note is about, up to 20 positive integers, e.g. [42, 43]"),
+        folder: folderId("Folder id from driftnet_list_folders this note belongs to, e.g. 'coding'").optional(),
+      },
+      outputSchema: { id: z.number() },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ title, body, item_ids, folder }) => {
+      if (folder && !dn.categories[folder]) return unknownFolder(folder);
+      const ids = [...new Set(item_ids ?? [])];
+      const missing = ids.filter((id) => !item(id));
+      if (missing.length) return fail(`No item ${missing.join(", ")}; nothing saved.`);
+      const links = [
+        ids.length ? `Related: ${ids.map((id) => `#${id}`).join(" ")}` : "",
+        folder ? `Folder: ${dn.categories[folder]}` : "",
+      ].filter(Boolean);
+      const note = dn.store.saveNote({ title, body: links.length ? `${body.trimEnd()}\n\n---\n${links.join("\n")}` : body });
+      if (!note) return fail("The note could not be saved.");
+      return { content: [{ type: "text" as const, text: `Note ${note.id} saved.` }], structuredContent: { id: note.id } };
+    },
+  );
+
+  server.registerTool(
+    "driftnet_lint",
+    {
+      title: "Check the catalogue for clutter",
+      description:
+        "Find what needs tidying in the reader's catalogue, using only what is stored locally (nothing is fetched): " +
+        "duplicates (cards with the same canonical address, or the same or nearly the same title), cards with no summary (pending: true means still waiting for a model), " +
+        "folders the reader made that are empty, and suspect links (the last periodic link check said dead or moved, or the address is not a web address). " +
+        "It changes nothing: follow up with driftnet_update_item (trash a duplicate), driftnet_move_items or driftnet_enrich_item as the reader agrees. " +
+        "limit cuts each list; counts always has the full totals. Cards the guard flagged are left out.",
+      inputSchema: { limit: z.number().int().min(1).max(200).optional().describe("Maximum entries per list, 1–200; default 50") },
+      annotations: readOnly,
+    },
+    async ({ limit }) => {
+      const report = lintCatalogue(dn.store, { limit: limit ?? 50 });
+      return { content: [{ type: "text" as const, text: `${DATA_NOTICE}\n\n${JSON.stringify(report, null, 1)}` }], structuredContent: { ...report } };
     },
   );
 

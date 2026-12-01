@@ -56,6 +56,8 @@ claude mcp add --transport http driftnet https://your-driftnet.example/mcp \
 | `driftnet_suggest_folders` | 請模型替資料夾樹提一份整理方案（只提案，要你在網頁上套用） |
 | `driftnet_create_folder`／`driftnet_update_folder`／`driftnet_delete_folder` | 新增、改名或改說明、刪除資料夾（內容會移到上一層） |
 | `driftnet_delete_item` | 永久刪除已在垃圾桶裡的卡片（無法復原，歷史紀錄也會一併刪除）。唯讀金鑰看不到這個工具 |
+| `driftnet_save_note` | 把一段問答或比較存成「筆記」，可掛到卡片（`item_ids`，寫成 `#12` 連結）和資料夾。每次呼叫都新增一則；唯讀金鑰看不到這個工具 |
+| `driftnet_lint` | 唯讀的整理檢查，只用本機資料（不連網）：重複卡片、沒有摘要的卡片、空資料夾、可疑失效連結。等同指令列的 `driftnet lint`。唯讀金鑰看不到這個工具 |
 
 </details>
 

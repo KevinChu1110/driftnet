@@ -329,6 +329,18 @@ export async function status(ctx: Ctx, argv: string[]): Promise<number> {
   });
 }
 
+/** Reads the local database directly and never touches the network. */
+export async function lint(ctx: Ctx, argv: string[]): Promise<number> {
+  return guarded(ctx, async () => {
+    const { positional, flags } = parseArgs(argv, { value: ["limit"], bool: ["json"] });
+    if (positional.length) throw new UsageError("usage: driftnet lint [--json] [--limit N]");
+    const { createDriftnet, lintCatalogue, formatLint } = await import("@driftnet/core");
+    const report = lintCatalogue(createDriftnet(conn(ctx, flags).env).store, { limit: parseLimit(flags.limit, 200) });
+    ctx.out(flags.json ? JSON.stringify(report, null, 2) : formatLint(report));
+    return 0;
+  });
+}
+
 export async function completion(ctx: Ctx, argv: string[]): Promise<number> {
   return guarded(ctx, async () => {
     const { positional } = parseArgs(argv);
@@ -340,7 +352,7 @@ export async function completion(ctx: Ctx, argv: string[]): Promise<number> {
 }
 
 export const HANDLERS: Record<string, (ctx: Ctx, argv: string[]) => Promise<number>> = {
-  add, search, open, export: exportCmd, import: importCmd, completion, status, init,
+  add, search, open, export: exportCmd, import: importCmd, completion, status, init, lint,
   backup: (ctx, argv) => guarded(ctx, () => backupCmd(ctx, argv)),
   restore: (ctx, argv) => guarded(ctx, () => restoreCmd(ctx, argv)),
   service: (ctx, argv) => guarded(ctx, () => service(ctx, argv)),

@@ -14,9 +14,12 @@ With driftnet running (`npx driftnet`), the same command talks to it. `search`, 
 | `driftnet backup [-o file] [--secrets]` | `npx driftnet backup -o driftnet.zip` |
 | `driftnet restore <file> [--print-settings]` | `npx driftnet restore driftnet.zip` |
 | `driftnet status` (also says when a newer version is out, and shows the yt-dlp version and JS runtime when yt-dlp is installed) | `npx driftnet status` |
+| `driftnet lint [--json] [--limit N]` | `npx driftnet lint` |
 | `driftnet completion bash\|zsh` | `eval "$(driftnet completion zsh)"` |
 | `driftnet init [--client claude-code\|claude-desktop\|cursor\|windsurf\|codex\|all] [--remote URL --token T] [--yes] [--dry-run]` | `npx driftnet init --yes` |
 | `driftnet service install\|uninstall\|status [--dry-run]` | `npx driftnet service install` |
+
+`driftnet lint` reads your local database (it never goes online, with or without a running server) and lists what needs tidying: duplicate cards (same canonical address, or the same or nearly the same title), cards with no summary, folders you made that are empty, and suspect links (the last periodic link check said dead or moved, or the address is not a web address). It changes nothing. `--json` prints the structured report (the same one the `driftnet_lint` MCP tool returns, with `counts` for the full totals); `--limit N` cuts each list (default 200).
 
 `driftnet export --format site -o ./docs` builds a static showcase. Add `--folder <id>` to include only that folder and its descendants, or `--title <text>` to name the site. Online and offline exports include downvoted items but exclude trash and items flagged for prompt injection. Review the output before publishing it.
 
