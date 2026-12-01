@@ -1,6 +1,6 @@
 [package]
 name = "driftnet-desktop"
-version = "1.4.0"
+version = "1.4.1"
 description = "driftnet menu bar / system tray desktop wrapper"
 edition = "2021"
 license = "MIT"
