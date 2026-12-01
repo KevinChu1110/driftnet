@@ -15,7 +15,7 @@ function stub(texts: string[]) {
     return Response.json({ data: input.map((t, i) => ({ index: i, embedding: [1, t.length % 7, 0.5] })) });
   };
 }
-const env = (extra: Record<string, string> = {}) => ({ DRIFTNET_EMBED_PROVIDER: "openai", DRIFTNET_EMBED_API_KEY: "k", DRIFTNET_EMBED_MODEL: "m", DRIFTNET_LOCALE: "en", ...extra });
+const env = (extra: Record<string, string> = {}) => ({ DRIFTNET_EMBED_PROVIDER: "openai", DRIFTNET_EMBED_API_KEY: "k", DRIFTNET_EMBED_MODEL: "m", DRIFTNET_LOCALE: "en", DRIFTNET_EMBED_CONTEXT: "on", ...extra });
 
 test("embedText: no folder given = the plain text; with one, folder and one-liner lead and the one-liner is not repeated", () => {
   const store = new Store(":memory:");
@@ -29,12 +29,13 @@ test("embedText: no folder given = the plain text; with one, folder and one-line
   assert.ok(ctx.length <= 400);
 });
 
-test("DRIFTNET_EMBED_CONTEXT turns the prefix off", () => {
-  assert.equal(contextualEmbedding({}), true);
-  for (const v of ["off", "0", "false", "No"]) assert.equal(contextualEmbedding({ DRIFTNET_EMBED_CONTEXT: v }), false, v);
+test("DRIFTNET_EMBED_CONTEXT is opt-in", () => {
+  assert.equal(contextualEmbedding({}), false);
+  for (const v of ["off", "0", "false", "No", ""]) assert.equal(contextualEmbedding({ DRIFTNET_EMBED_CONTEXT: v }), false, v);
+  for (const v of ["on", "1", "true", "Yes"]) assert.equal(contextualEmbedding({ DRIFTNET_EMBED_CONTEXT: v }), true, v);
 });
 
-test("the prefix is used by default, and a setting change re-embeds every card while the old vectors stay usable meanwhile", async () => {
+test("when turned on the prefix is used, and a setting change re-embeds every card while the old vectors stay usable meanwhile", async () => {
   const texts: string[] = [];
   const store = new Store(":memory:");
   const dev = store.createFolder({ name: "Dev tools", parent: null });
@@ -48,7 +49,7 @@ test("the prefix is used by default, and a setting change re-embeds every card w
   const plainHash = store.vectors.meta(a.id)!.hash;
   assert.equal(store.getState("embed_recipe"), undefined, "the plain recipe is the baseline and records nothing");
 
-  // Turn the prefix on (the default): the card is queued again and embedded from the new text.
+  // Turn the prefix on: the card is queued again and embedded from the new text.
   texts.length = 0;
   await sem.configure(env());
   assert.equal(store.vectors.count(), 1, "the old vector is still there while the new one is computed");

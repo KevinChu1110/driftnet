@@ -28,8 +28,12 @@ export function embedText(item: Item, opts: { includeNote: boolean; folder?: str
   return parts.join(". ").replace(/\s+/g, " ").slice(0, EMBED_TEXT_MAX);
 }
 
-/** DRIFTNET_EMBED_CONTEXT=off (or 0, false, no) embeds the plain text, as before the prefix existed. Anything else (the default) adds the folder and one-liner prefix. */
-export const contextualEmbedding = (env: NodeJS.ProcessEnv): boolean => !/^(off|0|false|no)$/i.test(env.DRIFTNET_EMBED_CONTEXT?.trim() ?? "");
+/**
+ * DRIFTNET_EMBED_CONTEXT=on (or 1, true, yes) leads each card's embedded text with its folder and one-liner. Off by
+ * default: it re-embeds every card once, sends folder names to a cloud embedder, and the similarity floor was only
+ * measured on the plain text.
+ */
+export const contextualEmbedding = (env: NodeJS.ProcessEnv): boolean => /^(on|1|true|yes)$/i.test(env.DRIFTNET_EMBED_CONTEXT?.trim() ?? "");
 
 const hashOf = (model: string, text: string) => createHash("sha256").update(`${model}\n${text}`).digest("hex").slice(0, 24);
 
@@ -67,7 +71,7 @@ export class Semantic {
   private readonly inflight = new Map<string, Promise<{ vec: Float32Array; floor: number } | null>>();
   private tokens: number;
   private refilled = Date.now();
-  /** Embed with the folder + one-liner prefix: set from DRIFTNET_EMBED_CONTEXT by configure() (on unless turned off); an embedder installed with use() alone stays plain. */
+  /** Embed with the folder + one-liner prefix: set from DRIFTNET_EMBED_CONTEXT by configure() (off unless turned on); an embedder installed with use() alone stays plain. */
   private contextual = false;
   private locale: Locale = "en";
 
