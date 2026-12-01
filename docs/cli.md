@@ -13,7 +13,7 @@ With driftnet running (`npx driftnet`), the same command talks to it. `search`, 
 | `driftnet import <file or pack link> [--keep-folders] [--yes]` | `npx driftnet import bookmarks.html --keep-folders` |
 | `driftnet backup [-o file] [--secrets]` | `npx driftnet backup -o driftnet.zip` |
 | `driftnet restore <file> [--print-settings]` | `npx driftnet restore driftnet.zip` |
-| `driftnet status` (also says when a newer version is out) | `npx driftnet status` |
+| `driftnet status` (also says when a newer version is out, and shows the yt-dlp version and JS runtime when yt-dlp is installed) | `npx driftnet status` |
 | `driftnet completion bash\|zsh` | `eval "$(driftnet completion zsh)"` |
 | `driftnet init [--client claude-code\|claude-desktop\|cursor\|windsurf\|codex\|all] [--remote URL --token T] [--yes] [--dry-run]` | `npx driftnet init --yes` |
 | `driftnet service install\|uninstall\|status [--dry-run]` | `npx driftnet service install` |

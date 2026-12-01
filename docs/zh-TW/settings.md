@@ -55,6 +55,7 @@
 | `DRIFTNET_VIDEO_FRAMES` | `off` | `vision` 在內容仍太少時，把最多 8 張不重複的畫面附在同一次摘要請求裡（只送給你設定的模型，模型必須看得懂圖片，例如 Ollama 的視覺模型） |
 | `DRIFTNET_YTDLP`、`DRIFTNET_FFMPEG`、`DRIFTNET_TESSERACT`、`DRIFTNET_WHISPER` | 從 `PATH` 找 | 不在 `PATH` 的工具的完整路徑（`whisper` 也可指向 `whisper-cli`；whisper.cpp 還需要 `DRIFTNET_WHISPER_MODEL`，指向模型檔） |
 | `DRIFTNET_YTDLP_IMPERSONATE` | — | 讓 yt-dlp 假裝成某個瀏覽器（`chrome`、`safari`、`firefox`，或 `chrome-136:macos`），給拒絕一般程式連線的網站用。需要 yt-dlp 旁邊裝有 curl_cffi（Homebrew 版已內建；用 pip 的話 `pip install 'yt-dlp[curl-cffi]'`），可用 `yt-dlp --list-impersonate-targets` 確認。填了不支援的值會讓每支影片都失敗，沒有就留空 |
+| `DRIFTNET_YTDLP_JS_RUNTIME` | 自動 | yt-dlp 讀 YouTube 時用的 JavaScript runtime：先 deno（yt-dlp 自己會開），再 node、bun（從 `PATH` 找，最後用 driftnet 自己的 node）。`driftnet status` 會顯示找到什麼。可填 `node`、`bun`、`node:/path/to/node` 或 `off` 覆寫 |
 | `DRIFTNET_YTDLP_COOKIES` | — | 給 yt-dlp 用的 `cookies.txt` 路徑（Netscape 格式，從已登入的瀏覽器匯出）：Facebook、Instagram 不給匿名訪客看的貼文，以及 YouTube 的「登入以確認你不是機器人」都靠它 |
 | `DRIFTNET_PLUGINS` | `~/.driftnet/plugins` | 外掛（擷取器、供應商、判斷器；`.js`／`.mjs`）的資料夾，範例見 [`examples/plugins`](../../examples/plugins) |
 | `DRIFTNET_TOKEN` | — | 管理密碼：寫入、改設定、管理 agent 金鑰、完整的 MCP 工具、agent 佇列。可以在網頁上設定 |

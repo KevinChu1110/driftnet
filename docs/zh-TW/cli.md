@@ -13,7 +13,7 @@ driftnet 在跑的時候（`npx driftnet`），同一個指令就能跟它說話
 | `driftnet import <檔案或資料夾包連結> [--keep-folders] [--yes]` | `npx driftnet import bookmarks.html --keep-folders` |
 | `driftnet backup [-o file] [--secrets]` | `npx driftnet backup -o driftnet.zip` |
 | `driftnet restore <file> [--print-settings]` | `npx driftnet restore driftnet.zip` |
-| `driftnet status`（有新版也會告訴你） | `npx driftnet status` |
+| `driftnet status`（有新版也會告訴你；裝了 yt-dlp 時也會顯示它的版本與 JS runtime） | `npx driftnet status` |
 | `driftnet completion bash\|zsh` | `eval "$(driftnet completion zsh)"` |
 | `driftnet init [--client claude-code\|claude-desktop\|cursor\|windsurf\|codex\|all] [--remote URL --token T] [--yes] [--dry-run]` | `npx driftnet init --yes` |
 | `driftnet service install\|uninstall\|status [--dry-run]` | `npx driftnet service install` |
