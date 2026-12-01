@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; --bg: #ffffff; --text: #1d1d1b; --muted: #55554f; --accent: #2f6fdb; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1b1a; --text: #ececea; --muted: #a8a8a1; --accent: #7aa7ff; --on-accent: #0b1220; }
+}
+body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 14px; justify-items: center; text-align: center;
+       background: var(--bg); color: var(--text); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; padding: 24px; }
+p { margin: 0; color: var(--muted); }
+a.open { display: inline-block; padding: 10px 18px; border-radius: 10px; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+a.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
