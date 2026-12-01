@@ -26,7 +26,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 async function settings() {
   // A local install is the default; change it in the settings for a remote server.
   const { serverUrl = "http://localhost:8787", token = "" } = await chrome.storage.local.get(["serverUrl", "token"]);
-  return { serverUrl: serverUrl.replace(/\/+$/, ""), token };
+  const url = serverUrl.replace(/\/+$/, "");
+  // The token travels with every request: only loopback may use plain http (the settings page checks this too,
+  // but a stored value from an older version or another tool must not send it in the clear).
+  try {
+    const u = new URL(url);
+    if (u.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return { serverUrl: "", token: "" };
+  } catch {
+    return { serverUrl: "", token: "" };
+  }
+  return { serverUrl: url, token };
 }
 
 /** Read the tab (only now, on the user's click) and post it to driftnet. */
