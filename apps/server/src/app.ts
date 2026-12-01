@@ -13,6 +13,7 @@ import { routes as folders } from "./routes/folders.ts";
 import { routes as importRoutes } from "./routes/import.ts";
 import { routes as items } from "./routes/items.ts";
 import { routes as notes } from "./routes/notes.ts";
+import { routes as oauth } from "./routes/oauth.ts";
 import { routes as packs } from "./routes/packs.ts";
 import { routes as settingsRoutes } from "./routes/settings.ts";
 import { routes as system } from "./routes/system.ts";
@@ -23,7 +24,7 @@ import { routes as system } from "./routes/system.ts";
  * file and listing it here; `access` is required, so a route cannot be added
  * without saying who may call it.
  */
-export const routes: Route[] = [...system, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...settingsRoutes, ...backup];
+export const routes: Route[] = [...system, ...oauth, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...settingsRoutes, ...backup];
 
 const asset = (file: string, env: NodeJS.ProcessEnv = process.env) =>
   env.DRIFTNET_PUBLIC_DIR ? readFileSync(join(env.DRIFTNET_PUBLIC_DIR, file)) : readFileSync(new URL(`../public/${file}`, import.meta.url));
@@ -91,13 +92,13 @@ export function createApp(opts: AppOptions): Server {
   const misses = new Map<string, { n: number; since: number }>();
   const triedCredentials = (req: IncomingMessage) => !!req.headers.authorization || /[?&]key=/.test(req.url ?? "");
   const throttled = (req: IncomingMessage): boolean => {
-    const m = misses.get(clientIp(req));
+    const m = misses.get(clientIp(req, env));
     if (!m) return false;
-    if (Date.now() - m.since > 15 * 60_000) { misses.delete(clientIp(req)); return false; }
+    if (Date.now() - m.since > 15 * 60_000) { misses.delete(clientIp(req, env)); return false; }
     return m.n >= 20;
   };
   const miss = (req: IncomingMessage) => {
-    const ip = clientIp(req);
+    const ip = clientIp(req, env);
     const m = misses.get(ip) ?? { n: 0, since: Date.now() };
     m.n++;
     misses.set(ip, m);
@@ -166,8 +167,8 @@ export function createApp(opts: AppOptions): Server {
       const run = () => route!.handler({ req, res, url, path, m: m!, app, send: reply, json: () => readJson(req), body: (limit) => readBody(req, limit) } as Ctx);
       // The page and its icons: before the throttle and the read gate.
       if (route?.early) return await run();
-      // OAuth discovery probes (Claude.ai connectors): there is none, say so plainly instead of "unauthorized".
-      if (path.startsWith("/.well-known/")) return send(res, 404, { error: "not found" });
+      // OAuth discovery probes when OAuth is off (or unknown .well-known paths): plain 404 instead of 401.
+      if (!route && path.startsWith("/.well-known/")) return send(res, 404, { error: "not found" });
       if (triedCredentials(req) && throttled(req)) return send(res, 429, { error: "too many wrong passwords; try again in 15 minutes" });
       // Reads: every GET (even of a path with no route) except a public route, and any non-GET route declared "read".
       if (route?.access !== "public" && (method === "GET" || route?.access === "read") && !readOk(req, path, url)) return send(res, 401, { error: "unauthorized" });

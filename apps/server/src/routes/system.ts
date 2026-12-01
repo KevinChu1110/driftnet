@@ -9,6 +9,7 @@ import { handleSlack } from "../adapters/slack.ts";
 import { collect, toMarkdown, toVault, zip } from "../export.ts";
 import { atomFeed, llmsTxt, openApi } from "../feeds.ts";
 import { createMcpServer } from "../mcp.ts";
+import { oauthEnabled, oauthOrigin } from "../oauth.ts";
 import { updateNotice } from "../update.ts";
 import { BadRequest, type Route } from "../route.ts";
 
@@ -151,10 +152,18 @@ export const routes: Route[] = [
   {
     method: "*", pattern: "/mcp",
     access: "custom", why: "two tiers on one URL: the admin password or a write token gets every tool, the read key or a read token only the reading ones",
-    handler: async ({ req, res, send, json, app }) => {
+    handler: async ({ req, res, url, send, json, app }) => {
       const { dn, env } = app;
       const admin = app.authorized(req);
-      if (!admin && !canRead(req, env, dn.store)) return send(401, { error: "unauthorized" });
+      if (!admin && !canRead(req, env, dn.store)) {
+        const headers: Record<string, string> = {};
+        if (oauthEnabled(env)) {
+          const proto = req.headers["x-forwarded-proto"] === "https" || url.protocol === "https:" ? "https" : "http";
+          const origin = oauthOrigin(env, `${proto}://${req.headers.host ?? url.host}`);
+          headers["www-authenticate"] = `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
+        }
+        return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);
+      }
       const agent = (req.headers["x-driftnet-agent"] as string | undefined)?.slice(0, 40) ?? "agent";
       const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store) });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

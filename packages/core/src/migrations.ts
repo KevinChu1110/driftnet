@@ -200,6 +200,19 @@ export const MIGRATIONS: Migration[] = [
       reindexAll(db);
     },
   },
+  {
+    version: 7,
+    description: "OAuth: expiring agent tokens with refresh, and registered OAuth clients that survive a restart",
+    up(db) {
+      for (const [name, type] of [["expires_at", "TEXT"], ["refresh_hash", "TEXT"], ["refresh_expires_at", "TEXT"]] as const) {
+        if (!hasColumn(db, "agent_tokens", name)) db.exec(`ALTER TABLE agent_tokens ADD COLUMN ${name} ${type}`);
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL,
+        created_at TEXT NOT NULL, last_used_at TEXT NOT NULL
+      )`);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

@@ -66,9 +66,10 @@ export const SETTINGS: readonly Setting[] = [
   { key: "DRIFTNET_DIGEST_DAY", group: "digest", choices: ["", ...DAYS] },
   { key: "DRIFTNET_DIGEST_TO", group: "digest", max: 500 },
   // Access: the page shows these in their own panel (password strength, share key, public URL).
-  { key: "DRIFTNET_TOKEN", group: "access", secret: true, min: 8, max: 200 },
+  { key: "DRIFTNET_TOKEN", group: "access", secret: true, min: 12, max: 200 },
   { key: "DRIFTNET_READ_KEY", group: "access", min: 16, max: 200 },
   { key: "DRIFTNET_ACCESS", group: "access", choices: ["", "public", "private"] },
+  { key: "DRIFTNET_OAUTH", group: "access", choices: ["", "1"] },
   { key: "DRIFTNET_HEALTH", group: "rules", choices: ["", "off", "weekly"] },
   { key: "DRIFTNET_REPLY_STYLE", group: "chat", choices: ["", "rich", "text"] },
   // Video understanding (captions, on-screen text, speech) with local tools; see README "Reels and shorts".

@@ -126,8 +126,14 @@ test("only this machine's, the public and the allowed Host names get in, passwor
 });
 
 test("the throttle counts the socket peer; forwarded headers count only from a local proxy", () => {
-  assert.equal(clientIp(req({ ip: "203.0.113.9", headers: { "x-forwarded-for": "1.2.3.4", "cf-connecting-ip": "5.6.7.8" } })), "203.0.113.9");
-  assert.equal(clientIp(req({ ip: "::ffff:127.0.0.1", headers: { "cf-connecting-ip": "5.6.7.8", "x-forwarded-for": "9.9.9.9" } })), "5.6.7.8");
-  assert.equal(clientIp(req({ headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4, 7.7.7.7" } })), "7.7.7.7", "the last entry is the proxy's own sighting");
-  assert.equal(clientIp(req()), "127.0.0.1");
+  assert.equal(clientIp(req({ ip: "203.0.113.9", headers: { "x-forwarded-for": "1.2.3.4", "cf-connecting-ip": "5.6.7.8" } }), {}), "203.0.113.9");
+  // cf-connecting-ip is believed only with Cloudflare in front; behind nginx a client could send it itself.
+  const cf = { ip: "::ffff:127.0.0.1", headers: { "cf-connecting-ip": "5.6.7.8", "x-forwarded-for": "9.9.9.9" } };
+  assert.equal(clientIp(req(cf), {}), "9.9.9.9", "no Cloudflare configured: the proxy's own x-forwarded-for entry");
+  assert.equal(clientIp(req(cf), { DRIFTNET_TRUST_PROXY: "cloudflare" }), "5.6.7.8");
+  assert.equal(clientIp(req(cf), { DRIFTNET_TUNNEL_URL: "https://x.trycloudflare.com" }), "5.6.7.8", "a tunnel driftnet started is Cloudflare");
+  assert.equal(clientIp(req(cf), { DRIFTNET_TRUST_PROXY: "none" }), "::ffff:127.0.0.1");
+  assert.equal(clientIp(req({ ip: "::ffff:127.0.0.1", headers: { "cf-connecting-ip": "5.6.7.8" } }), {}), "::ffff:127.0.0.1", "a forged cf header alone changes nothing");
+  assert.equal(clientIp(req({ headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4, 7.7.7.7" } }), {}), "7.7.7.7", "the last entry is the proxy's own sighting");
+  assert.equal(clientIp(req(), {}), "127.0.0.1");
 });

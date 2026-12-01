@@ -45,3 +45,23 @@ driftnet.example.com {
 Then set `DRIFTNET_PUBLIC_URL=https://driftnet.example.com` (⚙ Settings → Access): driftnet answers only
 requests addressed to this machine, that URL or `DRIFTNET_ALLOWED_HOSTS`, so a web page cannot reach it through
 DNS tricks; the admin password, a key or a token gets in under any name.
+
+### Behind nginx, Caddy or another proxy
+
+Wrong-password attempts are counted per address. Behind a proxy on this machine driftnet reads the last
+`X-Forwarded-For` entry (the one your proxy added). `CF-Connecting-IP` is believed only when Cloudflare is in
+front: a tunnel driftnet started, or `DRIFTNET_TRUST_PROXY=cloudflare`. Set `DRIFTNET_TRUST_PROXY=none` to count
+the socket peer only.
+
+### Connect Claude.ai and other remote MCP clients (OAuth, optional)
+
+Set `DRIFTNET_OAUTH=1` (needs an admin password and a public HTTPS address; set `DRIFTNET_PUBLIC_URL`). Then paste
+`https://your-address/mcp` into the client's connector settings; it finds the rest by itself and sends you to a
+consent page on your own address, where you enter the admin password and pick read-only or read & write.
+
+- Supports PKCE (S256), client ID metadata documents (an `https://` client ID) and dynamic client registration,
+  refresh tokens (access tokens last an hour; refreshing replaces both), `iss` on the response, and the `resource` check.
+- Anyone can register a client under any name, so the page shows the full redirect address. A client whose redirect
+  is not a known connector (claude.ai, claude.com, chatgpt.com, openai.com, loopback) is marked **unverified** and
+  cannot be approved without ticking a box. Add your own hosts with `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST=host1,host2`.
+- Every connection appears under ⚙ Settings → Access → Agent tokens; revoke it there at any time.

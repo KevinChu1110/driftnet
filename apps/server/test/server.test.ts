@@ -89,3 +89,33 @@ test("server: host guard (421), page security headers, and feedback validation",
     child.kill();
   }
 });
+
+test("server: with OAuth on, /mcp answers 401 with the discovery pointer and the metadata is served", async () => {
+  const port = await free();
+  const home = mkdtempSync(join(tmpdir(), "driftnet-oauth-srv-"));
+  const child = spawn(process.execPath, ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
+    env: { PATH: process.env.PATH, PORT: String(port), DRIFTNET_HOME: home, DRIFTNET_DB: join(home, "t.db"), DRIFTNET_OPEN: "0", DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_TOKEN: "a-long-enough-password", DRIFTNET_OAUTH: "1", DRIFTNET_ACCESS: "private" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    await new Promise<void>((ok, fail) => {
+      const t = setTimeout(() => fail(new Error("server did not start")), 20_000);
+      child.stdout!.on("data", (c) => { if (String(c).includes("driftnet on")) { clearTimeout(t); ok(); } });
+      child.on("exit", () => fail(new Error("server exited")));
+    });
+    // A forwarded header makes this a remote caller, not "this machine on purpose".
+    const host = { host: `localhost:${port}`, "x-forwarded-for": "203.0.113.5" };
+    const mcp = await call(port, "POST", "/mcp", { ...host, accept: "application/json, text/event-stream" }, { jsonrpc: "2.0", id: 1, method: "ping" });
+    assert.equal(mcp.status, 401, "no 500 from the discovery branch");
+    assert.match(String(mcp.headers["www-authenticate"]), new RegExp(`resource_metadata="http://localhost:${port}/.well-known/oauth-protected-resource"`));
+    const meta = await call(port, "GET", "/.well-known/oauth-authorization-server", host);
+    assert.equal(meta.status, 200);
+    const doc = JSON.parse(meta.body) as { code_challenge_methods_supported: string[]; authorization_response_iss_parameter_supported: boolean };
+    assert.deepEqual(doc.code_challenge_methods_supported, ["S256"]);
+    assert.equal(doc.authorization_response_iss_parameter_supported, true);
+    const page = await call(port, "GET", "/oauth/authorize?response_type=code&client_id=nope", host);
+    assert.equal(page.status, 400);
+  } finally {
+    child.kill();
+  }
+});

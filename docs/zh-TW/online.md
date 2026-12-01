@@ -34,3 +34,21 @@ driftnet.example.com {
 	reverse_proxy 127.0.0.1:8787
 }
 ```
+
+### 放在 nginx、Caddy 等反向代理後面
+
+輸錯密碼是依來源位址計次。代理跑在本機時，driftnet 讀 `X-Forwarded-For` 的最後一段（你的代理自己加的那一筆）。
+只有在 Cloudflare 確定擋在前面時（driftnet 自己開的通道，或設 `DRIFTNET_TRUST_PROXY=cloudflare`）才會相信
+`CF-Connecting-IP`。設 `DRIFTNET_TRUST_PROXY=none` 則只算連線來源位址。
+
+### 連接 Claude.ai 等遠端 MCP 用戶端（OAuth，選用）
+
+設定 `DRIFTNET_OAUTH=1`（需要管理密碼與公開 HTTPS 位址，請設 `DRIFTNET_PUBLIC_URL`），然後把
+`https://你的位址/mcp` 貼進用戶端的連接器設定；其餘它會自己找到，並帶你到你自己位址上的授權頁，輸入管理密碼、選唯讀或讀寫。
+
+- 支援 PKCE（S256）、Client ID Metadata Document（以 `https://` 當 client ID）與動態註冊、refresh token
+  （access token 一小時，更新時兩個都換新）、回應帶 `iss`、`resource` 檢查。
+- 任何人都能用任何名字註冊 client，所以授權頁會顯示完整的跳轉位址。跳轉位址不在已知連接器
+  （claude.ai、claude.com、chatgpt.com、openai.com、本機）的 client 會標示「未驗證」，必須勾選確認才能授權。
+  自己的主機用 `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST=host1,host2` 加入。
+- 每個連線都會出現在 ⚙ 設定 → 存取 → Agent token，隨時可撤銷。

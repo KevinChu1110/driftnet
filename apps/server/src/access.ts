@@ -122,17 +122,23 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
 
 /**
  * The address to count wrong passwords against: the socket peer, unless that is
- * a local proxy or tunnel, which says who it forwarded in cf-connecting-ip or
- * the last (the proxy's own) x-forwarded-for entry. Anything else is spoofable.
+ * a local proxy or tunnel, which says who it forwarded in the last (the proxy's
+ * own) x-forwarded-for entry. cf-connecting-ip is believed only when Cloudflare
+ * is known to be in front (a tunnel driftnet started, or DRIFTNET_TRUST_PROXY=cloudflare):
+ * behind nginx or Caddy a client could send that header itself and dodge the count.
+ * DRIFTNET_TRUST_PROXY=none counts the socket peer only.
  */
-export function clientIp(req: IncomingMessage): string {
+export function clientIp(req: IncomingMessage, env: NodeJS.ProcessEnv = process.env): string {
   const peer = req.socket.remoteAddress ?? "?";
   if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") return peer;
+  const mode = (env.DRIFTNET_TRUST_PROXY ?? "").toLowerCase();
+  if (mode === "none") return peer;
   const header = (name: string) => {
     const v = req.headers[name];
     return (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
   };
-  return header("cf-connecting-ip") ?? header("x-forwarded-for")?.split(",").pop()?.trim() ?? peer;
+  const cloudflare = mode === "cloudflare" || !!env.DRIFTNET_TUNNEL_URL;
+  return (cloudflare ? header("cf-connecting-ip") : undefined) ?? header("x-forwarded-for")?.split(",").pop()?.trim() ?? peer;
 }
 
 /**
