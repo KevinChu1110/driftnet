@@ -213,7 +213,7 @@ export class Pipeline {
     return { item: store.get(item.id)!, cached: false, ...(related.length ? { related } : {}) };
   }
 
-  /** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
+/** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
   private async analyze(digest: Digest, note: string | undefined) {
     const { store } = this.opts;
     // Reels and shorts that say nothing in text: captions, on-screen text, speech (local tools, optional).
@@ -274,6 +274,12 @@ export class Pipeline {
         digest, cleanedNote.text, judgement ? undefined : this.opts.categories, video.attachments,
       );
       summary = r.summary ? await this.verifyPrimaryUrl(r.summary, digest, r.repoGuess) : null;
+      // A page the input guard let through can still talk the model into writing instructions into its summary,
+      // and that summary is what agents are later handed as trusted-looking text: guard the output too.
+      if (summary && guard(summaryText(summary)).flags.includes("injection")) {
+        flags.push("injection");
+        summary = null;
+      }
       // Only a classification the model itself made brings its runners-up along.
       if (!judgement && r.suggestions) modelPicks = r.suggestions.filter((x) => x.folder in this.opts.categories);
       judgement ??= r.judgement ?? null;
@@ -508,4 +514,10 @@ function repoFacts(digest: Digest): RepoFacts | undefined {
     ...(archived === "yes" ? { archived: true } : {}),
   };
   return Object.keys(facts).length ? facts : undefined;
+}
+
+/** Every text field of a summary, for one guard pass over what the model wrote. */
+export function summaryText(s: Summary): string {
+  return [s.name, s.oneLiner, ...s.highlights, ...s.useCases, ...s.tags, s.demo, s.why, s.tryIt, s.primaryUrl, ...(s.mentions ?? []).map((m) => m.name)]
+    .filter((x): x is string => typeof x === "string" && !!x).join("\n");
 }

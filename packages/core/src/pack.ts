@@ -1,3 +1,4 @@
+import { safeTryIt } from "./command.ts";
 import { guard } from "./guard.ts";
 import type { Store } from "./store.ts";
 import { WORTH, type Kind, type MediaRef, type Worth } from "./types.ts";
@@ -198,7 +199,7 @@ export function parsePack(src: string | unknown): ParsedPack {
       worth: WORTH.includes(r.worth as Worth) ? (r.worth as Worth) : "normal",
       folder: folderPath,
     };
-    const demo = texts(r.demo, 600, flags), why = texts(r.why, 600, flags), tryIt = texts(r.try_it, 600, flags);
+    const demo = texts(r.demo, 600, flags), why = texts(r.why, 600, flags), tryIt = safeTryIt(texts(r.try_it, 600, flags));
     if (demo) item.demo = demo;
     if (why) item.why = why;
     if (tryIt) item.try_it = tryIt;

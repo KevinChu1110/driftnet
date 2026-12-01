@@ -1,3 +1,4 @@
+import { safeTryIt } from "./command.ts";
 import { z } from "zod";
 import { WORTH, type Digest, type Judgement, type Suggestion, type Summary } from "./types.ts";
 import { cleanSuggestions } from "./suggest.ts";
@@ -260,7 +261,7 @@ function normalize(out: Parsed, depth: Depth = "standard"): SummarizeResult {
     demo: cleanText(out.demo, spec.demoChars) || null,
     why: cleanText(out.why, 200) || null,
   };
-  if (depth === "detailed") summary.tryIt = cleanText(out.try_it, 200) || null;
+  if (depth === "detailed") summary.tryIt = safeTryIt(cleanText(out.try_it, 200));
   if (/^https?:\/\//.test(out.primary_url)) summary.primaryUrl = out.primary_url.trim();
   const mentions = out.mentions
     .filter((m, i, all) => cleanText(m.name, 60) && all.findIndex((x) => x.name === m.name) === i)

@@ -88,3 +88,11 @@
 ## 備份與還原
 
 **⚙ 設定 › 一般 › 備份** 會下載一個 zip：`driftnet.db`（一致的快照，driftnet 執行中也能做）、`settings.env` 和 `manifest.json`（driftnet 版本、資料庫結構版本、日期、卡片數）。**`settings.env` 不含密碼、金鑰和 token**；勾選「包含密碼和金鑰」並再輸入一次管理員密碼才會保留。從檔案還原時會先檢查（必須是 driftnet 的備份、資料庫完整、不是來自較新版的 driftnet），把目前的資料留成 `driftnet.db.before-restore-<時間>`，並在 driftnet 下次啟動時換上備份，所以頁面會請你重新啟動。備份裡的設定只會顯示、不會自動套用，需要的自己複製。只有管理員密碼能備份或還原，分享金鑰和 agent token 都不行。終端機：`npx driftnet backup -o driftnet.zip`（沒開時也能用）和 `npx driftnet restore driftnet.zip`（driftnet 必須先停掉）。
+
+### 進階環境變數
+
+| 變數 | 用途 |
+|---|---|
+| `DRIFTNET_EXTENSION_ID` | 只接受這一個擴充功能的 `chrome-extension://` 來源（預設：沒設密碼時，本機上任何擴充功能都能呼叫本機 driftnet）。 |
+| `DRIFTNET_TRUST_PROXY` | `cloudflare` 才相信 `CF-Connecting-IP`；`none` 只算連線來源位址；不設則讀本機代理的 `X-Forwarded-For` 最後一筆。 |
+| `DRIFTNET_OAUTH` / `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST` | 遠端 MCP 登入，見[放到網路上](online.md)。 |

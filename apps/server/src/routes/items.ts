@@ -63,7 +63,14 @@ export const routes: Route[] = [
       if (!item) return send(404, { error: "not found" });
       // A signed card link (app.ts) opens this card alone: no neighbours from the rest of the catalogue.
       const reader = canRead(req, env, dn.store) || isTrustedLocal(req);
-      return send(200, { ...publicItem(item), related: !reader || item.flags.includes("injection") ? [] : dn.semantic.related(item.id, 5) });
+      if (!reader) {
+        // Only a signature got here (a link pasted into a group): the card as published, never the owner's own
+        // data (note, flags, who enriched it), and not a card that is in the trash or was flagged for injection.
+        if (item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
+        const { note: _note, flags: _flags, enrichedBy: _by, trashedAt: _trashed, suggestions: _picks, ...open } = publicItem(item);
+        return send(200, { ...open, related: [] });
+      }
+      return send(200, { ...publicItem(item), related: item.flags.includes("injection") ? [] : dn.semantic.related(item.id, 5) });
     },
   },
   // A card's picture, through the proxy (same read rule as the card itself). The stored URL never reaches the page.

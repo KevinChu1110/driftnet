@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDriftnet } from "@driftnet/core";
+import { cardSig, createDriftnet } from "@driftnet/core";
 import { createApp, routes } from "../src/app.ts";
 import type { Route } from "../src/route.ts";
 
@@ -156,4 +156,28 @@ test("ingest: one link that can't be saved says why instead of answering with no
   const notWeb = await call("POST", "/api/ingest", auth, { url: "ftp://example.com/file" });
   assert.equal(notWeb.status, 422);
   assert.match(JSON.parse(notWeb.body).error, /not a web link/);
+});
+
+test("a signed card link shows the card as published, not the owner's note or flags, and never a trashed or flagged card", async () => {
+  const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
+  const j = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
+  const mk = (url: string, flags: string[] = []) => dn.store.upsert({ url, aliases: [], title: "t", judgement: j, summary: { name: "N", oneLiner: "o", highlights: [], useCases: [], tags: [] }, flags, source: "s" });
+  const a = mk("https://sig.test/a");
+  dn.store.setNote(a.id, "my private thought");
+  const body = (await call("GET", `/api/items/${a.id}?s=${cardSig(dn.store, a.id)}`));
+  assert.equal(body.status, 200);
+  const card = JSON.parse(body.body) as Record<string, unknown>;
+  assert.equal(card.note, undefined, "the owner's note stays out");
+  assert.equal(card.flags, undefined);
+  assert.equal(card.enrichedBy, undefined);
+  assert.equal((card.summary as { name: string }).name, "N");
+
+  const t = mk("https://sig.test/t");
+  dn.store.setTrashed(t.id, true);
+  assert.equal((await call("GET", `/api/items/${t.id}?s=${cardSig(dn.store, t.id)}`)).status, 404, "trash");
+  const f = mk("https://sig.test/f", ["injection"]);
+  assert.equal((await call("GET", `/api/items/${f.id}?s=${cardSig(dn.store, f.id)}`)).status, 404, "injection-flagged");
+
+  const admin = JSON.parse((await call("GET", `/api/items/${a.id}`, { authorization: `Bearer ${PASSWORD}` })).body) as { note?: string };
+  assert.equal(admin.note, "my private thought", "the owner still sees everything");
 });

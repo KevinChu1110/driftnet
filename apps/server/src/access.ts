@@ -173,9 +173,12 @@ export function isTrustedLocal(req: IncomingMessage): boolean {
  * extension sends chrome-extension://…, and curl, MCP clients and chat
  * platforms send none.
  */
-export function foreignOrigin(req: IncomingMessage): boolean {
+export function foreignOrigin(req: IncomingMessage, env: NodeJS.ProcessEnv = process.env): boolean {
   const origin = req.headers.origin;
-  if (!origin || origin.startsWith("chrome-extension://")) return false;
+  // Any Chrome extension can send chrome-extension://…, not only driftnet's. DRIFTNET_EXTENSION_ID pins it to one.
+  const pinned = (env.DRIFTNET_EXTENSION_ID ?? "").trim();
+  if (origin?.startsWith("chrome-extension://")) return !!pinned && origin !== `chrome-extension://${pinned}`;
+  if (!origin) return false;
   const host = req.headers.host ?? "";
   return origin !== `http://${host}` && origin !== `https://${host}`;
 }

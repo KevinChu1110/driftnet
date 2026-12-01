@@ -89,3 +89,11 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 ## Backup and restore
 
 **⚙ Settings › General › Backup** downloads one zip: `driftnet.db` (a consistent snapshot, made while driftnet runs), `settings.env` and `manifest.json` (driftnet version, schema version, date, number of cards). **Passwords, keys and tokens are left out of `settings.env`**; tick “Include passwords and keys” and type the admin password again to keep them. Restoring from a file checks it first (it must be a driftnet backup with an intact database, not from a newer driftnet), keeps your current data as `driftnet.db.before-restore-<time>`, and swaps the backup in the next time driftnet starts, so the page asks you to restart. Settings inside a backup are shown but never applied; copy what you want. Only the admin password can back up or restore, never a share key or agent token. From a terminal: `npx driftnet backup -o driftnet.zip` (works while stopped too) and `npx driftnet restore driftnet.zip` (driftnet must be stopped).
+
+### Advanced environment variables
+
+| Variable | Purpose |
+|---|---|
+| `DRIFTNET_EXTENSION_ID` | Accept the `chrome-extension://` origin of this one extension only (default: any extension on this machine may call a local driftnet with no password set). |
+| `DRIFTNET_TRUST_PROXY` | `cloudflare` believes `CF-Connecting-IP`; `none` counts the socket peer only; unset reads the last `X-Forwarded-For` entry from a local proxy. |
+| `DRIFTNET_OAUTH` / `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST` | Remote MCP sign-in; see [Putting it online](online.md). |

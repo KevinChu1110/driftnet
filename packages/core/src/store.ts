@@ -72,6 +72,9 @@ export interface AgentToken {
   revokedAt: string | null;
 }
 
+/** Stands in for a share note that looked like instructions aimed at an AI. */
+export const NOTE_WITHHELD = "[note withheld: it looked like an instruction aimed at an AI]";
+
 /** OAuth access tokens live an hour; the refresh token that renews them, 60 days (and rotates on every use). */
 export const OAUTH_ACCESS_TTL_MS = 60 * 60_000;
 export const OAUTH_REFRESH_TTL_MS = 60 * 86_400_000;
@@ -360,9 +363,13 @@ export class Store {
   }
 
   recordShare(itemId: number, ctx: ShareContext): void {
+    // What a person wrote around a link is read by agents later (shared_with), so it is guarded at the door every
+    // time, not only when the card is first analysed: anyone in a group can share a known link again with a note.
+    const g = ctx.note ? guard(ctx.note.slice(0, 1000)) : null;
+    const note = !g ? null : g.flags.includes("injection") ? NOTE_WITHHELD : g.text;
     this.db
       .prepare("INSERT INTO shares (item_id, platform, chat_id, user_id, note) VALUES (?, ?, ?, ?, ?)")
-      .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, ctx.note?.slice(0, 1000) ?? null);
+      .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, note);
     // Shared again after being trashed: someone wants it, so it comes back.
     this.db.prepare("UPDATE items SET share_count = share_count + 1, trashed_at = NULL WHERE id = ?").run(itemId);
     this.reindex(itemId);

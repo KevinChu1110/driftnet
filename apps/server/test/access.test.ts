@@ -137,3 +137,11 @@ test("the throttle counts the socket peer; forwarded headers count only from a l
   assert.equal(clientIp(req({ headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4, 7.7.7.7" } }), {}), "7.7.7.7", "the last entry is the proxy's own sighting");
   assert.equal(clientIp(req(), {}), "127.0.0.1");
 });
+
+test("an extension origin is trusted, or only one extension when DRIFTNET_EXTENSION_ID pins it", async () => {
+  const { foreignOrigin } = await import("../src/access.ts");
+  const ext = (id: string) => req({ headers: { origin: `chrome-extension://${id}` } });
+  assert.equal(foreignOrigin(ext("abc"), {}), false, "unpinned: any extension, as before");
+  assert.equal(foreignOrigin(ext("abc"), { DRIFTNET_EXTENSION_ID: "abc" }), false);
+  assert.equal(foreignOrigin(ext("evil"), { DRIFTNET_EXTENSION_ID: "abc" }), true, "another extension is refused");
+});

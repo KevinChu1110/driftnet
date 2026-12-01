@@ -55,7 +55,7 @@ export function createApp(opts: AppOptions): Server {
    * "admin", so without this check any page you visit could write into (and,
    * with open CORS, read) your catalogue.
    */
-  const authorized = (req: IncomingMessage) => !foreignOrigin(req) && (isAdmin(req, env, dn.store) || isTrustedLocal(req));
+  const authorized = (req: IncomingMessage) => !foreignOrigin(req, env) && (isAdmin(req, env, dn.store) || isTrustedLocal(req));
   /** Authorized, and by the admin password (or this machine) rather than an agent token: a leaked token must not mint tokens or change settings. */
   const authorizedAsPassword = (req: IncomingMessage) => authorized(req) && (isPassword(req, env) || isTrustedLocal(req));
   /** No password yet: only this machine itself, never something a tunnel or proxy forwarded. */
