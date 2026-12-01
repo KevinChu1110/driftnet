@@ -9,7 +9,7 @@
 
 **[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
 
-🆕 **1.3 版：** 支援 6 種語系（EN / 繁中 / 简中 / 日本語 / 한국어 / ES）並按需載入、本機免費 AI 自動偵測與連線測試、`driftnet export --format site` 一鍵公開精選靜態頁、三平台桌面系統列 App 與手機 PWA 系統分享、`driftnet init` 新增 Gemini CLI 與 VS Code，以及移除重量級 SDK 瘦身 50 MB 並完成資安強化。[更新內容](https://github.com/KevinChu1110/driftnet/releases/tag/v1.3.0) · [哪些不會變](docs/stability.md)
+🆕 **1.4 版：**遠端 MCP 用戶端（Claude.ai、ChatGPT）可用 OAuth 登入、大幅加強的提示注入守門（每則備註與摘要都檢查，涵蓋五種語言）、網頁優先抓 Markdown、`driftnet lint` 與「存成筆記」工具、Pocket／Omnivore／Raindrop／Readwise 匯入、可用鍵盤操作的 MCP 卡片，以及六語系設定頁。[更新內容](https://github.com/KevinChu1110/driftnet/releases/tag/v1.4.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)

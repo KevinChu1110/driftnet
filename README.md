@@ -9,7 +9,7 @@
 
 **[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[Docs](#-docs)**
 
-🆕 **1.3 is out:** 6 languages (EN / 繁中 / 简中 / 日本語 / 한국어 / ES) loaded on demand, zero-config local AI detection & connection test, `driftnet export --format site` static showcase, desktop tray app & PWA share target, `driftnet init` for Gemini CLI & VS Code, and a 50 MB slimmer runtime (native Anthropic & Discord clients) with security hardening. [What's new](https://github.com/KevinChu1110/driftnet/releases/tag/v1.3.0) · [What stays stable](docs/stability.md)
+🆕 **1.4 is out:** sign in remote MCP clients (Claude.ai, ChatGPT) with OAuth, a much harder prompt-injection guard (every note and summary is checked, five languages), faster pages that serve Markdown to agents, `driftnet lint` and a save-note tool, Pocket / Omnivore / Raindrop / Readwise importers, keyboard-friendly MCP cards, and a 6-language settings page. [What's new](https://github.com/KevinChu1110/driftnet/releases/tag/v1.4.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
