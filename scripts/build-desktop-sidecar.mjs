@@ -25,6 +25,12 @@ function targetTriple() {
   return `${arch}-unknown-linux-gnu`;
 }
 
+/** npx, also on Windows: Node refuses to spawn a .cmd directly there (EINVAL since the 2024 security fix), so go through the shell with quoted arguments. */
+function npx(args) {
+  if (process.platform === "win32") execFileSync("npx.cmd", args.map((a) => `"${a}"`), { stdio: "inherit", shell: true });
+  else execFileSync("npx", args, { stdio: "inherit" });
+}
+
 const triple = targetTriple();
 const ext = triple.includes("windows") ? ".exe" : "";
 const work = mkdtempSync(join(tmpdir(), "driftnet-sea-"));
@@ -89,7 +95,7 @@ import(pathToFileURL(file).href).catch((err) => { console.error(err); process.ex
     "--sentinel-fuse", "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
     ...(process.platform === "darwin" ? ["--macho-segment-name", "NODE_SEA"] : []),
   ];
-  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", postjectArgs, { stdio: "inherit" });
+  npx(postjectArgs);
 
   if (process.platform === "darwin") {
     execFileSync("codesign", ["--sign", "-", outBin], { stdio: "inherit" });
@@ -102,6 +108,8 @@ import(pathToFileURL(file).href).catch((err) => { console.error(err); process.ex
   cpSync(join(ROOT, "skills"), join(resDir, "skills"), { recursive: true });
   mkdirSync(join(TAURI, "icons"), { recursive: true });
   copyFileSync(join(ROOT, "apps/server/public/icon-512.png"), join(TAURI, "icons/icon.png"));
+  // Windows needs icons/icon.ico to build at all (tauri-build); the Tauri CLI makes it, and the other formats, from the PNG.
+  npx(["-y", "@tauri-apps/cli@2", "icon", join(TAURI, "icons/icon.png"), "-o", join(TAURI, "icons")]);
 
   console.log(`desktop sidecar ready: ${outBin}`);
 } finally {
