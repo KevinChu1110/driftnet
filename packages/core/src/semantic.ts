@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createEmbedder, EmbedConfigError, type Embedder, type FetchLike } from "./llm/embed.ts";
+import { categoryLabel, resolveLocale, type Locale } from "./i18n.ts";
 import { DEFAULT_FLOOR, type Store } from "./store.ts";
 import type { Item } from "./types.ts";
 
@@ -11,17 +12,24 @@ export const EMBED_TEXT_MAX = 400;
  * highlights, title, the URL's host). The reader's own note is added ONLY for an endpoint on this
  * machine; chat text is never embedded, and nothing private goes to a cloud embedder.
  */
-export function embedText(item: Item, opts: { includeNote: boolean }): string {
+export function embedText(item: Item, opts: { includeNote: boolean; folder?: string }): string {
   const s = item.summary;
   let host = "";
   try { host = new URL(item.url).hostname.replace(/^www\./, ""); } catch { /* not a URL */ }
   const name = s?.name || item.title;
+  // Contextual prefix: where the card sits and what it is in one sentence, so a short card is not judged on its words alone.
+  // The one-liner moves into the prefix instead of being said twice.
+  const lead = s?.oneLiner ?? "";
+  const prefix = opts.folder !== undefined ? [opts.folder && lead ? `${opts.folder}: ${lead}` : opts.folder || lead] : [];
   const parts = [
-    name, s?.oneLiner, s?.tags?.length ? s.tags.join(", ") : "", ...(s?.highlights ?? []).slice(0, 3),
+    ...prefix, name, ...(opts.folder !== undefined ? [] : [s?.oneLiner]), s?.tags?.length ? s.tags.join(", ") : "", ...(s?.highlights ?? []).slice(0, 3),
     item.title !== name ? item.title : "", host, opts.includeNote ? (item.note ?? "").slice(0, 120) : "",
   ].filter((p): p is string => !!p?.trim());
   return parts.join(". ").replace(/\s+/g, " ").slice(0, EMBED_TEXT_MAX);
 }
+
+/** DRIFTNET_EMBED_CONTEXT=off (or 0, false, no) embeds the plain text, as before the prefix existed. Anything else (the default) adds the folder and one-liner prefix. */
+export const contextualEmbedding = (env: NodeJS.ProcessEnv): boolean => !/^(off|0|false|no)$/i.test(env.DRIFTNET_EMBED_CONTEXT?.trim() ?? "");
 
 const hashOf = (model: string, text: string) => createHash("sha256").update(`${model}\n${text}`).digest("hex").slice(0, 24);
 
@@ -59,6 +67,9 @@ export class Semantic {
   private readonly inflight = new Map<string, Promise<{ vec: Float32Array; floor: number } | null>>();
   private tokens: number;
   private refilled = Date.now();
+  /** Embed with the folder + one-liner prefix: set from DRIFTNET_EMBED_CONTEXT by configure() (on unless turned off); an embedder installed with use() alone stays plain. */
+  private contextual = false;
+  private locale: Locale = "en";
 
   constructor(private readonly store: Store, opts: SemanticOptions = {}) {
     this.opts = { queryTimeoutMs: 1500, batch: 16, cacheSize: 200, cooldownMs: 30_000, queriesPerMinute: 30, ...opts };
@@ -90,7 +101,10 @@ export class Semantic {
     this.floorOverride = env.DRIFTNET_EMBED_FLOOR && f > 0 && f < 1 ? f : undefined;
     // Saving an unrelated setting must not throw away the cache or restart the backfill.
     // A changed key or endpoint counts too (the fingerprint hashes them); label and model alone would miss it.
+    this.contextual = contextualEmbedding(env);
+    this.locale = resolveLocale(env);
     if (embedder?.label !== this.embedder?.label || embedder?.model !== this.embedder?.model || embedder?.fingerprint !== this.embedder?.fingerprint) this.use(embedder);
+    this.syncRecipe();
     return embedder
       ? `semantic search: on (${embedder.label}${embedder.local ? ", local" : ""}); ${this.store.vectors.count()} items embedded, the rest in the background`
       : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : " (no local embedding model found; see docs/how-it-works.md \"Search by meaning\")"}`;
@@ -107,6 +121,38 @@ export class Semantic {
     if (!embedder) return;
     for (const id of this.store.vectors.missing(1_000_000)) this.queue.add(id);
     this.kick();
+  }
+
+  /**
+   * The text recipe (plain or with the folder prefix) is remembered next to the vectors. When it differs from what the
+   * stored vectors were made with, every embedded card is queued: the text hash then skips none of them, and each old
+   * vector stays in use until its replacement arrives, so search never goes empty. Vectors from before the prefix existed
+   * count as "plain".
+   */
+  private syncRecipe(): void {
+    if (!this.embedder) return;
+    const recipe = this.contextual ? "context1" : "plain";
+    if ((this.store.getState("embed_recipe") ?? "plain") === recipe) return;
+    this.store.setState("embed_recipe", recipe);
+    for (const id of this.store.vectors.embeddedIds()) this.queue.add(id);
+    this.kick();
+  }
+
+  /** "Parent › Child" for every folder, by id: the label the reader sees (a built-in shelf in the summary language). */
+  private folderPaths(): Map<string, string> {
+    const folders = this.store.folders();
+    const byId = new Map(folders.map((f) => [f.id, f]));
+    const paths = new Map<string, string>();
+    for (const f of folders) {
+      const names: string[] = [];
+      const seen = new Set<string>();
+      for (let cur = byId.get(f.id); cur && !seen.has(cur.id); cur = cur.parent ? byId.get(cur.parent) : undefined) {
+        seen.add(cur.id);
+        names.unshift(cur.name ?? categoryLabel(cur.id, this.locale));
+      }
+      paths.set(f.id, names.join(" › "));
+    }
+    return paths;
   }
 
   /** Queue one item for (re)embedding; a no-op when off. The text hash decides whether it is really embedded. */
@@ -129,6 +175,8 @@ export class Semantic {
 
   private async drain(): Promise<void> {
     const gen = this.generation;
+    const contextual = this.contextual;
+    const paths = contextual ? this.folderPaths() : undefined;
     while (this.queue.size && this.embedder && gen === this.generation) {
       const embedder = this.embedder;
       const ids = [...this.queue].slice(0, this.opts.batch);
@@ -137,7 +185,7 @@ export class Semantic {
         this.queue.delete(id);
         const item = this.store.get(id);
         if (!item) continue;
-        const text = embedText(item, { includeNote: embedder.local });
+        const text = embedText(item, { includeNote: embedder.local, ...(paths ? { folder: paths.get(item.category) ?? "" } : {}) });
         const hash = hashOf(embedder.model, text);
         const have = this.store.vectors.meta(id);
         if (have && have.model === embedder.model && have.hash === hash) continue; // text unchanged: nothing to compute

@@ -57,6 +57,8 @@ if a step fails; do not guess.
 - driftnet_update_folder: change a folder's name, description or parent.
 - driftnet_delete_folder: delete a folder; its items move up to the parent.
 - driftnet_delete_item: permanently delete a trashed item (irreversible; confirm first).
+- driftnet_save_note: keep an answer as a note, optionally attached to cards (#id) or a folder.
+- driftnet_lint: read-only report of duplicates, cards without a summary, empty folders and suspect links (local data only).
 
 ## When to use it
 

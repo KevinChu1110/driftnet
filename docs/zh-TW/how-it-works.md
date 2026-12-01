@@ -55,7 +55,7 @@
 ollama pull nomic-embed-text      # 這樣就好：重啟 driftnet，啟動訊息會寫「semantic search: on」
 ```
 
-- **嵌入什麼。**每張卡片幾百個字：名稱、一句話介紹、標籤、重點、標題、連結的網域，也就是摘要模型本來就看過的欄位。聊天內容一律不嵌入；你自己寫的筆記只有在模型跑在這台電腦上時才會用到。卡片存好後在背景嵌入（一次一個請求），開啟後既有的卡片也會慢慢補上；存連結不會等它。
+- **嵌入什麼。**每張卡片幾百個字：名稱、一句話介紹、標籤、重點、標題、連結的網域，也就是摘要模型本來就看過的欄位，最前面再加上卡片所在的資料夾路徑和一句話介紹（例如「Dev tools › Auth: …」），讓很短的卡片也能依脈絡被理解。資料夾名稱也會送給雲端嵌入服務；不想送就設 `DRIFTNET_EMBED_CONTEXT=off`。聊天內容一律不嵌入；你自己寫的筆記只有在模型跑在這台電腦上時才會用到。卡片存好後在背景嵌入（一次一個請求），開啟後既有的卡片也會慢慢補上；存連結不會等它。
 - **資料去哪。**`ollama` 和本機的 `DRIFTNET_EMBED_BASE_URL` 全程不離開你的電腦。`openai`、`gemini` 會把上述卡片文字和每次搜尋的關鍵字送給該服務，能接受再指定。金鑰只會送到該服務自己的位址（或你填的網址），摘要模型的金鑰只有同一家時才會沿用。
 - **速度。**向量用精簡格式存、在記憶體內比對（一萬張卡片約 12 毫秒）。搜尋最多等 1.5 秒取得關鍵字的向量，等不到就改用關鍵字；失敗後 30 秒內不再嘗試。重複的搜尋有快取。
 - **相關卡片。**卡片詳情最多列 5 張相似的卡片（有向量用向量，否則用共同標籤和名稱字詞）。`GET /api/items/:id` 和 `driftnet_get_item` 工具也會附上同一份清單。
@@ -65,6 +65,9 @@ ollama pull nomic-embed-text      # 這樣就好：重啟 driftnet，啟動訊�
 | `DRIFTNET_EMBED` | `auto` | `auto`：本機 Ollama 有嵌入模型、或設了 `DRIFTNET_EMBED_PROVIDER` 就開。`off`：一律不開 |
 | `DRIFTNET_EMBED_PROVIDER` | *（自動）* | `ollama`、`openai`（也適用任何相容的 `/embeddings`，包含 Ollama 的 `/v1`）或 `gemini` |
 | `DRIFTNET_EMBED_MODEL` | 依服務 | `nomic-embed-text`（Ollama）、`text-embedding-3-small`（OpenAI）、`gemini-embedding-001`（Gemini）。更換後會在背景重新嵌入全部卡片 |
+| `DRIFTNET_EMBED_CONTEXT` | `on` | 設 `off` 就只嵌入純文字，不加資料夾和一句話介紹的前綴。切換後會在背景重新嵌入全部卡片；舊向量在被取代前照常可用，卡片搬到別的資料夾時也會自動重新嵌入 |
 | `DRIFTNET_EMBED_BASE_URL` | Ollama `http://127.0.0.1:11434`、OpenAI 官方位址 | `ollama` / `openai` 的端點 |
 | `DRIFTNET_EMBED_API_KEY` | — | `openai` / `gemini` 的金鑰（本機不需要） |
 | `DRIFTNET_EMBED_FLOOR` | nomic `0.55`；OpenAI `0.3`；Gemini `0.5` | 沒有字面相符時，餘弦相似度要多高才會出現；調高則結果變少。只實測過 nomic-embed-text |
+
+**EmbeddingGemma（Ollama 選項）。**`ollama pull embeddinggemma`，再設 `DRIFTNET_EMBED_MODEL=embeddinggemma`。driftnet 會依 Google 文件載明的格式，替它組查詢與文件的提示。**它對繁體中文的檢索品質尚未實測**，也沒有調校過的 `DRIFTNET_EMBED_FLOOR`（用通用預設值），請在自己的卡片上試用，結果太鬆或太少再調整門檻。更換模型後會在背景重新嵌入全部卡片。

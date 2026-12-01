@@ -12,7 +12,7 @@
 |---|---|
 | **你的資料** | `driftnet.db` 啟動時會先備份一份（`VACUUM INTO`）再自動升級。新版一定能打開舊版的資料庫。匯出（`GET /api/export`、Markdown、vault）的格式不變。 |
 | **設定** | [設定](settings.md)裡的每個變數名稱和意思都不變。新增的設定會有預設值，維持現在的行為。 |
-| **MCP 工具** | 15 個工具名稱不變：`search_items`、`get_item`、`save_link`、`lease_items`、`enrich_item`、`refresh_item`、`update_item`、`list_folders`、`move_items`、`undo_move`、`suggest_folders`、`create_folder`、`update_folder`、`delete_folder`、`delete_item`。既有參數的意思不變，新參數都是選填。回傳內容可能多出欄位。 |
+| **MCP 工具** | 15 個工具名稱不變：`search_items`、`get_item`、`save_link`、`lease_items`、`enrich_item`、`refresh_item`、`update_item`、`list_folders`、`move_items`、`undo_move`、`suggest_folders`、`create_folder`、`update_folder`、`delete_folder`、`delete_item`（之後新增 `save_note`、`lint`，共 17 個）。既有參數的意思不變，新參數都是選填。回傳內容可能多出欄位。 |
 | **HTTP API** | `/openapi.json` 列出的路由、權限規則和回應。回應可能多出欄位，但不會刪除或改名。 |
 | **指令列** | [指令列](cli.md)裡的 `driftnet` 指令和參數、結束代碼（0 成功、1 失敗、2 用法錯誤）和 `--json` 輸出。給人看的純文字輸出可能調整。 |
 | **Webhook** | 事件 `item.added`、`item.updated`、`item.trashed`、`item.restored`、`digest.sent`，以及內容欄位和簽章標頭。 |

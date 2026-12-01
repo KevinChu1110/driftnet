@@ -8,11 +8,11 @@ import { canonicalize, extractUrls } from "./url.ts";
 
 /**
  * Bring bookmarks in from other tools. Small hand-written parsers, no dependencies:
- * a browser's bookmarks file (Netscape HTML), Pocket (HTML or CSV), Raindrop (CSV),
+ * a browser's bookmarks file (Netscape HTML), Pocket (HTML or CSV), Raindrop (CSV or HTML), Omnivore (JSON), Readwise Reader (CSV),
  * a JSON list like the one `GET /api/items` returns, or any text with links in it.
  */
-export type ImportFormat = "html" | "pocket" | "raindrop" | "json" | "text" | "pack";
-export const IMPORT_FORMATS: readonly ImportFormat[] = ["html", "pocket", "raindrop", "json", "text", "pack"];
+export type ImportFormat = "html" | "pocket" | "raindrop" | "omnivore" | "readwise" | "json" | "text" | "pack";
+export const IMPORT_FORMATS: readonly ImportFormat[] = ["html", "pocket", "raindrop", "omnivore", "readwise", "json", "text", "pack"];
 /** Most links one import takes; the rest are left out and reported. */
 export const IMPORT_CAP = 5000;
 
@@ -133,17 +133,20 @@ export function parseCsv(src: string): string[][] {
   return rows;
 }
 
-/** Pocket (title,url,time_added,tags,status) and Raindrop (id,title,note,excerpt,url,folder,tags,created,…): columns are found by name. */
+/**
+ * Pocket (title,url,time_added,tags,status), Raindrop (id,title,note,excerpt,url,folder,tags,created,…) and
+ * Readwise Reader (Title,Author,Source,URL,Document tags,Saved date,…): columns are found by name.
+ */
 export function parseCsvBookmarks(src: string): ImportEntry[] {
   const [head, ...rows] = parseCsv(src);
   if (!head) return [];
   const col = (...names: string[]) => head.findIndex((h) => names.includes(h.trim().toLowerCase()));
-  const iUrl = col("url", "link", "href");
+  const iUrl = col("url", "link", "href", "source url");
   if (iUrl < 0) return [];
   const iTitle = col("title", "name");
   const iNote = col("note", "notes");
   const iFolder = col("folder", "collection");
-  const iTime = col("time_added", "created", "date", "added");
+  const iTime = col("time_added", "created", "date", "added", "saved date");
   const out: ImportEntry[] = [];
   for (const r of rows) {
     const url = clean(r[iUrl]);
@@ -168,6 +171,7 @@ export function parseJson(src: string): ImportEntry[] {
   for (const raw of list) {
     if (!raw || typeof raw !== "object") continue;
     const o = raw as Record<string, unknown>;
+    if (o.state === "DELETED") continue; // Omnivore keeps deleted articles in its export
     const url = clean(o.url);
     if (!url) continue;
     const summary = o.summary && typeof o.summary === "object" ? (o.summary as { name?: unknown }) : undefined;
@@ -175,7 +179,7 @@ export function parseJson(src: string): ImportEntry[] {
     const note = clean(o.note);
     const fp = Array.isArray(o.folderPath) ? o.folderPath.map(clean).filter((x): x is string => !!x)
       : (clean(o.folder) ?? clean(o.path))?.split(/\s*[›/>]\s*/).filter(Boolean) ?? [];
-    const at = isoTime(o.addedAt ?? o.createdAt ?? o.created_at ?? o.added);
+    const at = isoTime(o.addedAt ?? o.savedAt ?? o.createdAt ?? o.created_at ?? o.added);
     out.push({ url, ...(title ? { title } : {}), ...(note ? { note } : {}), ...(fp.length ? { folderPath: fp } : {}), ...(at ? { addedAt: at } : {}) });
   }
   return out;
@@ -197,11 +201,19 @@ export function parseText(src: string): ImportEntry[] {
 export function detectFormat(src: string): ImportFormat {
   const head = src.replace(/^﻿/, "").trimStart();
   if (/^[[{]/.test(head)) {
-    try { return isPackJson(JSON.parse(head)) ? "pack" : "json"; } catch { /* maybe text that starts with a bracket */ }
+    try {
+      const data = JSON.parse(head);
+      if (isPackJson(data)) return "pack";
+      // Omnivore's metadata_*.json: a list of articles with a slug and a savedAt.
+      const first = Array.isArray(data) ? data[0] : undefined;
+      return first && typeof first === "object" && "slug" in first && "savedAt" in first ? "omnivore" : "json";
+    } catch { /* maybe text that starts with a bracket */ }
   }
   if (/<(dt|a)\b[^>]*>/i.test(head.slice(0, 200_000)) && /<a\b[^>]*\bhref\s*=/i.test(head)) return /\btime_added\s*=/i.test(head) ? "pocket" : "html";
   const first = head.split(/\r?\n/, 1)[0]!.toLowerCase().split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
-  if (first.length > 1 && first.includes("url")) return first.includes("time_added") ? "pocket" : "raindrop";
+  if (first.length > 1 && first.includes("url")) {
+    return first.includes("time_added") ? "pocket" : first.includes("saved date") || first.includes("document tags") ? "readwise" : "raindrop";
+  }
   return "text";
 }
 
@@ -211,7 +223,7 @@ export function parseImport(content: string, format: ImportFormat | "auto" = "au
     const pack = parsePack(content);
     return { format: f, pack, entries: pack.pack.items.map((p) => ({ url: p.url, title: p.name, folderPath: p.folder, pack: p })) };
   }
-  const entries = f === "json" ? parseJson(content)
+  const entries = f === "json" || f === "omnivore" ? parseJson(content)
     : f === "html" ? parseHtml(content)
     : f === "text" ? parseText(content)
     // Pocket and Raindrop each come as CSV or (Pocket) HTML.

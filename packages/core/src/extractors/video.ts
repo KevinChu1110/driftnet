@@ -117,9 +117,45 @@ export function wantsVideo(digest: Pick<Digest, "kind" | "url" | "text">, env: N
 
 export interface VideoTools {
   ytdlp?: string;
+  /** A JavaScript runtime yt-dlp can use to solve YouTube's player challenges (deno is on by default; node and bun must be named). */
+  jsRuntime?: JsRuntime;
   ffmpeg?: string;
   tesseract?: string;
   whisper?: { bin: string; kind: "openai" | "cpp" };
+}
+
+export interface JsRuntime {
+  name: "deno" | "node" | "bun";
+  /** The `--js-runtimes` argument, or undefined when yt-dlp already enables this runtime by itself (deno). */
+  flag?: string;
+}
+
+/**
+ * deno first (yt-dlp turns it on by itself), then node, then bun. `--js-runtimes RUNTIME[:PATH]` is how the others are
+ * enabled. DRIFTNET_YTDLP_JS_RUNTIME=off|deno|node|bun|<name>:<path> overrides; node falls back to the running
+ * process's own binary, which exists whenever driftnet does.
+ */
+export function detectJsRuntime(env: NodeJS.ProcessEnv = process.env, execPath: string | null = process.execPath): JsRuntime | undefined {
+  const o = env.DRIFTNET_YTDLP_JS_RUNTIME?.trim();
+  if (o?.toLowerCase() === "off") return undefined;
+  if (o) {
+    const name = /^(deno|node|bun)\b/i.exec(o)?.[1]?.toLowerCase() as JsRuntime["name"] | undefined;
+    return name ? { name, ...(name === "deno" && !o.includes(":") ? {} : { flag: o }) } : undefined;
+  }
+  if (onPath("deno", env)) return { name: "deno" };
+  if (onPath("node", env)) return { name: "node", flag: "node" };
+  if (onPath("bun", env)) return { name: "bun", flag: "bun" };
+  return execPath && /(^|[\\/])node(\.exe)?$/i.test(execPath) ? { name: "node", flag: `node:${execPath}` } : undefined;
+}
+
+/** A readable reason when yt-dlp's last line is about the missing JS runtime or a failed challenge; the original line otherwise. */
+export function ytdlpReason(line: string, runtime: JsRuntime | undefined): string {
+  if (/JavaScript runtime|js[- ]runtime|n challenge|nsig|signature solving/i.test(line)) {
+    return runtime
+      ? `yt-dlp could not solve YouTube's player challenge with ${runtime.name} (update yt-dlp, or set DRIFTNET_YTDLP_JS_RUNTIME): ${line}`
+      : `yt-dlp needs a JavaScript runtime (deno, node or bun) to read YouTube; none found: ${line}`;
+  }
+  return line;
 }
 
 function onPath(name: string, env: NodeJS.ProcessEnv): string | undefined {
@@ -154,7 +190,11 @@ export function videoTools(env: NodeJS.ProcessEnv = process.env): VideoTools {
   const ytdlp = pick(env.DRIFTNET_YTDLP, "yt-dlp");
   const ffmpeg = pick(env.DRIFTNET_FFMPEG, "ffmpeg");
   const tesseract = pick(env.DRIFTNET_TESSERACT, "tesseract");
-  if (ytdlp) tools.ytdlp = ytdlp;
+  if (ytdlp) {
+    tools.ytdlp = ytdlp;
+    const jsRuntime = detectJsRuntime(env);
+    if (jsRuntime) tools.jsRuntime = jsRuntime;
+  }
   if (ffmpeg) tools.ffmpeg = ffmpeg;
   if (tesseract) tools.tesseract = tesseract;
   if (whisperBin) tools.whisper = { bin: whisperBin, kind: /whisper-cli|whisper-cpp/.test(whisperBin) ? "cpp" : "openai" };
@@ -163,7 +203,7 @@ export function videoTools(env: NodeJS.ProcessEnv = process.env): VideoTools {
 
 /** "yt-dlp, ffmpeg, tesseract" (or "none"), for a startup line. */
 export function describeVideoTools(tools: VideoTools): string {
-  const names = [tools.ytdlp && "yt-dlp", tools.ffmpeg && "ffmpeg", tools.tesseract && "tesseract", tools.whisper && "whisper"].filter(Boolean);
+  const names = [tools.ytdlp && `yt-dlp${tools.jsRuntime ? ` (js: ${tools.jsRuntime.name})` : ""}`, tools.ffmpeg && "ffmpeg", tools.tesseract && "tesseract", tools.whisper && "whisper"].filter(Boolean);
   return names.length ? names.join(", ") : "none";
 }
 
@@ -462,7 +502,7 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
   const cookies = deps.env.DRIFTNET_YTDLP_COOKIES?.trim();
   // DRIFTNET_YTDLP_IMPERSONATE: a browser for yt-dlp to look like (chrome, safari, firefox…); needs curl_cffi next to yt-dlp.
   const impersonate = deps.env.DRIFTNET_YTDLP_IMPERSONATE?.trim();
-  const base = ["--ignore-config", "--no-playlist", "--no-progress", "--socket-timeout", "15", "--retries", "1", ...(cookies ? ["--cookies", cookies] : []), ...(impersonate ? ["--impersonate", impersonate] : [])];
+  const base = ["--ignore-config", "--no-playlist", "--no-progress", "--socket-timeout", "15", "--retries", "1", ...(cookies ? ["--cookies", cookies] : []), ...(impersonate ? ["--impersonate", impersonate] : []), ...(tools.jsRuntime?.flag ? ["--js-runtimes", tools.jsRuntime.flag] : [])];
   const out = ["-o", join(dir, "meta.%(ext)s"), "--", url];
 
   // 1. title, description, duration and the list of subtitle tracks: no download, one request.
@@ -475,7 +515,7 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
     // no info: yt-dlp could not read this link
   }
   if (!info && !meta.timedOut && meta.code !== 0) {
-    reading.reason = lastLine(meta.stderr) || `yt-dlp exited ${meta.code}`;
+    reading.reason = ytdlpReason(lastLine(meta.stderr), tools.jsRuntime) || `yt-dlp exited ${meta.code}`;
     // Not a video at all (a photo post behind a share link): nothing for a transcript to be of.
     if (/Unsupported URL|There is no video|is not a video/i.test(meta.stderr)) reading.ran = false;
     return reading;

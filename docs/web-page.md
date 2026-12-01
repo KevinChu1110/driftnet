@@ -65,7 +65,7 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
 - **Export** everything as one Markdown file, or as a zip of Markdown files with front matter that
   Obsidian opens as a vault and Notion imports (Import → Markdown & CSV).
 - **Import bookmarks.** ⚙ Settings → *Import bookmarks* takes a browser bookmarks file (Chrome, Firefox,
-  Safari, Edge: HTML), a Pocket export (HTML or CSV), a Raindrop CSV, a JSON list of links, or any text
+  Safari, Edge: HTML), a Pocket export (HTML or CSV), a Raindrop CSV, an Omnivore JSON export, a Readwise Reader CSV (see [Moving from Pocket, Omnivore or Raindrop](migrate.md)), a JSON list of links, or any text
   or Markdown with links in it. It shows how many are new before anything starts; tick *Keep my bookmark
   folders* to mirror them under an **Imported** folder, otherwise the classifier sorts as usual. Links you
   already have, repeats, non-web and private addresses are skipped, up to 5,000 per import. With a model

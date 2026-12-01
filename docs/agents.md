@@ -59,6 +59,8 @@ Give each agent its own key instead of the admin password: **Settings → Access
 | `driftnet_suggest_folders` | Ask the model for a tidy-up plan for the folder tree (proposes only; the human applies it on the page) |
 | `driftnet_create_folder` / `driftnet_update_folder` / `driftnet_delete_folder` | Add, rename or re-describe, and delete folders (contents move up) |
 | `driftnet_delete_item` | Permanently delete a card that is already in the trash (cannot be undone; history goes too). Not offered to read-only keys |
+| `driftnet_save_note` | Keep an answer or comparison as a note in Notes, optionally attached to cards (`item_ids`, written as `#12` links) and a folder. Adds a new note each call; not offered to read-only keys |
+| `driftnet_lint` | Read-only tidy-up report from local data (no network): duplicate cards, cards without a summary, empty folders, suspect links. Same as `driftnet lint` on the command line. Not offered to read-only keys |
 
 </details>
 

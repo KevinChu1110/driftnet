@@ -90,8 +90,8 @@ test("agents can read the folder tree, add a folder and file an item into it", a
 test("every tool explains itself: descriptions, a description on every parameter, annotations", async () => {
   const client = await connect();
   const { tools } = await client.listTools();
-  assert.ok(tools.length <= 15, `${tools.length} tools; keep it within 15`);
-  for (const t of tools) assert.match(t.name, /^driftnet_[a-z]+_[a-z_]+$/, `${t.name}: verb_noun`);
+  assert.ok(tools.length <= 17, `${tools.length} tools; keep it within 17`);
+  for (const t of tools) assert.match(t.name, /^driftnet_[a-z]+(_[a-z_]+)?$/, `${t.name}: verb_noun (or a single verb)`);
   for (const t of tools) {
     assert.ok((t.description ?? "").length > 150, `${t.name}: description too thin`);
     assert.ok(t.annotations && t.annotations.readOnlyHint !== undefined && t.annotations.destructiveHint !== undefined, `${t.name}: annotations`);
@@ -190,9 +190,9 @@ test("the inbox filter and suggested folders show up for agents; suggest_folders
   await client.close();
 });
 
-test("driftnet_update_item can put an earlier version back, alone, and the tool list stays at 15", async () => {
+test("driftnet_update_item can put an earlier version back, alone, and the tool list stays at 17", async () => {
   const client = await connect();
-  assert.equal((await client.listTools()).tools.length, 15);
+  assert.equal((await client.listTools()).tools.length, 17);
   const it = dn.store.upsert({ url: "https://mcp.test/hist", aliases: [], title: "h", judgement, summary: null, flags: [], source: "s" });
   await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "one" } });
   await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "two" } });
@@ -217,7 +217,7 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   assert.deepEqual(dn.store.get(it.id)!.summary!.tags, ["alpha", "beta"]);
   assert.equal((await client.callTool({ name: "driftnet_update_item", arguments: { id: item.id, tags: ["x"] } })).isError, true, "no summary yet");
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 17);
   const del = tools.find((t) => t.name === "driftnet_delete_item")!;
   assert.deepEqual(del.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   const refused = await client.callTool({ name: "driftnet_delete_item", arguments: { id: it.id } });

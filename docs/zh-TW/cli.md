@@ -13,10 +13,13 @@ driftnet 在跑的時候（`npx driftnet`），同一個指令就能跟它說話
 | `driftnet import <檔案或資料夾包連結> [--keep-folders] [--yes]` | `npx driftnet import bookmarks.html --keep-folders` |
 | `driftnet backup [-o file] [--secrets]` | `npx driftnet backup -o driftnet.zip` |
 | `driftnet restore <file> [--print-settings]` | `npx driftnet restore driftnet.zip` |
-| `driftnet status`（有新版也會告訴你） | `npx driftnet status` |
+| `driftnet status`（有新版也會告訴你；裝了 yt-dlp 時也會顯示它的版本與 JS runtime） | `npx driftnet status` |
+| `driftnet lint [--json] [--limit N]` | `npx driftnet lint` |
 | `driftnet completion bash\|zsh` | `eval "$(driftnet completion zsh)"` |
 | `driftnet init [--client claude-code\|claude-desktop\|cursor\|windsurf\|codex\|all] [--remote URL --token T] [--yes] [--dry-run]` | `npx driftnet init --yes` |
 | `driftnet service install\|uninstall\|status [--dry-run]` | `npx driftnet service install` |
+
+`driftnet lint` 直接讀本機資料庫（不連網，不管有沒有在跑伺服器），列出需要整理的地方：重複的卡片（同一個標準化網址，或標題相同／幾乎相同）、沒有摘要的卡片、你建立但沒有卡片的空資料夾、可疑失效連結（上次定期檢查回報失效或已搬移，或網址不是網頁位址）。它什麼都不改。`--json` 印出結構化結果（和 MCP 工具 `driftnet_lint` 回傳的相同，`counts` 是完整總數）；`--limit N` 限制每個清單的筆數（預設 200）。
 
 `driftnet export --format site -o ./docs` 會建立靜態展示站。加上 `--folder <id>` 可只匯出該資料夾及其子資料夾，或用 `--title <文字>` 設定標題。線上和離線匯出都包含被倒讚的項目，但不包含垃圾桶與標記為提示注入的項目；公開前請先檢查輸出內容。
 

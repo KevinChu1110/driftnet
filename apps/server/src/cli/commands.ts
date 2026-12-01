@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { driftnetHome, type Locale } from "@driftnet/core";
+import { driftnetHome, videoTools, type Locale } from "@driftnet/core";
 import { parseArgs, UsageError, type ArgSpec } from "./args.ts";
 import { call, HttpError, ok, resolveConnection, ServerDown, type Connection } from "./client.ts";
 import { completionScript } from "./completion.ts";
@@ -296,12 +296,25 @@ export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
   });
 }
 
+/** "video: yt-dlp 2026.10.26, JS runtime node" when yt-dlp is installed (nothing otherwise): the one check that explains an unreadable YouTube link. */
+export async function videoLine(env: NodeJS.ProcessEnv, version?: (bin: string) => Promise<string>): Promise<string> {
+  const tools = videoTools(env);
+  if (!tools.ytdlp) return "";
+  const run = version ?? ((bin: string) => new Promise<string>((resolve) => {
+    execFile(bin, ["--version"], { timeout: 3000, env: { PATH: env.PATH ?? "" } }, (err, out) => resolve(err ? "" : String(out).trim()));
+  }));
+  const v = await run(tools.ytdlp);
+  const js = tools.jsRuntime ? `JS runtime ${tools.jsRuntime.name}` : "no JS runtime (install deno or node; YouTube may be unreadable)";
+  return `video: yt-dlp ${v || "(version unknown)"}, ${js}`;
+}
+
 export async function status(ctx: Ctx, argv: string[]): Promise<number> {
   return guarded(ctx, async () => {
     const { flags } = parseArgs(argv);
     const c = conn(ctx, flags);
     const home = driftnetHome(c.env);
-    const where = `settings: ${c.envFile ?? `none (${join(home, ".env")} not created yet)`}\ndata: ${c.env.DRIFTNET_DB ?? join(home, "driftnet.db")}`;
+    const video = await videoLine(c.env);
+    const where = `settings: ${c.envFile ?? `none (${join(home, ".env")} not created yet)`}\ndata: ${c.env.DRIFTNET_DB ?? join(home, "driftnet.db")}${video ? `\n${video}` : ""}`;
     try {
       const r = await call(c, ctx.fetch, "GET", "/api/stats", { timeoutMs: 5000 });
       const s = ok<{ items: number; update?: { latest: string; current: string } }>(r);
@@ -316,6 +329,18 @@ export async function status(ctx: Ctx, argv: string[]): Promise<number> {
   });
 }
 
+/** Reads the local database directly and never touches the network. */
+export async function lint(ctx: Ctx, argv: string[]): Promise<number> {
+  return guarded(ctx, async () => {
+    const { positional, flags } = parseArgs(argv, { value: ["limit"], bool: ["json"] });
+    if (positional.length) throw new UsageError("usage: driftnet lint [--json] [--limit N]");
+    const { createDriftnet, lintCatalogue, formatLint } = await import("@driftnet/core");
+    const report = lintCatalogue(createDriftnet(conn(ctx, flags).env).store, { limit: parseLimit(flags.limit, 200) });
+    ctx.out(flags.json ? JSON.stringify(report, null, 2) : formatLint(report));
+    return 0;
+  });
+}
+
 export async function completion(ctx: Ctx, argv: string[]): Promise<number> {
   return guarded(ctx, async () => {
     const { positional } = parseArgs(argv);
@@ -327,7 +352,7 @@ export async function completion(ctx: Ctx, argv: string[]): Promise<number> {
 }
 
 export const HANDLERS: Record<string, (ctx: Ctx, argv: string[]) => Promise<number>> = {
-  add, search, open, export: exportCmd, import: importCmd, completion, status, init,
+  add, search, open, export: exportCmd, import: importCmd, completion, status, init, lint,
   backup: (ctx, argv) => guarded(ctx, () => backupCmd(ctx, argv)),
   restore: (ctx, argv) => guarded(ctx, () => restoreCmd(ctx, argv)),
   service: (ctx, argv) => guarded(ctx, () => service(ctx, argv)),

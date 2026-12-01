@@ -7,7 +7,7 @@ const VERSION = process.env.DRIFTNET_VERSION ?? await import("node:fs").then((fs
 });
 
 const rest = process.argv.slice(3);
-const SUBCOMMANDS = ["add", "search", "open", "export", "import", "completion", "status", "init", "backup", "restore", "service"];
+const SUBCOMMANDS = ["add", "search", "open", "export", "import", "completion", "status", "lint", "init", "backup", "restore", "service"];
 
 const wantsHelp = rest.some((a) => a === "--help" || a === "-h");
 if (cmd === "start") await import("./main.ts");
@@ -36,6 +36,7 @@ Commands (talk to a running driftnet; search and export also read the database d
   driftnet backup [-o file] [--secrets]  zip of your whole catalogue (secrets left out unless --secrets + --token)
   driftnet restore <file> [--print-settings]  put a backup back (only while driftnet is stopped; the old data is kept)
   driftnet status                       is it running, how many links, where the data lives
+  driftnet lint [--json] [--limit N]    find duplicate cards, cards without a summary, empty folders and suspect links (reads local data only)
   driftnet completion bash|zsh          print a shell completion script
   driftnet init [--client claude-code|claude-desktop|cursor|windsurf|codex|gemini-cli|vscode|all] [--remote URL --token T] [--yes] [--dry-run]
                                         connect your agents (MCP + skill) in one command
