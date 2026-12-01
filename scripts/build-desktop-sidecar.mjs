@@ -30,17 +30,36 @@ const ext = triple.includes("windows") ? ".exe" : "";
 const work = mkdtempSync(join(tmpdir(), "driftnet-sea-"));
 
 try {
-  const bundle = join(work, "driftnet-standalone.cjs");
+  // The server uses top-level await (cli.ts, main.ts, mcp-stdio.ts), which a CommonJS bundle cannot hold. So the app
+  // is bundled as ESM and embedded as a SEA asset; the SEA's own entry is a small CommonJS shell that writes it out
+  // next to the process and imports it. Everything (undici, zod, the MCP SDK) is inside the bundle.
+  const esm = join(work, "driftnet-standalone.mjs");
   await build({
     entryPoints: [join(ROOT, "apps/server/src/cli.ts")],
-    outfile: bundle,
+    outfile: esm,
     bundle: true,
     platform: "node",
-    format: "cjs",
+    format: "esm",
     target: "node22",
+    // Some bundled CommonJS dependencies call require(): give them one.
+    banner: { js: 'import { createRequire as __dnCreateRequire } from "node:module"; const require = __dnCreateRequire(import.meta.url);' },
     define: { "process.env.DRIFTNET_VERSION": JSON.stringify(version) },
     logLevel: "warning",
   });
+
+  const bundle = join(work, "driftnet-shell.cjs");
+  writeFileSync(bundle, `"use strict";
+const sea = require("node:sea");
+const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { pathToFileURL } = require("node:url");
+const dir = mkdtempSync(join(tmpdir(), "driftnet-app-"));
+const file = join(dir, "driftnet.mjs");
+writeFileSync(file, Buffer.from(sea.getAsset("driftnet.mjs")));
+process.on("exit", () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} });
+import(pathToFileURL(file).href).catch((err) => { console.error(err); process.exit(1); });
+`);
 
   const seaConfig = join(work, "sea-config.json");
   const blob = join(work, "sea-prep.blob");
@@ -49,6 +68,7 @@ try {
     output: blob,
     disableExperimentalSEAWarning: true,
     useCodeCache: false,
+    assets: { "driftnet.mjs": esm },
   }));
 
   execFileSync(process.execPath, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
