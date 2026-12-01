@@ -132,6 +132,7 @@ export function renderMcpAppHtml(): string {
     transition: border-color 0.12s ease;
   }
   .card:hover { border-color: var(--accent); }
+  .card:focus-visible, .btn:focus-visible, .name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .top {
     display: flex;
     align-items: flex-start;
@@ -389,7 +390,8 @@ export function renderMcpAppHtml(): string {
         : '<span class="badge">' + esc(it.category || it.kind || "") + "</span>";
       const tags = (it.tags || []).slice(0, 4).map((t) => '<span class="tag">#' + esc(t) + "</span>").join("");
       const right = [fmtStars(it.stars), it.shared > 1 ? it.shared + "×" : "", it.added].filter(Boolean).join(" · ");
-      return '<article class="card" data-id="' + it.id + '">' +
+      const cid = Number(it.id);
+      return '<article class="card" data-id="' + esc(cid) + '"' + (canSearch ? ' tabindex="0" role="button" aria-label="' + esc(it.name) + '"' : "") + ">" +
         '<div class="top">' +
           '<a class="name" href="' + esc(href || "#") + '" data-open="' + esc(href) + '">' + esc(it.name) + "</a>" +
           badge +
@@ -430,6 +432,12 @@ export function renderMcpAppHtml(): string {
     if (e.key === "Enter" && e.target.id === "q") {
       e.preventDefault();
       void runSearch(e.target.value);
+      return;
+    }
+    // Cards are focusable role=button elements: Enter/Space opens the detail view (links/buttons inside keep their own behaviour).
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("card") && hostCaps.serverTools) {
+      e.preventDefault();
+      void openItem(Number(e.target.dataset.id));
     }
   });
 
