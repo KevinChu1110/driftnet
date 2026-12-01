@@ -1,0 +1,5 @@
+[
+  {"id":"1","slug":"first-article","title":"First article","description":"d","author":"A","url":"https://omni.example/first","state":"SUCCEEDED","readingProgress":0,"savedAt":"2023-04-05T06:07:08.000Z","updatedAt":"2023-04-05T06:07:08.000Z","labels":[{"name":"ai"}]},
+  {"id":"2","slug":"gone","title":"Deleted one","url":"https://omni.example/gone","state":"DELETED","savedAt":"2023-04-06T06:07:08.000Z"},
+  {"id":"3","slug":"third","title":"Third","url":"https://omni.example/third","state":"ARCHIVED","savedAt":"2023-04-07T06:07:08.000Z"}
+]

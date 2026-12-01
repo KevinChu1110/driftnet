@@ -184,6 +184,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 | | |
 |---|---|
 | [新手安裝](docs/zh-TW/install-beginners.md) | 沒用過終端機：Mac 和 Windows 一步一步來 |
+| [從 Pocket、Omnivore、Raindrop 搬家](docs/zh-TW/migrate.md) | 從舊服務匯出、匯入這裡、哪些資料帶得過來 |
 | [driftnet 怎麼處理一個連結](docs/zh-TW/how-it-works.md) | 八個步驟、短影音、連結健康檢查、以語意搜尋 |
 | [接法](docs/zh-TW/ways-in.md) | Chrome、Discord、Telegram、Slack、LINE、投票、每週摘要 |
 | [網頁](docs/zh-TW/web-page.md) | 卡片、資料夾、心智圖、AI 整理、筆記、分享、快捷鍵 |

@@ -186,6 +186,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | | |
 |---|---|
 | [Install for beginners](docs/install-beginners.md) | Never used a terminal: Mac and Windows, step by step |
+| [Moving from Pocket, Omnivore or Raindrop](docs/migrate.md) | Export from the old app, import here, what comes across |
 | [How driftnet handles a link](docs/how-it-works.md) | The eight steps, reels and shorts, link health, search by meaning |
 | [Ways in](docs/ways-in.md) | Chrome, Discord, Telegram, Slack, LINE, votes, the weekly digest |
 | [The web page](docs/web-page.md) | Cards, folders, mind map, AI tidy-up, notes, sharing, shortcuts |

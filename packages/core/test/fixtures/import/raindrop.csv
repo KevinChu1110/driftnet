@@ -1,0 +1,3 @@
+id,title,note,excerpt,url,folder,tags,created,cover,highlights,favorite
+1,Rain one,my note,ex,https://rd.example/1,Tools/AI,"a, b",2022-03-04T05:06:07.000Z,,,false
+2,Rain two,,,https://rd.example/2,,,2022-03-05T05:06:07.000Z,,,true
