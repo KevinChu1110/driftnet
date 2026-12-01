@@ -48,6 +48,7 @@ export function renderMcpAppHtml(): string {
     --warn: var(--color-text-warning, #b45309);
     --warn-bg: var(--color-background-warning, #fef3c7);
     --danger: var(--color-text-danger, #dc2626);
+    --on-accent: #ffffff;
     --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif);
   }
   @media (prefers-color-scheme: dark) {
@@ -63,8 +64,10 @@ export function renderMcpAppHtml(): string {
       --accent-bg: var(--color-background-info, rgba(96, 165, 250, 0.14));
       --warn: var(--color-text-warning, #fbbf24);
       --warn-bg: var(--color-background-warning, rgba(251, 191, 36, 0.14));
+      --on-accent: #0b1220; /* dark text on the light dark-mode accent: >= 4.5:1 */
     }
   }
+  :root[data-theme="dark"] { --on-accent: #0b1220; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -112,8 +115,8 @@ export function renderMcpAppHtml(): string {
     white-space: nowrap;
   }
   .btn:hover { border-color: var(--accent); color: var(--accent); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.primary:hover { opacity: 0.9; color: #fff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.primary:hover { opacity: 0.9; color: var(--on-accent); }
   .btn:disabled { opacity: 0.6; cursor: default; }
   .status { font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
   .status.err { color: var(--danger); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
