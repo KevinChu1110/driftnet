@@ -1,7 +1,7 @@
 import type { Digest, Kind, MediaRef } from "../types.ts";
 import { decodeEntities, fetchText, metaTags } from "./http.ts";
 import { mediaKindOf, normalizeMedia } from "../media.ts";
-import { clipTokens, digestBudget, outlineHtml } from "../digest.ts";
+import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../digest.ts";
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
 import { attrs, bodyBlock, firstBlock, stripBlocks, Tags } from "../html.ts";
 
@@ -23,7 +23,8 @@ export function isSocial(url: string): boolean {
  * and the user's own chat note fills the rest.
  */
 export async function extractWeb(url: string): Promise<Digest | null> {
-  const page = await fetchText(url);
+  // Sites that serve Markdown to agents (Cloudflare "Markdown for Agents" and friends) answer with it; the rest ignore the preference.
+  const page = await fetchText(url, { headers: { accept: "text/markdown, text/html;q=0.9, */*;q=0.1" } });
   if (page.status >= 400) return null;
   // Redirected to a login wall: the page tells us nothing, and its URL is not
   // the item's URL. Keep the shared one so a browser capture can fill it in.
@@ -36,6 +37,7 @@ export async function extractWeb(url: string): Promise<Digest | null> {
     const kind: Kind = page.contentType.startsWith("video/") ? "video" : page.contentType === "application/pdf" ? "article" : "other";
     return { url: canonicalize(page.url) ?? url, kind, title: file, text: "", outlinks: [], meta: { site: hostOf(url), type: page.contentType } };
   }
+  if (page.contentType === "text/markdown") return markdownDigest(url, page.url, page.body);
   const meta = metaTags(page.body);
   const social = isSocial(url);
   // Facebook/Instagram put the full caption in og:title (prefixed with view counts)
@@ -67,6 +69,21 @@ export async function extractWeb(url: string): Promise<Digest | null> {
       .slice(0, 10),
     meta: { site: meta["og:site_name"] ?? hostOf(url) },
     media: pageImages(page.body, page.url, meta, kind === "video", social),
+  };
+}
+
+/** A page the server already sent as Markdown: the first `# ` heading is the title, the body goes through the usual token budget. */
+export function markdownDigest(url: string, finalUrl: string, md: string): Digest {
+  const body = md.replace(/^---\n[\s\S]*?\n---\n/, ""); // YAML front matter
+  const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.replace(/[#*_`]/g, "").trim();
+  const text = outlineMarkdown(body, digestBudget());
+  return {
+    url: canonicalize(finalUrl) ?? url,
+    kind: "article",
+    title: firstLine(heading ?? "") || hostOf(url),
+    text,
+    outlinks: [...new Set(extractUrls(text))].filter((u) => hostOf(u) !== hostOf(url)).slice(0, 10),
+    meta: { site: hostOf(url), type: "text/markdown" },
   };
 }
 
