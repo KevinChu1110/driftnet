@@ -13,7 +13,7 @@ export default {
   kind1: { repo: "程式庫", product: "產品", video: "影片", article: "文章", post: "貼文", other: "其他" },
   worth: { skip: "略過", low: "次要", normal: "值得看", "must-see": "必看" },
   flags: { injection: "提示詞注入", "hidden-chars": "隱藏字元", "low-reputation": "低信譽來源", "video-read": "已從影片讀取", "video-captions": "影片字幕", "video-ocr": "影片畫面文字", "video-speech": "影片語音", "video-watch": "模型已看過影片", "video-vision": "模型已看過畫面" },
-  pending: "等待摘要", noModel: "沒有摘要（未設定模型）", enrichedBy: (a) => `由 ${a} 整理`,
+  pending: "等待摘要", noModel: "沒有摘要（未設定模型）", noModelTip: "開啟設定以啟用摘要模型", aiBannerText: "目前沒有摘要：還沒設定 AI 模型。到「設定 → AI」啟用偵測到的本機 AI。", aiBannerOpen: "前往設定", aiBannerDismiss: "關閉", enrichedBy: (a) => `由 ${a} 整理`,
   favorite: "加入最愛", unfavorite: "移出最愛", remove: "移到垃圾桶", restore: "還原",
   swipeFav: "加入最愛", swipeUnfav: "移出最愛", swipeTrash: "移到垃圾桶", swipeRestore: "還原",
   removed: (n) => `已將「${n}」移到垃圾桶`, restored: (n) => `已還原「${n}」`, faved: (n) => `已將「${n}」加入最愛`,

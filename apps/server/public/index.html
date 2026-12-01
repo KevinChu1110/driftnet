@@ -455,6 +455,10 @@
   .badge.health.stale, .badge.health.moved { background: var(--accent-soft); color: var(--muted); }
   .stars { color: var(--star); }
   .rating { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .rating-btn { all: unset; font-size: 12px; color: var(--accent); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+  .rating-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .ai-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; background: var(--bg); font-size: 13px; }
+  .ai-banner span { flex: 1; min-width: 200px; }
   .rating.must { color: var(--star); font-weight: 600; }
   .rating .ico { width: 13px; height: 13px; fill: currentColor; vertical-align: -2px; margin-right: 2px; }
   .worth-must-see { color: var(--star); }
@@ -804,7 +808,7 @@
       kind1: { repo: "Repo", product: "Product", video: "Video", article: "Article", post: "Post", other: "Other" },
       worth: { skip: "skip", low: "low", normal: "worth a look", "must-see": "must-see" },
       flags: { injection: "prompt injection", "hidden-chars": "hidden characters", "low-reputation": "low-reputation source", "video-read": "read from video", "video-captions": "video captions", "video-ocr": "video on-screen text", "video-speech": "video speech", "video-watch": "watched by the model", "video-vision": "frames seen by the model" },
-      pending: "waiting for a summary", noModel: "no summary — no model set up", enrichedBy: (a) => `summary by ${a}`,
+      pending: "waiting for a summary", noModel: "no summary — no model set up", noModelTip: "Open Settings to enable a model for summaries", aiBannerText: "Summaries are off: no AI model is set up yet. Open Settings → AI to enable a model detected on this computer.", aiBannerOpen: "Set up AI", aiBannerDismiss: "Dismiss", enrichedBy: (a) => `summary by ${a}`,
       favorite: "Add to favorites", unfavorite: "Remove from favorites", remove: "Move to trash", restore: "Restore",
       swipeFav: "Favorite", swipeUnfav: "Unfavorite", swipeTrash: "Remove", swipeRestore: "Restore",
       removed: (n) => `“${n}” moved to the trash`, restored: (n) => `“${n}” restored`, faved: (n) => `“${n}” added to favorites`,
@@ -3775,8 +3779,11 @@
         <div class="onboard-card"><h3>${ic("plug")} ${esc(t.obConnTitle)}</h3><p>${esc(t.obConnDesc)}</p>
           <div class="onboard-acts"><button class="btn" type="button" data-connect-empty>${ic("plug")} ${esc(t.obConnBtn)}</button></div></div>
       </div></div>${templateChooser(t)}`;
+    // One-time, dismissible hint when cards are waiting but no summary model is configured.
+    const aiBanner = role === "admin" && !summaries && items.some((x) => x.pending) && store.get("driftnet-ai-banner") !== "dismissed"
+      ? `<div class="ai-banner" role="note"><span>${esc(t.aiBannerText)}</span><button type="button" class="btn primary compact" data-open-ai>${esc(t.aiBannerOpen)}</button><button type="button" class="btn compact" data-ai-banner-dismiss>${esc(t.aiBannerDismiss)}</button></div>` : "";
     $("list").innerHTML = items.length
-      ? fixed + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
+      ? aiBanner + fixed + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
       : state.q
         // Searching found nothing: say so (not "Inbox zero"), and offer the whole catalogue when only part of it was searched.
         ? `<div class="empty nomatch"><span>${esc(t.noMatch(state.q, viewName()))}</span>${scoped ? `<button class="btn" type="button" data-search-all>${esc(t.searchAll)}</button>` : ""}${addQ}</div>`
@@ -3855,7 +3862,7 @@
               <a class="name" id="name-${i.id}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s?.name ?? i.title)}</a>
               <span class="badge folder" style="--c:${folderColor(i.category)}">${esc(catLabel(i.category))}</span>
               <span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>
-              ${i.pending ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>` : ""}
+              ${i.pending ? (summaries || role !== "admin" ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>` : `<button type="button" class="rating rating-btn" data-open-ai title="${esc(t.noModelTip)}">${esc(t.noModel)}</button>`) : ""}
               ${healthBadge(i)}
             </div>
             ${s ? `<p>${esc(s.oneLiner)}</p>` : ""}
@@ -4109,6 +4116,8 @@
   }
   $("list").addEventListener("click", (e) => {
     // With cards selected a click picks or drops the card; Shift-click selects a range. Links and buttons don't fire meanwhile.
+    if (e.target.closest("[data-ai-banner-dismiss]")) { store.set("driftnet-ai-banner", "dismissed"); e.target.closest(".ai-banner")?.remove(); return; }
+    if (e.target.closest("[data-open-ai]")) return openSettings(false, "ai");
     const sw = e.target.closest(".swipe");
     if (sw && role === "admin" && (e.shiftKey || selected.size) && !e.target.closest(".tool, .link-btn, .chip")) {
       e.preventDefault();

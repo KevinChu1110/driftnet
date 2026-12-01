@@ -13,7 +13,7 @@ export default {
   kind1: { repo: "저장소", product: "제품", video: "동영상", article: "아티클", post: "게시물", other: "기타" },
   worth: { skip: "건너뛰기", low: "낮음", normal: "볼만함", "must-see": "필독" },
   flags: { injection: "프롬프트 인젝션", "hidden-chars": "숨겨진 문자", "low-reputation": "신뢰도 낮은 출처", "video-read": "동영상에서 읽음", "video-captions": "동영상 자막", "video-ocr": "화면 텍스트", "video-speech": "음성 인식", "video-watch": "모델이 동영상 시청", "video-vision": "모델이 프레임 확인" },
-  pending: "요약 대기 중", noModel: "요약 없음 (모델 미설정)", enrichedBy: (a) => `${a} 요약`,
+  pending: "요약 대기 중", noModel: "요약 없음 (모델 미설정)", noModelTip: "설정을 열어 요약용 모델 사용하기", aiBannerText: "요약이 꺼져 있습니다. AI 모델이 아직 설정되지 않았습니다. \"설정 → AI\"에서 이 컴퓨터에서 감지된 로컬 AI를 사용할 수 있습니다.", aiBannerOpen: "설정 열기", aiBannerDismiss: "닫기", enrichedBy: (a) => `${a} 요약`,
   favorite: "즐겨찾기 추가", unfavorite: "즐겨찾기 해제", remove: "휴지통으로 이동", restore: "복원",
   swipeFav: "즐겨찾기", swipeUnfav: "해제", swipeTrash: "삭제", swipeRestore: "복원",
   removed: (n) => `“${n}”을(를) 휴지통으로 이동했습니다`, restored: (n) => `“${n}”을(를) 복원했습니다`, faved: (n) => `“${n}”을(를) 즐겨찾기에 추가했습니다`,

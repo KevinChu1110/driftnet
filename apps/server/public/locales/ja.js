@@ -13,7 +13,7 @@ export default {
   kind1: { repo: "リポジトリ", product: "製品", video: "動画", article: "記事", post: "投稿", other: "その他" },
   worth: { skip: "スキップ", low: "低", normal: "注目", "must-see": "必見" },
   flags: { injection: "プロンプトインジェクション", "hidden-chars": "隠し文字", "low-reputation": "低評価ソース", "video-read": "動画から読み取り済み", "video-captions": "動画字幕", "video-ocr": "動画内テキスト", "video-speech": "動画音声", "video-watch": "モデルが動画を視聴", "video-vision": "モデルがフレームを確認" },
-  pending: "要約待ち", noModel: "要約なし（モデル未設定）", enrichedBy: (a) => `${a} による要約`,
+  pending: "要約待ち", noModel: "要約なし（モデル未設定）", noModelTip: "設定を開いて要約用モデルを有効にする", aiBannerText: "要約はオフです。AI モデルが未設定です。「設定 → AI」で、このコンピュータで検出されたローカル AI を有効にできます。", aiBannerOpen: "設定を開く", aiBannerDismiss: "閉じる", enrichedBy: (a) => `${a} による要約`,
   favorite: "お気に入りに追加", unfavorite: "お気に入りから削除", remove: "ゴミ箱へ移動", restore: "復元",
   swipeFav: "お気に入り", swipeUnfav: "解除", swipeTrash: "削除", swipeRestore: "復元",
   removed: (n) => `「${n}」をゴミ箱に移動しました`, restored: (n) => `「${n}」を復元しました`, faved: (n) => `「${n}」をお気に入りに追加しました`,

@@ -13,7 +13,7 @@ export default {
   kind1: { repo: "代码库", product: "产品", video: "视频", article: "文章", post: "帖子", other: "其他" },
   worth: { skip: "略过", low: "一般", normal: "值得一看", "must-see": "必看" },
   flags: { injection: "提示词注入", "hidden-chars": "隐藏字符", "low-reputation": "低信誉来源", "video-read": "已从视频读取", "video-captions": "视频字幕", "video-ocr": "视频画面文字", "video-speech": "视频语音", "video-watch": "模型已观看视频", "video-vision": "模型已查看画面" },
-  pending: "等待摘要", noModel: "无摘要（未配置模型）", enrichedBy: (a) => `由 ${a} 整理`,
+  pending: "等待摘要", noModel: "无摘要（未配置模型）", noModelTip: "打开设置以启用摘要模型", aiBannerText: "目前没有摘要：还没配置 AI 模型。到“设置 → AI”启用检测到的本机 AI。", aiBannerOpen: "前往设置", aiBannerDismiss: "关闭", enrichedBy: (a) => `由 ${a} 整理`,
   favorite: "加入收藏", unfavorite: "取消收藏", remove: "移到回收站", restore: "还原",
   swipeFav: "收藏", swipeUnfav: "取消收藏", swipeTrash: "删除", swipeRestore: "还原",
   removed: (n) => `已将“${n}”移到回收站`, restored: (n) => `已还原“${n}”`, faved: (n) => `已将“${n}”加入收藏`,

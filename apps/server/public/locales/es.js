@@ -13,7 +13,7 @@ export default {
   kind1: { repo: "Repo", product: "Producto", video: "Vídeo", article: "Artículo", post: "Publicación", other: "Otro" },
   worth: { skip: "omitir", low: "bajo", normal: "vale la pena", "must-see": "imprescindible" },
   flags: { injection: "inyección de prompt", "hidden-chars": "caracteres ocultos", "low-reputation": "fuente de baja reputación", "video-read": "leído del vídeo", "video-captions": "subtítulos", "video-ocr": "texto en pantalla", "video-speech": "audio del vídeo", "video-watch": "visto por el modelo", "video-vision": "fotogramas vistos por el modelo" },
-  pending: "esperando resumen", noModel: "sin resumen — sin modelo configurado", enrichedBy: (a) => `resumido por ${a}`,
+  pending: "esperando resumen", noModel: "sin resumen — sin modelo configurado", noModelTip: "Abre Ajustes para activar un modelo de resúmenes", aiBannerText: "Los resúmenes están desactivados: aún no hay un modelo de IA configurado. Abre Ajustes → IA para activar uno detectado en este equipo.", aiBannerOpen: "Abrir ajustes", aiBannerDismiss: "Cerrar", enrichedBy: (a) => `resumido por ${a}`,
   favorite: "Añadir a favoritos", unfavorite: "Quitar de favoritos", remove: "Mover a la papelera", restore: "Restaurar",
   swipeFav: "Favorito", swipeUnfav: "Quitar", swipeTrash: "Eliminar", swipeRestore: "Restaurar",
   removed: (n) => `“${n}” movido a la papelera`, restored: (n) => `“${n}” restaurado`, faved: (n) => `“${n}” añadido a favoritos`,
