@@ -5,6 +5,7 @@ import { shareLinks } from "./access.ts";
 import { saveUndo, undoById } from "./bulk.ts";
 import { planForAgent } from "./plan.ts";
 import { agentBrief, DATA_NOTICE, leaseRow } from "./brief.ts";
+import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, renderMcpAppHtml } from "./mcp-app.ts";
 
 /**
  * The agent-facing side of driftnet. Any MCP client (Claude Code, Claude Desktop,
@@ -41,6 +42,21 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
   const fail = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
   const done = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
+  // MCP App UI resource (SEP-1865): interactive card view rendered by compatible hosts (Antigravity, Claude, ChatGPT, IDEs).
+  mcp.registerResource(
+    "driftnet-cards",
+    MCP_APP_URI,
+    {
+      title: "driftnet cards",
+      description: "Interactive card view for driftnet catalogue items",
+      mimeType: MCP_APP_MIME,
+      _meta: { ui: { prefersBorder: false } },
+    },
+    async () => ({
+      contents: [{ uri: MCP_APP_URI, mimeType: MCP_APP_MIME, text: renderMcpAppHtml() }],
+    }),
+  );
+
   server.registerTool(
     "driftnet_search_items",
     {
@@ -63,6 +79,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       },
       outputSchema: ITEMS_OUTPUT,
       annotations: readOnly,
+      _meta: MCP_APP_PANE_META,
     },
     async ({ query, days, view, folder, kind, min_worth, limit }) => {
       if (folder && !dn.categories[folder]) return unknownFolder(folder);
@@ -93,6 +110,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       inputSchema: { id: itemId("Item id from driftnet_search_items or driftnet_save_link") },
       outputSchema: { notice: z.string(), item: z.record(z.string(), z.unknown()) },
       annotations: readOnly,
+      _meta: MCP_APP_INLINE_META,
     },
     async ({ id }) => {
       const item = dn.store.get(id);
@@ -131,6 +149,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       },
       outputSchema: ITEMS_OUTPUT,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      _meta: MCP_APP_INLINE_META,
     },
     async ({ url, note }) => {
       const clean = canonicalize(url);

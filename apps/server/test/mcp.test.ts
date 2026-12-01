@@ -21,6 +21,39 @@ async function connect() {
 }
 const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
 
+test("MCP App UI (SEP-1865): resource is served with mcp-app MIME and tools point to it", async () => {
+  const client = await connect();
+  const { resources } = await client.listResources();
+  const ui = resources.find((r) => r.uri === "ui://driftnet/cards.html");
+  assert.ok(ui, "ui://driftnet/cards.html resource is listed");
+  assert.equal(ui!.mimeType, "text/html;profile=mcp-app");
+
+  const read = await client.readResource({ uri: "ui://driftnet/cards.html" });
+  const html = (read.contents[0] as { text?: string; mimeType?: string })?.text ?? "";
+  assert.equal((read.contents[0] as { mimeType?: string })?.mimeType, "text/html;profile=mcp-app");
+  assert.ok(html.includes("ui/initialize") && html.includes("ui/notifications/tool-result"));
+  assert.ok(html.length < 10 * 1024 * 1024, "within 10 MiB limit");
+  assert.ok(!/\son[a-z]+\s*=/i.test(html.replace(/<script>[\s\S]*?<\/script>/g, "")), "no inline event handlers");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, "has inline script");
+  assert.doesNotThrow(() => new Function(script!), "inline script parses cleanly");
+
+  const { tools } = await client.listTools();
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  const searchMeta = byName.get("driftnet_search_items")?._meta as Record<string, any>;
+  assert.equal(searchMeta?.ui?.resourceUri, "ui://driftnet/cards.html");
+  assert.equal(searchMeta?.["ui/resourceUri"], "ui://driftnet/cards.html");
+  assert.deepEqual(searchMeta?.["com.google.antigravity/ui"]?.entrypoints, [
+    { type: "aux_pane", title: "driftnet" },
+    { type: "global", title: "driftnet" },
+  ]);
+  for (const name of ["driftnet_get_item", "driftnet_save_link"]) {
+    const meta = byName.get(name)?._meta as Record<string, any>;
+    assert.equal(meta?.ui?.resourceUri, "ui://driftnet/cards.html", `${name} points to MCP App UI`);
+  }
+  await client.close();
+});
+
 test("agents can read the folder tree, add a folder and file an item into it", async () => {
   const client = await connect();
   const made = JSON.parse(text(await client.callTool({ name: "driftnet_create_folder", arguments: { name: "Games", description: "Game helpers" } })));
