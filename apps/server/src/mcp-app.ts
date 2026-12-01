@@ -114,7 +114,9 @@ export function renderMcpAppHtml(): string {
   .btn:hover { border-color: var(--accent); color: var(--accent); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.primary:hover { opacity: 0.9; color: #fff; }
+  .btn:disabled { opacity: 0.6; cursor: default; }
   .status { font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
+  .status.err { color: var(--danger); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -226,8 +228,13 @@ export function renderMcpAppHtml(): string {
   const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\\./, ""); } catch { return ""; } };
   const fmtStars = (n) => n == null ? "" : "★ " + (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\\.0$/, "") + "k" : n);
 
+  // Prefer the embedding page's origin (from the referrer) over "*". Some hosts load the
+  // view through an opaque sandbox proxy that exposes no referrer; only then do we fall back to "*".
+  const targetOrigin = (() => {
+    try { const o = new URL(document.referrer).origin; return o && o !== "null" ? o : "*"; } catch { return "*"; }
+  })();
   function post(msg) {
-    if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+    if (window.parent && window.parent !== window) window.parent.postMessage(msg, targetOrigin);
   }
 
   function request(method, params) {
@@ -274,8 +281,9 @@ export function renderMcpAppHtml(): string {
     }
     const sc = result.structuredContent;
     if (sc && Array.isArray(sc.items)) {
+      const wasList = state.mode === "list";
       state = { ...state, mode: "list", items: sc.items, corrected: sc.corrected || "", item: null, prevItems: null, error: "" };
-      render();
+      if (wasList && document.getElementById("results")) renderResults(); else render();
       return;
     }
     if (sc && sc.item && typeof sc.item === "object") {
@@ -298,14 +306,23 @@ export function renderMcpAppHtml(): string {
     if (!hostCaps.serverTools) return;
     state.query = query;
     state.error = "";
-    render();
+    state.busy = true;
+    renderResults();
     try {
       const args = query.trim() ? { query: query.trim(), limit: 15 } : { limit: 15 };
       const res = await request("tools/call", { name: "driftnet_search_items", arguments: args });
-      applyResult(res);
+      state.busy = false;
+      if (res && res.isError) {
+        // Keep the previous list on screen and offer a retry instead of replacing it with an error page.
+        state.error = (Array.isArray(res.content) && res.content[0] && res.content[0].text) || "Search failed";
+        renderResults();
+      } else {
+        applyResult(res);
+      }
     } catch (err) {
-      state.error = err.message || "Search failed";
-      render();
+      state.busy = false;
+      state.error = (err && err.message) || "Search failed";
+      renderResults();
     }
   }
 
@@ -369,21 +386,33 @@ export function renderMcpAppHtml(): string {
       return;
     }
 
+    // Full list view: the search bar is rendered once; later updates only touch #results so the input keeps focus.
+    root.innerHTML =
+      '<div class="bar"><span class="brand">driftnet</span>' +
+        (canSearch ? '<input type="search" class="search" id="q" aria-label="Search catalogue" placeholder="Search catalogue…" value="' + esc(state.query) + '"><button type="button" class="btn" id="go">Search</button>' : "") +
+      '</div><div id="results" aria-live="polite"></div>';
+    renderResults();
+  }
+
+  function renderResults() {
+    const box = document.getElementById("results");
+    if (!box) { render(); return; }
+    const canSearch = Boolean(hostCaps.serverTools);
+    const go = document.getElementById("go");
+    if (go) { go.disabled = Boolean(state.busy); go.textContent = state.busy ? "Searching…" : "Search"; }
     const items = state.items || [];
     const header =
-      '<div class="bar"><span class="brand">driftnet</span>' +
-        (canSearch ? '<input type="search" class="search" id="q" placeholder="Search catalogue…" value="' + esc(state.query) + '"><button type="button" class="btn" id="go">Search</button>' : "") +
-      "</div>" +
+      (state.busy ? '<div class="status">Searching…</div>' : "") +
       (state.corrected ? '<div class="status">Showing results for “' + esc(state.corrected) + "”</div>" : "") +
-      (state.error ? '<div class="status" style="color:var(--danger)">' + esc(state.error) + "</div>" : "");
+      (state.error ? '<div class="status err" role="alert">' + esc(state.error) + ' <button type="button" class="btn" data-act="retry">Retry</button></div>' : "");
 
     if (!items.length) {
-      root.innerHTML = header + '<div class="empty">No matching items.</div>';
+      box.innerHTML = header + '<div class="empty">No matching items.</div>';
       reportSize();
       return;
     }
 
-    root.innerHTML = header + '<div class="grid">' + items.map((it) => {
+    box.innerHTML = header + '<div class="grid">' + items.map((it) => {
       const href = safeUrl(it.url);
       const badge = it.worth === "must-see"
         ? '<span class="badge must">★ Must-see</span>'
@@ -415,6 +444,10 @@ export function renderMcpAppHtml(): string {
     if (e.target.closest('[data-act="back"]')) {
       state = { ...state, mode: "list", items: state.prevItems || state.items, item: null, prevItems: null };
       render();
+      return;
+    }
+    if (e.target.closest('[data-act="retry"]')) {
+      void runSearch(state.query);
       return;
     }
     if (e.target.id === "go") {
