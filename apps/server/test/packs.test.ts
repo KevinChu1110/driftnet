@@ -119,7 +119,8 @@ test("signed link: opens its own pack without the key, refuses a tampered or ano
   assert.equal(ok.status, 200);
   assert.equal(ok.json.items.length, 2);
   const sig = new URL(link.url).searchParams.get("s")!;
-  assert.equal((await call("GET", `/api/folders/${tools.id}/pack?s=${sig.slice(0, -1)}A`)).status, 401, "tampered");
+  const badSig = sig.slice(0, -1) + (sig.endsWith("A") ? "B" : "A");
+  assert.equal((await call("GET", `/api/folders/${tools.id}/pack?s=${badSig}`)).status, 401, "tampered");
   assert.equal((await call("GET", `/api/folders/${tools.id}/pack?s=`)).status, 401);
   assert.equal((await call("GET", `/api/folders/${sub.id}/pack?s=${sig}`)).status, 401, "another folder");
   assert.equal((await call("GET", `/api/items?s=${sig}`)).status, 401, "not the catalogue");
