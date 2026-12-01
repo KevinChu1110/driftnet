@@ -73,6 +73,12 @@ export class VectorIndex {
     ).all(this.model ?? "", limit) as { id: number }[]).map((r) => r.id);
   }
 
+  /** Ids that have a vector for the active model (empty when semantic search is off). */
+  embeddedIds(): number[] {
+    if (!this.model) return [];
+    return (this.db.prepare("SELECT item_id FROM item_vec WHERE model = ?").all(this.model) as { item_id: number }[]).map((r) => r.item_id);
+  }
+
   vectorOf(id: number): Float32Array | undefined {
     this.load();
     const p = this.pos.get(id);

@@ -223,7 +223,7 @@ export class Store {
         .get(...(cols.map((c) => patch[c]) as (string | number | null)[]), id) as Record<string, unknown>;
       this.log(id, actor, cur, row);
       if (patch.note !== undefined || patch.summary !== undefined || patch.title !== undefined) this.reindex(id);
-      else if (patch.category !== undefined) refreshItemFolders(this.db, [id]);
+      else if (patch.category !== undefined) { refreshItemFolders(this.db, [id]); this.moved(id); }
     });
     if ("trashed_at" in patch && (patch.trashed_at === null) !== (cur.trashed_at === null)) {
       const trashed = patch.trashed_at !== null;
@@ -323,6 +323,11 @@ export class Store {
     if (row && old) this.log(id, "system:refresh", old, row as unknown as Record<string, unknown>);
     if (row) this.reindex(row.id);
     return row ? toItem(row) : null;
+  }
+
+  /** A card changed folder: its embedding text names the folder, so the vector may need redoing (the text hash decides). */
+  private moved(id: number): void {
+    try { this.onIndexed?.(id); } catch { /* a hook must not break the store */ }
   }
 
   /** Rebuild one item's search row; every writer of an indexed field (title, summary, note, share notes) calls this. */
@@ -502,7 +507,7 @@ export class Store {
     const moved = this.transaction(() => {
       const old = this.db.prepare("SELECT category, user_placed FROM items WHERE id = ?").get(itemId) as Record<string, unknown> | undefined;
       const did = this.db.prepare("UPDATE items SET category = ?, user_placed = 1, moved_by = ? WHERE id = ?").run(folderId, actor ?? null, itemId).changes > 0;
-      if (did) { this.log(itemId, actor, old!, { category: folderId, user_placed: 1 }); refreshItemFolders(this.db, [itemId]); }
+      if (did) { this.log(itemId, actor, old!, { category: folderId, user_placed: 1 }); refreshItemFolders(this.db, [itemId]); this.moved(itemId); }
       return did;
     });
     if (moved) this.bumpFolderUse(folderId);
@@ -515,7 +520,7 @@ export class Store {
     const before = this.inTransaction(ids, "category, user_placed", (id, before) => {
       this.db.prepare("UPDATE items SET category = ?, user_placed = 1, moved_by = ? WHERE id = ?").run(folderId, actor ?? null, id);
       this.log(id, actor, before, { category: folderId, user_placed: 1 });
-      refreshItemFolders(this.db, [id]);
+      refreshItemFolders(this.db, [id]); this.moved(id);
       return { id, category: String(before.category), user_placed: Number(before.user_placed) };
     });
     this.bumpFolderUse(folderId, ids.length);
@@ -536,7 +541,7 @@ export class Store {
       if (r.category !== undefined) undone.set(String(before.category), (undone.get(String(before.category)) ?? 0) + 1);
       if (r.category !== undefined) {
         this.db.prepare("UPDATE items SET category = ?, user_placed = ? WHERE id = ?").run(r.category, r.user_placed ?? 0, id);
-        refreshItemFolders(this.db, [id]);
+        refreshItemFolders(this.db, [id]); this.moved(id);
       }
       if (r.trashed_at !== undefined) this.db.prepare("UPDATE items SET trashed_at = ? WHERE id = ?").run(r.trashed_at, id);
       if (r.favorite !== undefined) this.db.prepare("UPDATE items SET favorite = ? WHERE id = ?").run(r.favorite ? 1 : 0, id);

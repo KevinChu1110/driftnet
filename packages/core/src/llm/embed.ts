@@ -68,9 +68,14 @@ export function isLocalUrl(url: string): boolean {
 const fingerprint = (provider: string, base: string, local: boolean, model: string, key = ""): string =>
   createHash("sha256").update([provider, base, local ? 1 : 0, model, createHash("sha256").update(key).digest("hex")].join("\n")).digest("hex");
 
-/** nomic-embed-text is trained with task prefixes; without them quality drops noticeably. */
-function prompt(model: string, kind: "query" | "document", text: string): string {
-  return /nomic/i.test(model) ? `${kind === "query" ? "search_query" : "search_document"}: ${text}` : text;
+/**
+ * nomic-embed-text is trained with task prefixes; without them quality drops noticeably. EmbeddingGemma documents its
+ * own prompt formats ("task: search result | query: …" for a query, "title: none | text: …" for a document).
+ */
+export function prompt(model: string, kind: "query" | "document", text: string): string {
+  if (/nomic/i.test(model)) return `${kind === "query" ? "search_query" : "search_document"}: ${text}`;
+  if (/embeddinggemma/i.test(model)) return kind === "query" ? `task: search result | query: ${text}` : `title: none | text: ${text}`;
+  return text;
 }
 
 async function post(fetchImpl: FetchLike, url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<unknown> {

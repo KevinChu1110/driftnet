@@ -53,7 +53,7 @@ export { defaultDbPath, driftnetHome, loadHomeEnv } from "./home.ts";
 export { sendWebhook, sendDigestWebhook, shouldNotify, webhookPayload, signBody } from "./webhook.ts";
 export { IMPORT_CAP, IMPORT_FOLDER, IMPORT_FORMATS, detectFormat, importFolder, parseImport, planImport, runImport, runPackImport, type ImportEntry, type ImportFormat, type ImportPlan, type ImportProgress } from "./import.ts";
 export { PACK_MAX_BYTES, PACK_MAX_ITEMS, PackError, buildPack, isPackJson, packDisposition, packFileName, packSigOk, parsePack, signPack, type Pack, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
-export { Semantic, embedText, EMBED_TEXT_MAX, type SemanticOptions } from "./semantic.ts";
+export { Semantic, contextualEmbedding, embedText, EMBED_TEXT_MAX, type SemanticOptions } from "./semantic.ts";
 export { createEmbedder, EmbedConfigError, geminiEmbedder, ollamaEmbedder, openaiEmbedder, DEFAULT_MODELS, type Embedder } from "./llm/embed.ts";
 export { DEFAULT_FLOOR } from "./store.ts";
 export { lintCatalogue, formatLint, titleKey, type LintCard, type LintReport } from "./lint.ts";
