@@ -283,7 +283,7 @@ test("a card's signed link opens that card alone: no key, no neighbours, nothing
   assert.ok((await call("GET", `/api/items/${a!.id}`, readAuth)).json.related !== undefined, "a reader with the key gets neighbours");
   assert.equal((await call("GET", `/api/items/${a!.id}`)).status, 401, "no signature, no card");
   assert.equal((await call("GET", `/api/items/${b!.id}?s=${sig}`)).status, 401, "another card");
-  assert.equal((await call("GET", `/api/items/${a!.id}?s=${sig.slice(0, -1)}A`)).status, 401, "tampered");
+  assert.equal((await call("GET", `/api/items/${a!.id}?s=${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`)).status, 401, "tampered (always a different last character: 'A' is one of the few it can already be)");
   assert.equal((await call("GET", `/api/items?s=${sig}`)).status, 401, "not the list");
   assert.equal((await call("GET", `/api/items/${a!.id}/history?s=${sig}`)).status, 401, "not its history");
 });
