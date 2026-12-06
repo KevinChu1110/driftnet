@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { z } from "zod";
 import { createProvider, IncompleteOutput, registerProvider } from "../src/llm/index.ts";
 import { GeminiProvider } from "../src/llm/gemini.ts";
+import { GrokProvider } from "../src/llm/grok.ts";
 import { BedrockProvider } from "../src/llm/bedrock.ts";
 import { signingKey, signRequest } from "../src/llm/sigv4.ts";
 import { parseServiceAccount, signServiceAccountJwt, VertexProvider } from "../src/llm/vertex.ts";
@@ -31,6 +32,7 @@ function mockFetch(replies: (Response | ((c: Call) => Response))[]): { fetch: ty
 const json = (data: unknown, status = 200): Response => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 const gem = (text: string, finishReason = "STOP") => json({ candidates: [{ finishReason, content: { parts: [{ text }] } }] });
 const anth = (text: string, stop_reason = "end_turn") => json({ stop_reason, content: [{ type: "text", text }] });
+const chat = (text: string, finish_reason = "stop") => json({ choices: [{ finish_reason, message: { content: text } }] });
 
 // ---- Anthropic ----
 
@@ -171,6 +173,92 @@ test("gemini: createProvider reads DRIFTNET_LLM_API_KEY or GEMINI_API_KEY, model
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "k-12345" })?.label, "gemini:gemini-flash-latest");
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "gemini", DRIFTNET_LLM_API_KEY: "k-12345", DRIFTNET_LLM_MODEL: "gemini-z" })?.label, "gemini:gemini-z");
   assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "gemini" }), /GEMINI_API_KEY/);
+});
+
+// ---- Grok (xAI) ----
+
+test("grok: chat completions request, fixed host, schema, images, search off, default effort", async () => {
+  const m = mockFetch([chat('{"name":"g","n":3}')]);
+  const p = new GrokProvider({ apiKey: "xai-secret-key", fetch: m.fetch });
+  assert.equal(p.label, "grok:grok-4.7 / low");
+  assert.deepEqual(p.media, { images: true });
+  const withImg = {
+    ...req,
+    attachments: [
+      { type: "image" as const, mime: "image/jpeg", data: "AAAA" },
+      { type: "video_url" as const, mime: "video/mp4", url: "https://example.com/v.mp4" },
+    ],
+  };
+  assert.deepEqual(await p.complete(withImg), { name: "g", n: 3 });
+  const c = m.calls[0]!;
+  assert.equal(c.url, "https://api.x.ai/v1/chat/completions");
+  assert.equal(c.init.redirect, "error");
+  const h = c.init.headers as Record<string, string>;
+  assert.equal(h["content-type"], "application/json");
+  assert.equal(h.authorization, "Bearer xai-secret-key");
+  assert.equal(c.url.includes("xai-secret-key"), false, "key stays out of the URL");
+  assert.equal(JSON.stringify(c.body).includes("xai-secret-key"), false, "key stays out of the body");
+  assert.equal(c.body.model, "grok-4.7");
+  assert.equal(c.body.max_completion_tokens, 321);
+  assert.equal(c.body.reasoning_effort, "low");
+  assert.deepEqual(c.body.search_parameters, { mode: "off" });
+  assert.deepEqual(c.body.messages[0], { role: "system", content: "SYS" });
+  assert.deepEqual(c.body.messages[1].content, [
+    { type: "text", text: "USER" },
+    { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+  ]);
+  assert.equal(c.body.response_format.type, "json_schema");
+  assert.equal(c.body.response_format.json_schema.strict, true);
+  assert.equal(c.body.response_format.json_schema.schema.additionalProperties, false);
+  assert.deepEqual(c.body.response_format.json_schema.schema.required, ["name", "n"]);
+});
+
+test("grok: other model ids omit effort unless set; incomplete output and redacted errors", async () => {
+  const m = mockFetch([
+    chat('{"name":"a","n":1}'),
+    chat('{"name":"b","n":2}'),
+    chat('{"name":"cut"', "length"),
+    json({ choices: [{ finish_reason: "stop", message: { content: null, refusal: "no" } }] }),
+    json({ error: { message: "invalid key xai-secret-key" } }, 401),
+    json({ error: { message: "overloaded" } }, 503),
+  ]);
+  const plain = new GrokProvider({ apiKey: "xai-secret-key", model: "grok-4.3", fetch: m.fetch });
+  assert.equal(plain.label, "grok:grok-4.3");
+  assert.deepEqual(await plain.complete(req), { name: "a", n: 1 });
+  assert.equal(m.calls[0]!.body.model, "grok-4.3");
+  assert.equal("reasoning_effort" in m.calls[0]!.body, false);
+  assert.equal(m.calls[0]!.url, "https://api.x.ai/v1/chat/completions");
+
+  const asked = new GrokProvider({ apiKey: "xai-secret-key", model: "grok-4.3", reasoningEffort: "high", fetch: m.fetch });
+  assert.equal(asked.label, "grok:grok-4.3 / high");
+  assert.deepEqual(await asked.complete(req), { name: "b", n: 2 });
+  assert.equal(m.calls[1]!.body.reasoning_effort, "high");
+
+  await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /finish_reason=length/.test(e.message));
+  await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /refused/.test(e.message));
+  await assert.rejects(
+    plain.complete(req),
+    (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 401: invalid key \*\*\*/.test(e.message) && !e.message.includes("secret"),
+  );
+  await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /HTTP 503: overloaded/.test(e.message));
+});
+
+test("grok: createProvider reads DRIFTNET_LLM_API_KEY or XAI_API_KEY, ignores a base URL, model optional", () => {
+  assert.equal(createProvider({ XAI_API_KEY: "xai-test-key" }), undefined, "a key alone does not turn summaries on");
+  assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "grok" }), /XAI_API_KEY/);
+  assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "Grok", XAI_API_KEY: "xai-test-key" })?.label, "grok:grok-4.7 / low");
+  const p = createProvider({
+    DRIFTNET_LLM_PROVIDER: "grok",
+    DRIFTNET_LLM_API_KEY: "xai-test-key",
+    DRIFTNET_LLM_BASE_URL: "https://evil.example/v1",
+    DRIFTNET_LLM_MODEL: "grok-4.7",
+  });
+  assert.ok(p instanceof GrokProvider);
+  assert.equal(p.label, "grok:grok-4.7 / low");
+  assert.equal(
+    createProvider({ DRIFTNET_LLM_PROVIDER: "grok", DRIFTNET_LLM_API_KEY: "xai-test-key", DRIFTNET_LLM_MODEL: "grok-4.6", DRIFTNET_LLM_EFFORT: "medium" })?.label,
+    "grok:grok-4.6 / medium",
+  );
 });
 
 // ---- SigV4 ----
@@ -356,7 +444,7 @@ test("vertex: createProvider wiring (key file path, inline JSON, project, region
 test("registerProvider: DRIFTNET_LLM_PROVIDER=<name> uses the registered factory", async () => {
   registerProvider("Fake-Test", (env) => ({ label: `fake:${env.DRIFTNET_LLM_MODEL ?? "-"}`, complete: async () => ({}) as never }));
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "fake-test", DRIFTNET_LLM_MODEL: "m1" })?.label, "fake:m1");
-  assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "nope", DRIFTNET_LLM_MODEL: "m" }), /expected anthropic, openai, gemini, bedrock, vertex, claude-cli, gemini-cli, .*fake-test.*off/);
+  assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "nope", DRIFTNET_LLM_MODEL: "m" }), /expected anthropic, openai, grok, gemini, bedrock, vertex, claude-cli, gemini-cli, .*fake-test.*off/);
 });
 
 test("existing providers are unchanged", () => {

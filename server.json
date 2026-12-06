@@ -15,9 +15,9 @@
       "packageArguments": [{ "type": "positional", "value": "mcp" }],
       "environmentVariables": [
         { "name": "DRIFTNET_HOME", "description": "Where settings and the catalogue live (default ~/.driftnet)", "isRequired": false, "format": "string" },
-        { "name": "DRIFTNET_LLM_PROVIDER", "description": "anthropic, openai, gemini, bedrock, vertex, claude-cli or gemini-cli; empty for no summaries", "isRequired": false, "format": "string" },
-        { "name": "DRIFTNET_LLM_MODEL", "description": "Model name for that provider", "isRequired": false, "format": "string" },
-        { "name": "DRIFTNET_LLM_API_KEY", "description": "API key for that provider (gemini also reads GEMINI_API_KEY; for vertex it may be a raw access token)", "isRequired": false, "format": "string", "isSecret": true },
+        { "name": "DRIFTNET_LLM_PROVIDER", "description": "anthropic, openai, grok, gemini, bedrock, vertex, claude-cli or gemini-cli; empty for no summaries", "isRequired": false, "format": "string" },
+        { "name": "DRIFTNET_LLM_MODEL", "description": "Model name for that provider (grok defaults to grok-4.7)", "isRequired": false, "format": "string" },
+        { "name": "DRIFTNET_LLM_API_KEY", "description": "API key for that provider (gemini also reads GEMINI_API_KEY; grok also reads XAI_API_KEY and sends it only to api.x.ai; for vertex it may be a raw access token)", "isRequired": false, "format": "string", "isSecret": true },
         { "name": "DRIFTNET_LLM_BASE_URL", "description": "OpenAI-compatible endpoint for the openai provider (Ollama, OpenRouter, Gemini…)", "isRequired": false, "format": "string" },
         { "name": "DRIFTNET_LLM_REGION", "description": "Region for the bedrock provider (or AWS_REGION) and the vertex provider (default us-central1)", "isRequired": false, "format": "string" },
         { "name": "AWS_ACCESS_KEY_ID", "description": "bedrock provider: AWS access key ID (with AWS_SECRET_ACCESS_KEY, and AWS_SESSION_TOKEN for temporary credentials)", "isRequired": false, "format": "string", "isSecret": true },

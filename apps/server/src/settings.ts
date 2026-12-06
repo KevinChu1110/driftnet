@@ -34,7 +34,7 @@ function toolPath(name: string): Pick<Setting, "pattern" | "shape"> {
 }
 
 export const SETTINGS: readonly Setting[] = [
-  { key: "DRIFTNET_LLM_PROVIDER", group: "model", choices: ["", "anthropic", "openai", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli"] },
+  { key: "DRIFTNET_LLM_PROVIDER", group: "model", choices: ["", "anthropic", "openai", "grok", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli"] },
   { key: "DRIFTNET_LLM_MODEL", group: "model" },
   { key: "DRIFTNET_LLM_BASE_URL", group: "model" },
   // The model endpoints go through the SSRF guard: this machine is always allowed, another private host only with this.

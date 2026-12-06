@@ -959,8 +959,8 @@
         keyWrong: "That's neither the admin password nor a share key.",
         labels: {
           DRIFTNET_LLM_PROVIDER: ["Model provider", "Writes the summaries and sorts links into folders. None: links are saved and wait in Other / the Inbox for you to file; an agent can write the summaries."],
-          DRIFTNET_LLM_MODEL: ["Model", "e.g. claude-haiku-5-5, gpt-5-mini, gemini-3.8-flash, qwen3"],
-          DRIFTNET_LLM_BASE_URL: ["API URL", "For OpenAI-compatible APIs: Gemini, Grok, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…"],
+          DRIFTNET_LLM_MODEL: ["Model", "e.g. claude-haiku-5-5, gpt-5-mini, grok-4.7, gemini-3.8-flash, qwen3"],
+          DRIFTNET_LLM_BASE_URL: ["API URL", "For OpenAI-compatible APIs: OpenAI, DeepSeek, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…. Grok ignores this and always uses api.x.ai."],
           DRIFTNET_LLM_ALLOW_LOCAL: ["Allow a model on your network", "This computer (localhost) always works. Needed only when the model or embeddings run on another machine on your LAN; only that exact address is allowed."],
           DRIFTNET_LLM_API_KEY: ["API key", ""],
           DRIFTNET_LLM_EFFORT: ["Reasoning effort", ""],
@@ -1020,7 +1020,7 @@
           LINE_CHANNEL_ACCESS_TOKEN: ["Channel access token", "Messaging API → Channel access token (long-lived) → Issue."],
         },
         choices: {
-          DRIFTNET_LLM_PROVIDER: { "": "None", anthropic: "Anthropic (API key)", openai: "OpenAI-compatible (OpenAI, Grok, Ollama…)", gemini: "Google Gemini (API key)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude subscription (Claude Code CLI)", "gemini-cli": "Google account (Gemini CLI)" },
+          DRIFTNET_LLM_PROVIDER: { "": "None", anthropic: "Anthropic (API key)", openai: "OpenAI-compatible (OpenAI, Ollama…)", grok: "Grok (xAI API key)", gemini: "Google Gemini (API key)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude subscription (Claude Code CLI)", "gemini-cli": "Google account (Gemini CLI)" },
           DRIFTNET_LLM_EFFORT: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" },
           DRIFTNET_JUDGE: { "": "Jev if a key is set", jev: "Jev", rules: "Rules (free, no model)", llm: "The model decides", heuristic: "No judge: unsorted links go to Other", off: "No judge" },
           DRIFTNET_SUMMARY_DEPTH: { "": "Standard (default)", brief: "Brief: one line, 2 highlights, what you see", standard: "Standard", detailed: "Detailed: more highlights, use cases, how to try it" },
@@ -1878,8 +1878,8 @@
     chatPoll = setTimeout(tick, 2000);
   }
   /** Settings › AI: the chosen provider's own fields sit under it; other providers', embeddings and tool paths fold into Advanced. */
-  const PROVIDER_FIELDS = { DRIFTNET_LLM_MODEL: "anthropic openai gemini bedrock vertex claude-cli gemini-cli", DRIFTNET_LLM_BASE_URL: "openai", DRIFTNET_LLM_ALLOW_LOCAL: "openai",
-    DRIFTNET_LLM_API_KEY: "anthropic openai gemini vertex", DRIFTNET_LLM_EFFORT: "anthropic openai gemini", DRIFTNET_LLM_REGION: "bedrock vertex",
+  const PROVIDER_FIELDS = { DRIFTNET_LLM_MODEL: "anthropic openai grok gemini bedrock vertex claude-cli gemini-cli", DRIFTNET_LLM_BASE_URL: "openai", DRIFTNET_LLM_ALLOW_LOCAL: "openai",
+    DRIFTNET_LLM_API_KEY: "anthropic openai grok gemini vertex", DRIFTNET_LLM_EFFORT: "anthropic openai grok gemini", DRIFTNET_LLM_REGION: "bedrock vertex",
     AWS_ACCESS_KEY_ID: "bedrock", AWS_SECRET_ACCESS_KEY: "bedrock", AWS_SESSION_TOKEN: "bedrock", AWS_BEARER_TOKEN_BEDROCK: "bedrock",
     GOOGLE_CLOUD_PROJECT: "vertex", DRIFTNET_VERTEX_CREDENTIALS: "vertex" };
   const AI_ADVANCED = ["TYPESAFE_API_KEY", "GITHUB_TOKEN", "DRIFTNET_EMBED", "DRIFTNET_EMBED_PROVIDER", "DRIFTNET_EMBED_MODEL", "DRIFTNET_EMBED_BASE_URL",

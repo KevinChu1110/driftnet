@@ -77,6 +77,7 @@ test("which providers can be shown what: only gemini/vertex take video; text-onl
   const p = (env: Record<string, string>) => createProvider({ DRIFTNET_LLM_MODEL: "m", DRIFTNET_LLM_API_KEY: "k", ...env });
   assert.deepEqual(p({ DRIFTNET_LLM_PROVIDER: "gemini" })!.media, GEMINI_MEDIA);
   assert.deepEqual(p({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_BASE_URL: "http://localhost:11434/v1" })!.media, { images: true });
+  assert.deepEqual(p({ DRIFTNET_LLM_PROVIDER: "grok" })!.media, { images: true });
   assert.deepEqual(p({ DRIFTNET_LLM_PROVIDER: "anthropic" })!.media, { images: true });
   assert.equal(p({ DRIFTNET_LLM_PROVIDER: "claude-cli" })!.media, undefined);
   assert.equal(new Summarizer({ label: "x", complete: async () => ({}) as never }, "English").media.images, undefined);

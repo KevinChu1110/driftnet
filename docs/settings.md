@@ -11,18 +11,19 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DRIFTNET_LLM_PROVIDER` | *(off)* | `anthropic`, `openai`, `gemini`, `bedrock`, `vertex`, `claude-cli`, `gemini-cli`, a plugin's name, or empty |
-| `DRIFTNET_LLM_MODEL` | — | Model name. Required for `anthropic`, `openai`, `bedrock` and `vertex`; `gemini` defaults to `gemini-flash-latest`; `claude-cli` to `haiku` |
-| `DRIFTNET_LLM_API_KEY` | — | Key for that provider (none for Ollama / LM Studio; for `vertex`, an access token instead of a key file) |
+| `DRIFTNET_LLM_PROVIDER` | *(off)* | `anthropic`, `openai`, `grok`, `gemini`, `bedrock`, `vertex`, `claude-cli`, `gemini-cli`, a plugin's name, or empty |
+| `DRIFTNET_LLM_MODEL` | — | Model name. Required for `anthropic`, `openai`, `bedrock` and `vertex`; `gemini` defaults to `gemini-flash-latest`; `grok` to `grok-4.7`; `claude-cli` to `haiku` |
+| `DRIFTNET_LLM_API_KEY` | — | Key for that provider (none for Ollama / LM Studio; for `vertex`, an access token instead of a key file; for `grok`, sent only to api.x.ai) |
 | `DRIFTNET_LLM_REGION` | `us-central1` (vertex) | Region for `bedrock` (falls back to `AWS_REGION`) and `vertex` |
 | `AWS_ACCESS_KEY_ID` · `AWS_SECRET_ACCESS_KEY` · `AWS_SESSION_TOKEN` | — | `bedrock` credentials |
 | `AWS_BEARER_TOKEN_BEDROCK` | — | `bedrock` with a Bedrock API key instead of the three above |
 | `GOOGLE_APPLICATION_CREDENTIALS` · `DRIFTNET_VERTEX_CREDENTIALS` | — | `vertex`: service-account key file (or its JSON text in the second) |
 | `GOOGLE_CLOUD_PROJECT` | from the key file | `vertex` project |
 | `GEMINI_API_KEY` | — | `gemini` key when `DRIFTNET_LLM_API_KEY` is empty |
-| `DRIFTNET_LLM_BASE_URL` | OpenAI | Endpoint for the `openai` provider |
+| `XAI_API_KEY` | — | `grok` key when `DRIFTNET_LLM_API_KEY` is empty. Sent only to api.x.ai |
+| `DRIFTNET_LLM_BASE_URL` | OpenAI | Endpoint for the `openai` provider. Ignored by `grok` |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | Model and embedding endpoints go through the SSRF guard: this machine (localhost) always works; `1` also allows the one private host named in a base URL (Ollama on another LAN box) |
-| `DRIFTNET_LLM_EFFORT` | `anthropic`: `low` | `anthropic`: `low`–`xhigh`; `openai`: `reasoning_effort`; `claude-cli`: `--effort` |
+| `DRIFTNET_LLM_EFFORT` | `anthropic` and `grok` (`grok-4.7`): `low` | `anthropic`: `low`–`xhigh`; `openai` and `grok`: `reasoning_effort` (`low`–`xhigh`; `grok-4.3` also accepts `none`); `claude-cli`: `--effort`. On `grok-4.7`, empty sends `low` (xAI's own default is `high`) |
 | `DRIFTNET_CLI_PATH` | `claude` / `gemini` | CLI binary for `claude-cli` / `gemini-cli` |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | CLI processes at once |
 | `DRIFTNET_LANGUAGE` | `English` | Language of summaries and bot replies |

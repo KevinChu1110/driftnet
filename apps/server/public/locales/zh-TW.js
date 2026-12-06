@@ -154,8 +154,8 @@ export default {
     keyWrong: "這不是管理密碼，也不是分享碼。",
     labels: {
       DRIFTNET_LLM_PROVIDER: ["模型來源", "用來寫摘要，並把連結分進資料夾。選「不使用」：連結照樣存下來，放在「其他」／收件匣等你歸檔；接上的 agent 也能幫忙寫摘要。"],
-      DRIFTNET_LLM_MODEL: ["模型", "例如 claude-haiku-5-5、gpt-5-mini、gemini-3.8-flash、qwen3"],
-      DRIFTNET_LLM_BASE_URL: ["API 網址", "OpenAI 相容 API 用：Gemini、Grok、OpenRouter、Ollama（http://127.0.0.1:11434/v1）…"],
+      DRIFTNET_LLM_MODEL: ["模型", "例如 claude-haiku-5-5、gpt-5-mini、grok-4.7、gemini-3.8-flash、qwen3"],
+      DRIFTNET_LLM_BASE_URL: ["API 網址", "OpenAI 相容 API 用：OpenAI、DeepSeek、OpenRouter、Ollama（http://127.0.0.1:11434/v1）…。Grok 會略過這個網址，一律連 api.x.ai。"],
       DRIFTNET_LLM_ALLOW_LOCAL: ["允許區網裡的模型", "這台電腦（localhost）一律可用。只有模型或 embedding 跑在區網另一台機器時才需要；只放行你填的那個位址。"],
       DRIFTNET_LLM_API_KEY: ["API 金鑰", ""],
       DRIFTNET_LLM_EFFORT: ["推理強度", ""],
@@ -215,7 +215,7 @@ export default {
       LINE_CHANNEL_ACCESS_TOKEN: ["Channel access token", "Messaging API → Channel access token (long-lived) → Issue。"],
     },
     choices: {
-      DRIFTNET_LLM_PROVIDER: { "": "不使用", anthropic: "Anthropic（API 金鑰）", openai: "OpenAI 相容（OpenAI、Grok、Ollama…）", gemini: "Google Gemini（API 金鑰）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 訂閱（Claude Code CLI）", "gemini-cli": "Google 帳號（Gemini CLI）" },
+      DRIFTNET_LLM_PROVIDER: { "": "不使用", anthropic: "Anthropic（API 金鑰）", openai: "OpenAI 相容（OpenAI、Ollama…）", grok: "Grok（xAI API 金鑰）", gemini: "Google Gemini（API 金鑰）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 訂閱（Claude Code CLI）", "gemini-cli": "Google 帳號（Gemini CLI）" },
       DRIFTNET_LLM_EFFORT: { "": "預設", low: "低", medium: "中", high: "高", xhigh: "極高" },
       DRIFTNET_JUDGE: { "": "有 Jev 金鑰就用 Jev", jev: "Jev", rules: "規則（免費，不用模型）", llm: "交給模型", heuristic: "不用判斷器：沒分類的連結放到「其他」", off: "不用判斷器" },
       DRIFTNET_SUMMARY_DEPTH: { "": "標準（預設）", brief: "簡短：一句話、2 個重點、看得到什麼", standard: "標準", detailed: "詳細：更多重點、使用情境、怎麼試用" },

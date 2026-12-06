@@ -87,8 +87,8 @@ Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-inst
 
 | 你是 | 從這裡開始 | 模型 |
 |---|---|---|
-| 只有我自己，用我的電腦 | [Chrome 擴充](docs/zh-TW/chrome-extension.md)加[網頁](docs/zh-TW/web-page.md) | 用 Ollama 跑本機模型（見[模型](docs/zh-TW/models.md)），或不接 |
-| 一個群組聊天室 | Discord、Telegram、Slack 或 LINE 機器人，見[接法](docs/zh-TW/ways-in.md) | 任選 |
+| 只有我自己，用我的電腦 | [Chrome 擴充](docs/zh-TW/chrome-extension.md)加[網頁](docs/zh-TW/web-page.md) | Ollama、Grok（xAI），或不接——見[模型](docs/zh-TW/models.md) |
+| 一個群組聊天室 | Discord、Telegram、Slack 或 LINE 機器人，見[接法](docs/zh-TW/ways-in.md) | 任選，包含 Grok（xAI） |
 | 我的 agent | [MCP、Claude Code 外掛或 agent 佇列](docs/zh-TW/agents.md) | 不用接：由 agent 自己讀 |
 
 </details>
@@ -177,7 +177,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 - 🗳️ **學會排除垃圾。** 按 👎，發布者的信譽就下降；一直被倒讚的來源之後就不再花錢處理。
 - 🛡️ **預設就安全。** 拒絕指向私有或本機位址的連結，提示詞注入永遠不會傳給 agent。
 - 🤖 **agent 也能用。** MCP、`/openapi.json`、`/llms.txt`、`/feed.xml` 和對外 Webhook；也可以讓它們自己來讀（見 [Agent](docs/zh-TW/agents.md)）。
-- 🧩 **模型任選或不接，資料屬於你。** 用 Ollama 跑免費的本機模型、你已經有的 Claude 或 Gemini 訂閱、付費 API 金鑰（花費很低），或完全不接（連結照樣存下來，先放在「其他」等待整理）。資料存在本機 SQLite；介面與機器人回覆支援 6 種語言（**English、繁體中文、简体中文、日本語、한국어、Español**）。
+- 🧩 **模型任選或不接，資料屬於你。** 用 Ollama 跑免費的本機模型、你已經有的 Claude 或 Gemini 訂閱、付費 API 金鑰例如 Grok（xAI，花費很低），或完全不接（連結照樣存下來，先放在「其他」等待整理）。資料存在本機 SQLite；介面與機器人回覆支援 6 種語言（**English、繁體中文、简体中文、日本語、한국어、Español**）。
 
 ## 📚 文件
 
@@ -189,7 +189,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 | [接法](docs/zh-TW/ways-in.md) | Chrome、Discord、Telegram、Slack、LINE、投票、每週摘要 |
 | [網頁](docs/zh-TW/web-page.md) | 卡片、資料夾、心智圖、AI 整理、筆記、分享、快捷鍵 |
 | [Chrome 擴充](docs/zh-TW/chrome-extension.md) | 在 Threads、X、Instagram 擷取什麼、安裝 |
-| [模型](docs/zh-TW/models.md) | 選模型（API、訂閱、Ollama 或不接）、判斷器、外掛 |
+| [模型](docs/zh-TW/models.md) | 選模型（Grok、其他 API、訂閱、Ollama 或不接）、判斷器、外掛 |
 | [Agent](docs/zh-TW/agents.md) | MCP 工具、Claude Code 外掛、讓 agent 幫你讀 |
 | [指令列](docs/zh-TW/cli.md) | `driftnet add`、`search`、`export`、`backup` 等 |
 | [設定](docs/zh-TW/settings.md) | 所有設定、備份與還原 |

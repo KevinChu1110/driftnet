@@ -130,7 +130,7 @@ export default {
     loginHelp: "この driftnet のパスワードを入力してください。パスワードなしでも閲覧は可能です。",
     keyWrong: "管理者パスワードまたは共有キーとして無効です。",
     choices: {
-      DRIFTNET_LLM_PROVIDER: { "": "なし", anthropic: "Anthropic（API キー）", openai: "OpenAI 互換（OpenAI、Grok、Ollama…）", gemini: "Google Gemini（API キー）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude サブスクリプション（Claude Code CLI）", "gemini-cli": "Google アカウント（Gemini CLI）" },
+      DRIFTNET_LLM_PROVIDER: { "": "なし", anthropic: "Anthropic（API キー）", openai: "OpenAI 互換（OpenAI、Ollama…）", grok: "Grok（xAI API キー）", gemini: "Google Gemini（API キー）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude サブスクリプション（Claude Code CLI）", "gemini-cli": "Google アカウント（Gemini CLI）" },
       DRIFTNET_LLM_EFFORT: { "": "デフォルト", low: "低", medium: "中", high: "高", xhigh: "最高" },
       DRIFTNET_LOCALE: { "": "要約と同じ", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "オフ（デフォルト）", off: "オフ", daily: "毎日", weekly: "毎週" },
@@ -176,8 +176,8 @@ export default {
     },
     labels: {
       DRIFTNET_LLM_PROVIDER: ["モデルプロバイダー","要約を書き、リンクをフォルダーに振り分けます。「なし」：リンクは保存され、「その他」／受信トレイで整理を待ちます。要約はエージェントが書くこともできます。"],
-      DRIFTNET_LLM_MODEL: ["モデル","例：claude-haiku-5-5、gpt-5-mini、gemini-3.8-flash、qwen3"],
-      DRIFTNET_LLM_BASE_URL: ["API URL","OpenAI 互換 API 用：Gemini、Grok、OpenRouter、Ollama (http://127.0.0.1:11434/v1)…"],
+      DRIFTNET_LLM_MODEL: ["モデル","例：claude-haiku-5-5、gpt-5-mini、grok-4.7、gemini-3.8-flash、qwen3"],
+      DRIFTNET_LLM_BASE_URL: ["API URL","OpenAI 互換 API 用：OpenAI、DeepSeek、OpenRouter、Ollama (http://127.0.0.1:11434/v1)…。Grok はこの URL を使わず、常に api.x.ai に接続します。"],
       DRIFTNET_LLM_ALLOW_LOCAL: ["ネットワーク内のモデルを許可","このコンピュータ (localhost) は常に使えます。モデルや埋め込みが LAN 上の別マシンで動く場合のみ必要で、そのアドレスだけが許可されます。"],
       DRIFTNET_LLM_API_KEY: ["API キー",""],
       DRIFTNET_LLM_EFFORT: ["推論の強さ",""],
