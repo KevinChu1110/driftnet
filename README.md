@@ -89,8 +89,8 @@ A card shows up within 5–30 seconds: what it is, why it might matter to you, a
 
 | You are | Start with | Model |
 |---|---|---|
-| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | A local one through Ollama (see [Models](docs/models.md)), or none |
-| A group chat | A Discord, Telegram, Slack or LINE bot, see [Ways in](docs/ways-in.md) | Any |
+| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | Ollama, Grok (xAI), or none — see [Models](docs/models.md) |
+| A group chat | A Discord, Telegram, Slack or LINE bot, see [Ways in](docs/ways-in.md) | Any, including Grok (xAI) |
 | My agents | [MCP, the Claude Code plugin or the agent queue](docs/agents.md) | None needed: the agent does the reading |
 
 </details>
@@ -179,7 +179,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 🗳️ **Learns what to ignore.** 👎 a result and its publisher loses reputation; sources that keep getting voted down stop costing anything.
 - 🛡️ **Safe by default.** Private and local addresses are refused, and prompt injection is never passed on to agents.
 - 🤖 **Agents use it too.** MCP, `/openapi.json`, `/llms.txt`, `/feed.xml` and an outgoing webhook; or let them do the reading ([Agents](docs/agents.md)).
-- 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key (pennies), or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
+- 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key such as Grok (xAI), for pennies, or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
 
 ## 📚 Docs
 
@@ -191,7 +191,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | [Ways in](docs/ways-in.md) | Chrome, Discord, Telegram, Slack, LINE, votes, the weekly digest |
 | [The web page](docs/web-page.md) | Cards, folders, mind map, AI tidy-up, notes, sharing, shortcuts |
 | [Chrome extension](docs/chrome-extension.md) | What it captures on Threads, X and Instagram, install |
-| [Models](docs/models.md) | Picking a model (API, subscription, Ollama or none), judges, plugins |
+| [Models](docs/models.md) | Picking a model (Grok, other APIs, subscription, Ollama or none), judges, plugins |
 | [Agents](docs/agents.md) | MCP tools, the Claude Code plugin, letting your agent do the reading |
 | [Command line](docs/cli.md) | `driftnet add`, `search`, `export`, `backup` and the rest |
 | [Settings](docs/settings.md) | Every setting, backup and restore |

@@ -7,7 +7,8 @@ driftnet asks a model for one thing: fill in a JSON schema. Pick who answers.
 | `DRIFTNET_LLM_PROVIDER` | Uses | Key |
 |---|---|---|
 | `anthropic` | Claude through the official SDK | `DRIFTNET_LLM_API_KEY` |
-| `openai` | Anything OpenAI-compatible: OpenAI, Grok, DeepSeek, OpenRouter, LiteLLM, **Ollama / LM Studio** | `DRIFTNET_LLM_API_KEY` (none for local) |
+| `openai` | Anything OpenAI-compatible: OpenAI, DeepSeek, OpenRouter, LiteLLM, **Ollama / LM Studio** | `DRIFTNET_LLM_API_KEY` (none for local) |
+| `grok` | **Grok (xAI).** OpenAI-compatible Chat Completions at `https://api.x.ai/v1` only, so the key never goes anywhere else. Model defaults to `grok-4.7` | `DRIFTNET_LLM_API_KEY` or `XAI_API_KEY` |
 | `gemini` | Google's Gemini API directly (JSON-schema output) | `DRIFTNET_LLM_API_KEY` or `GEMINI_API_KEY` |
 | `bedrock` | Amazon Bedrock, Converse API, signed with SigV4 (no AWS SDK) | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (+ `AWS_SESSION_TOKEN`), or `AWS_BEARER_TOKEN_BEDROCK` |
 | `vertex` | Gemini on Google Cloud (Vertex AI) | A service-account JSON file (`GOOGLE_APPLICATION_CREDENTIALS`), or an access token in `DRIFTNET_LLM_API_KEY` |
@@ -16,6 +17,14 @@ driftnet asks a model for one thing: fill in a JSON schema. Pick who answers.
 | *(empty)* | No model. Links are still extracted and listed (judged too if Jev is on), and wait in the [agent queue](agents.md#let-your-agent-do-the-reading) | none |
 
 ```bash
+# Grok (xAI). The model is optional (default: grok-4.7, the current flagship).
+# On that model, effort defaults to low so a short summary fits the 30s timeout
+# (xAI's own default for grok-4.7 is high). The key is sent only to api.x.ai.
+DRIFTNET_LLM_PROVIDER=grok
+DRIFTNET_LLM_API_KEY=...
+# DRIFTNET_LLM_MODEL=grok-4.3          # other text ids: grok-4.6, grok-4.5, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning, grok-4.20-multi-agent-0309
+# DRIFTNET_LLM_EFFORT=low              # low | medium | high | xhigh; grok-4.3 also accepts none
+
 # Gemini API. The model is optional (default: gemini-flash-latest, which tracks the current Flash model)
 DRIFTNET_LLM_PROVIDER=gemini
 DRIFTNET_LLM_API_KEY=...
@@ -38,8 +47,19 @@ GOOGLE_CLOUD_PROJECT=my-project          # optional if the key file names its pr
 > [!NOTE]
 > driftnet never reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. Exporting those changes how other
 > tools bill you: Claude Code, for one, switches from your subscription to API billing. The cloud
-> providers do read their own cloud's standard variables (`AWS_*`, `GOOGLE_*`, `GEMINI_API_KEY`),
-> because that is where those credentials live.
+> providers do read their own cloud's standard variables (`AWS_*`, `GOOGLE_*`, `GEMINI_API_KEY`,
+> `XAI_API_KEY`), because that is where those credentials live.
+
+`grok` posts only to `https://api.x.ai/v1/chat/completions` (the same JSON-schema request the `openai`
+provider sends). `DRIFTNET_LLM_BASE_URL` is ignored, redirects are refused, and xAI's live web/X search
+is turned off, so a summary sees the digest and nothing fetched on the side. Calls time out after 30 s,
+retry 429 / 5xx once, and show xAI's error with the key removed. On `grok-4.7` (the default), driftnet
+sends `reasoning_effort=low` unless `DRIFTNET_LLM_EFFORT` is set; other model ids keep xAI's own default
+until you set one. `grok-4.20-0309-non-reasoning` does not accept `reasoning_effort`. Text model ids
+checked against [xAI's models page](https://docs.x.ai/docs/models): `grok-4.7` (default), `grok-4.6`,
+`grok-4.5`, `grok-4.3`, `grok-4.20-0309-reasoning`, `grok-4.20-0309-non-reasoning`,
+`grok-4.20-multi-agent-0309`. The same provider files a link when the judge is the model
+(`DRIFTNET_JUDGE` empty with no Jev key, or `llm`).
 
 `gemini`, `bedrock` and `vertex` talk to fixed vendor hosts, sign and cache tokens themselves (no
 cloud SDK is installed), time out after 30 s, retry 429 / 5xx once, and show the vendor's own error

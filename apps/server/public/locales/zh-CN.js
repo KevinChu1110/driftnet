@@ -139,7 +139,7 @@ export default {
     loginHelp: "请输入此 driftnet 的管理员密码。没有密码也可以浏览全部内容，但无法修改。",
     keyWrong: "这不是有效的管理员密码或分享码。",
     choices: {
-      DRIFTNET_LLM_PROVIDER: { "": "不使用", anthropic: "Anthropic（API 密钥）", openai: "OpenAI 兼容（OpenAI、Grok、Ollama…）", gemini: "Google Gemini（API 密钥）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 订阅（Claude Code CLI）", "gemini-cli": "Google 账号（Gemini CLI）" },
+      DRIFTNET_LLM_PROVIDER: { "": "不使用", anthropic: "Anthropic（API 密钥）", openai: "OpenAI 兼容（OpenAI、Ollama…）", grok: "Grok（xAI API 密钥）", gemini: "Google Gemini（API 密钥）", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 订阅（Claude Code CLI）", "gemini-cli": "Google 账号（Gemini CLI）" },
       DRIFTNET_LLM_EFFORT: { "": "默认", low: "低", medium: "中", high: "高", xhigh: "极高" },
       DRIFTNET_LOCALE: { "": "与摘要相同", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "关闭（默认）", off: "关闭", daily: "每天", weekly: "每周" },
@@ -171,8 +171,8 @@ export default {
     },
     labels: {
       DRIFTNET_LLM_PROVIDER: ["模型提供方","负责写摘要并把链接分到文件夹。选“无”：链接会保存并停在“其他”/收件箱等你整理；也可以由 agent 来写摘要。"],
-      DRIFTNET_LLM_MODEL: ["模型","例如 claude-haiku-5-5、gpt-5-mini、gemini-3.8-flash、qwen3"],
-      DRIFTNET_LLM_BASE_URL: ["API 网址","用于 OpenAI 兼容的 API：Gemini、Grok、OpenRouter、Ollama (http://127.0.0.1:11434/v1)…"],
+      DRIFTNET_LLM_MODEL: ["模型","例如 claude-haiku-5-5、gpt-5-mini、grok-4.7、gemini-3.8-flash、qwen3"],
+      DRIFTNET_LLM_BASE_URL: ["API 网址","用于 OpenAI 兼容的 API：OpenAI、DeepSeek、OpenRouter、Ollama (http://127.0.0.1:11434/v1)…。Grok 会忽略这个网址，一律连接 api.x.ai。"],
       DRIFTNET_LLM_ALLOW_LOCAL: ["允许局域网内的模型","本机 (localhost) 一律可用。只有当模型或向量模型跑在局域网的另一台机器上才需要；仅放行该确切地址。"],
       DRIFTNET_LLM_API_KEY: ["API 密钥",""],
       DRIFTNET_LLM_EFFORT: ["推理强度",""],

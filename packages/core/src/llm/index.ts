@@ -3,6 +3,7 @@ import { AnthropicProvider } from "./anthropic.ts";
 import { BedrockProvider } from "./bedrock.ts";
 import { CliProvider } from "./cli.ts";
 import { GeminiProvider } from "./gemini.ts";
+import { GrokProvider } from "./grok.ts";
 import { OpenAICompatibleProvider } from "./openai.ts";
 import { providerFactory, registeredProviders } from "./registry.ts";
 import { parseServiceAccount, VertexProvider } from "./vertex.ts";
@@ -14,8 +15,9 @@ export { registerProvider, type ProviderFactory } from "./registry.ts";
 /**
  * DRIFTNET_LLM_PROVIDER picks the adapter:
  *   anthropic — Claude via the Messages API directly
- *   openai    — any OpenAI-compatible Chat Completions API: OpenAI, Gemini, Grok,
+ *   openai    — any OpenAI-compatible Chat Completions API: OpenAI, Gemini,
  *               DeepSeek, OpenRouter, LiteLLM, Ollama, LM Studio… (set DRIFTNET_LLM_BASE_URL)
+ *   grok      — Grok via xAI (https://api.x.ai/v1 only; key: DRIFTNET_LLM_API_KEY or XAI_API_KEY)
  *   gemini    — Google's Gemini API directly (key: DRIFTNET_LLM_API_KEY or GEMINI_API_KEY)
  *   bedrock   — Amazon Bedrock (Converse API, SigV4 signed by hand; AWS_* credentials)
  *   vertex    — Gemini on Google Cloud (service-account key or access token)
@@ -27,7 +29,7 @@ export { registerProvider, type ProviderFactory } from "./registry.ts";
  * reads ANTHROPIC_API_KEY / OPENAI_API_KEY: exporting those changes how other
  * tools on the machine bill you — Claude Code, for one, moves from your
  * subscription to API billing. The cloud providers do read the standard
- * credentials of their own cloud (AWS_*, GOOGLE_*, GEMINI_API_KEY), because that
+ * credentials of their own cloud (AWS_*, GOOGLE_*, GEMINI_API_KEY, XAI_API_KEY), because that
  * is what those clouds' own tools use and nothing bills differently for it.
  */
 export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined {
@@ -54,6 +56,16 @@ export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined 
     const key = apiKey || env.GEMINI_API_KEY;
     if (!key) throw new Error("DRIFTNET_LLM_API_KEY (or GEMINI_API_KEY) is required for the gemini provider");
     return new GeminiProvider({ apiKey: key, ...(model ? { model } : {}) });
+  }
+  if (provider === "grok") {
+    const key = apiKey || env.XAI_API_KEY;
+    if (!key) throw new Error("DRIFTNET_LLM_API_KEY (or XAI_API_KEY) is required for the grok provider");
+    // The host is fixed inside GrokProvider. A base URL saved for the openai provider must not redirect the key.
+    return new GrokProvider({
+      apiKey: key,
+      ...(model ? { model } : {}),
+      ...(env.DRIFTNET_LLM_EFFORT ? { reasoningEffort: env.DRIFTNET_LLM_EFFORT } : {}),
+    });
   }
   if (provider === "bedrock") {
     if (!model) throw new Error("DRIFTNET_LLM_MODEL is required for the bedrock provider (a model id or inference profile id)");
@@ -110,6 +122,6 @@ export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined 
         ...(env.DRIFTNET_LLM_EFFORT ? { reasoningEffort: env.DRIFTNET_LLM_EFFORT } : {}),
       });
     default:
-      throw new Error(`Unknown DRIFTNET_LLM_PROVIDER=${provider} (expected ${["anthropic", "openai", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli", ...registeredProviders(), "off"].join(", ")})`);
+      throw new Error(`Unknown DRIFTNET_LLM_PROVIDER=${provider} (expected ${["anthropic", "openai", "grok", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli", ...registeredProviders(), "off"].join(", ")})`);
   }
 }

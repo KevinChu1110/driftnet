@@ -19,7 +19,7 @@ if a step fails; do not guess.
    `npx -y driftnet search <word>`. An empty result is fine; an error is not.
 6. Pick a model so new links get summarised: tell the human to open http://127.0.0.1:8787 and use
    Settings, or to edit ~/.driftnet/.env themselves: DRIFTNET_LLM_PROVIDER (anthropic, openai for any
-   OpenAI-compatible API, claude-cli or gemini-cli for a logged-in CLI, no key), DRIFTNET_LLM_MODEL,
+   OpenAI-compatible API, grok for xAI at api.x.ai, claude-cli or gemini-cli for a logged-in CLI, no key), DRIFTNET_LLM_MODEL,
    DRIFTNET_LLM_API_KEY, DRIFTNET_LLM_BASE_URL. See .env.example. Without a model, links are saved
    but not sorted or summarised.
 

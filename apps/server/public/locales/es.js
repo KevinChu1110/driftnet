@@ -130,7 +130,7 @@ export default {
     loginHelp: "Introduce la contraseña de este driftnet. Sin ella igual puedes ver todo.",
     keyWrong: "No es la contraseña de administrador ni una clave compartida.",
     choices: {
-      DRIFTNET_LLM_PROVIDER: { "": "Ninguno", anthropic: "Anthropic (clave API)", openai: "Compatible con OpenAI (OpenAI, Grok, Ollama…)", gemini: "Google Gemini (clave API)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Suscripción Claude (Claude Code CLI)", "gemini-cli": "Cuenta Google (Gemini CLI)" },
+      DRIFTNET_LLM_PROVIDER: { "": "Ninguno", anthropic: "Anthropic (clave API)", openai: "Compatible con OpenAI (OpenAI, Ollama…)", grok: "Grok (clave API de xAI)", gemini: "Google Gemini (clave API)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Suscripción Claude (Claude Code CLI)", "gemini-cli": "Cuenta Google (Gemini CLI)" },
       DRIFTNET_LLM_EFFORT: { "": "Predeterminado", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto" },
       DRIFTNET_LOCALE: { "": "Igual que los resúmenes", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "Desactivado (predeterminado)", off: "Desactivado", daily: "Cada día", weekly: "Cada semana" },
@@ -176,8 +176,8 @@ export default {
     },
     labels: {
       DRIFTNET_LLM_PROVIDER: ["Proveedor del modelo","Escribe los resúmenes y clasifica los enlaces en carpetas. Ninguno: los enlaces se guardan y esperan en Otros / la Bandeja para que los ordenes; un agente puede escribir los resúmenes."],
-      DRIFTNET_LLM_MODEL: ["Modelo","p. ej. claude-haiku-5-5, gpt-5-mini, gemini-3.8-flash, qwen3"],
-      DRIFTNET_LLM_BASE_URL: ["URL de la API","Para APIs compatibles con OpenAI: Gemini, Grok, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…"],
+      DRIFTNET_LLM_MODEL: ["Modelo","p. ej. claude-haiku-5-5, gpt-5-mini, grok-4.7, gemini-3.8-flash, qwen3"],
+      DRIFTNET_LLM_BASE_URL: ["URL de la API","Para APIs compatibles con OpenAI: OpenAI, DeepSeek, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…. Grok ignora esta URL y siempre usa api.x.ai."],
       DRIFTNET_LLM_ALLOW_LOCAL: ["Permitir un modelo en tu red","Este ordenador (localhost) siempre funciona. Solo hace falta cuando el modelo o los embeddings se ejecutan en otra máquina de tu red local; solo se permite esa dirección exacta."],
       DRIFTNET_LLM_API_KEY: ["Clave de API",""],
       DRIFTNET_LLM_EFFORT: ["Esfuerzo de razonamiento",""],
