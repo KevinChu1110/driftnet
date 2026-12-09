@@ -98,7 +98,7 @@ export default {
     chatsAdvanced: "Avanzado", chatsAdvancedHelp: "Limitar bots a ciertos chats o canales, y Slack sin Socket Mode.",
     chatState: { off: "Desconectado — pega un token abajo", starting: "Conectando…", connected: (n) => n ? `Conectado como ${n}` : "Conectado",
       webhook: (url) => `Listo — los mensajes llegan a ${url}`, error: (e) => `Problema: ${e}`, needs: (f) => `También necesita: ${f}`, publicUrl: "tu URL pública" },
-    updates: "Actualizaciones", bkTitle: "Copia de seguridad", bkHelp: "Un zip con todo tu catálogo (tarjetas, carpetas, notas, tokens) y ajustes.",
+    updates: "Actualizaciones", account: "Cuenta", signOut: "Cerrar sesión", signIn: "Iniciar sesión", cloudLocked: "Este catálogo es privado. Inicia sesión si es tuyo, o introduce una clave para compartir para verlo.", bkTitle: "Copia de seguridad", bkHelp: "Un zip con todo tu catálogo (tarjetas, carpetas, notas, tokens) y ajustes.",
     bkDownload: "Descargar copia", bkSecrets: "Incluir contraseñas y claves (introduce la contraseña de administrador)", bkPassword: "Contraseña de administrador",
     bkRestoreFile: "Restaurar desde copia", bkRestoreHelp: "Se verifica primero. Nada cambia hasta reiniciar driftnet; tus datos actuales se guardan como before-restore.",
     bkChecking: "Comprobando copia…", bkNeedPassword: "Escribe la contraseña de administrador para incluir secretos.", bkMade: "Copia descargada.",

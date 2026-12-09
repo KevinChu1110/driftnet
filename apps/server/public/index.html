@@ -909,7 +909,7 @@
           slack: ["Create an app at api.slack.com, turn on Socket Mode (that makes the xapp- token), add the bot scopes channels:history, groups:history, chat:write and the message events, then install it and copy the xoxb- Bot User OAuth Token.", [["https://api.slack.com/apps", "Slack apps"]]],
           line: ["In LINE Developers, create a Messaging API channel: the Channel secret is under Basic settings, the access token under Messaging API. LINE has to reach driftnet from the internet, so it needs a public URL; set the webhook to that URL + /webhooks/line.", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/online.md", "Putting it online"]]],
         },
-        updates: "Updates", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
+        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
         bkDownload: "Download backup", bkSecrets: "Include passwords and keys (enter the admin password again)", bkPassword: "Admin password",
         bkRestoreFile: "Restore from a backup file", bkRestoreHelp: "The backup is checked first. Nothing changes until you restart driftnet; your current data is kept next to it as a before-restore copy.",
         bkChecking: "Checking the backup…", bkNeedPassword: "Type the admin password to include passwords and keys.", bkMade: "Backup downloaded.",
@@ -1151,16 +1151,21 @@
     return res.json();
   }
 
+  /** driftnet cloud: where the owner signs in (there is no admin password to type). */
+  const hostedSignIn = document.querySelector('meta[name="driftnet-sign-in"]')?.content || "";
   function askToken(then) {
     // Someone browsing with a share key only needs the password to change things.
     const viewing = !!store.get("driftnet-key") && !store.get("driftnet-token");
     $("nav").innerHTML = "";
+    const prompt = hostedSignIn ? T().st.cloudLocked : viewing ? T().tokenToEdit : T().tokenPrompt;
+    const signIn = hostedSignIn ? `<p><a class="btn primary" style="text-decoration:none;display:inline-block" href="${esc(hostedSignIn)}">${esc(T().st.signIn)}</a></p>` : "";
+    const help = hostedSignIn ? "" : `<p class="hint">${esc(T().st.loginHelp)}</p><p class="hint">${esc(T().st.loginAdvanced.replaceAll("PORT", String(serverPort)))}</p>`;
     $("list").innerHTML = `<form class="card" id="token-form">
-      <p>${esc(viewing ? T().tokenToEdit : T().tokenPrompt)}</p><p class="dlg-error" id="token-err"></p>
-      <input id="token" class="search" style="max-width:none;width:100%" type="password" autocomplete="current-password">
+      <p>${esc(prompt)}</p>${signIn}<p class="dlg-error" id="token-err"></p>
+      <input id="token" class="search" style="max-width:none;width:100%" type="password" autocomplete="current-password" ${hostedSignIn ? `placeholder="${esc(T().st.shareKey)}"` : ""}>
       <p><button class="lang" type="submit">${esc(T().tokenSave)}</button>
       ${viewing ? `<button class="lang" type="button" id="token-back">${esc(T().back)}</button>` : ""}</p>
-      <p class="hint">${esc(T().st.loginHelp)}</p><p class="hint">${esc(T().st.loginAdvanced.replaceAll("PORT", String(serverPort)))}</p></form>`;
+      ${help}</form>`;
     if (viewing) $("token-back").onclick = () => load();
     $("token-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -1786,36 +1791,46 @@
         else input = `<input data-key="${s.key}" value="${esc(s.value)}" autocomplete="off" ${s.key === "DRIFTNET_LANGUAGE" ? `placeholder="${esc(st.langPlaceholder)}"` : ""} ${dis}>`;
         return `<label class="set-row"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ""}<small class="envname">${esc(s.key)}</small></label>`;
       };
-      const group = (g) => `<fieldset class="set-group"><legend>${esc(st[g])}</legend>${serverSettings.settings.filter((s) => s.group === g).map(field).join("")}</fieldset>`;
+      const group = (g) => {
+        const rows = serverSettings.settings.filter((s) => s.group === g);
+        return rows.length ? `<fieldset class="set-group"><legend>${esc(st[g])}</legend>${rows.map(field).join("")}</fieldset>` : "";
+      };
+      // driftnet cloud: the platform runs the model, access and chat bots, so only the account's own panels show.
+      const hosted = uiInfo?.hosted;
+      const account = hosted ? `<fieldset class="set-group"><legend>${esc(st.account)}</legend><div><a class="btn" style="text-decoration:none;display:inline-block" href="${esc(hosted.signOut)}">${esc(st.signOut)}</a></div></fieldset>` : "";
       const plugins = serverSettings.plugins?.length ? serverSettings.plugins.map((p) => `<div>${esc(p)}</div>`).join("")
         : esc(st.pluginsNone(serverSettings.file.replace(/\.env$/, "plugins/")));
       const a = serverSettings.access;
       const yes = (b) => (b ? "✓" : "—");
       const accessStatus = `<p class="set-status">${esc(st.accessStatus(yes(a.passwordSet), yes(a.readKey), a.tunnel.running ? a.tunnel.url : "—"))}</p>`;
       server = {
-        general: group("language") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
-        access: accessStatus + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : ""),
+        general: account + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
+        access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : ""),
         ai: `<p class="set-status" id="st-status">${esc(st.status(serverSettings.engines))}</p>` + aiPanel(serverSettings, field) +
           `<fieldset class="set-group"><legend>${esc(st.plugins)}</legend><div class="set-row">${plugins}</div></fieldset>`,
         chats: chatsPanel(serverSettings, field) + group("chat"),
       };
     }
     // Tabs instead of one long scroll: what you see, who gets in, which AI, which chats.
-    const tab = want ?? (welcome ? "ai" : store.get("driftnet-settings-tab") || "general");
-    const tabs = [["general", st.tabGeneral], ["access", st.tabAccess], ["ai", st.tabAi], ["chats", st.tabChats]];
+    let tab = want ?? (welcome ? "ai" : store.get("driftnet-settings-tab") || "general");
+    if (uiInfo?.hosted && !["general", "access"].includes(tab)) tab = "general";
+    const tabs = uiInfo?.hosted ? [["general", st.tabGeneral], ["access", st.tabAccess]]
+      : [["general", st.tabGeneral], ["access", st.tabAccess], ["ai", st.tabAi], ["chats", st.tabChats]];
     const section = (k, html) => `<section data-tab="${k}" role="tabpanel" id="panel-${k}" aria-labelledby="tab-${k}">${html}</section>`;
     $("st-title").textContent = st.title;
     $("st-error").textContent = "";
     $("st-body").innerHTML = (welcome ? `<p class="welcome">${esc(st.welcome)}</p>` : "") +
       `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="panel-${k}" tabindex="${k === tab ? 0 : -1}" data-tab-btn="${k}" aria-selected="${k === tab}">${esc(l)}</button>`).join("")}</div>` +
       (typeof server === "string"
-        ? section("general", local) + section("access", server) + section("ai", server) + section("chats", server)
-        : section("general", local + server.general) + section("access", server.access) + section("ai", server.ai) + section("chats", server.chats));
+        ? section("general", local) + section("access", server) + (uiInfo?.hosted ? "" : section("ai", server) + section("chats", server))
+        : section("general", local + server.general) + section("access", server.access) +
+          // Not rendered at all on driftnet cloud: hidden copies of a field would be saved too.
+          (uiInfo?.hosted ? "" : section("ai", server.ai) + section("chats", server.chats)));
     $("st-body").dataset.tab = tab;
     $("st-body").classList.toggle("is-welcome", !!welcome);
     detectedAi = [];
     placeAi();
-    if (serverSettings && tab === "ai") probeLocalAi();
+    if (serverSettings && tab === "ai" && !uiInfo?.hosted) probeLocalAi();
     $("st-cancel").textContent = t.cancel;
     $("st-save").textContent = st.save;
     // Re-drawn while open (after saving a chat token): keep who opened it.
@@ -1941,8 +1956,8 @@
       <label class="set-row check"><input type="checkbox" id="bk-secrets"><span>${esc(st.bkSecrets)}</span></label>
       <label class="set-row" id="bk-pw-row" hidden><span>${esc(st.bkPassword)}</span><input type="password" id="bk-pw" autocomplete="off"></label>
       <div><button class="btn" type="button" id="bk-download">${esc(st.bkDownload)}</button></div>
-      <small>${esc(st.bkRestoreHelp)}</small>
-      <label class="set-row"><span>${esc(st.bkRestoreFile)}</span><input type="file" id="bk-file" accept=".zip,application/zip"></label>
+      ${uiInfo?.hosted ? "" : `<small>${esc(st.bkRestoreHelp)}</small>
+      <label class="set-row"><span>${esc(st.bkRestoreFile)}</span><input type="file" id="bk-file" accept=".zip,application/zip"></label>`}
       <p class="set-status" id="bk-status" role="status" aria-live="polite">${sv.restorePending ? esc(st.bkPending) : ""}</p>
       <pre id="bk-settings" hidden style="white-space:pre-wrap;user-select:all;font-size:12px"></pre></fieldset>`;
   }
@@ -2102,6 +2117,13 @@
   function accessPanel(v, field) {
     const st = T().st, a = v.access;
     const byKey = (k) => v.settings.find((x) => x.key === k);
+    const key = a.readKey
+      ? `<div class="keyrow"><input id="ac-key" readonly value="${esc(a.readKey)}"><button class="btn" type="button" data-copy="#ac-key">${esc(st.copy)}</button>
+         <button class="btn" type="button" id="ac-newkey" ${byKey("DRIFTNET_READ_KEY")?.locked ? "disabled" : ""}>${esc(st.newShareKey)}</button></div>`
+      : `<div class="keyrow"><small>${esc(st.noShareKey)}</small><span class="spacer"></span><button class="btn" type="button" id="ac-newkey">${esc(st.generate)}</button></div>`;
+    // driftnet cloud signs the owner in; password, public/private and the tunnel are the platform's.
+    if (uiInfo?.hosted) return `<fieldset class="set-group" id="ac"><legend>${esc(st.access)}</legend>
+      <div class="set-row"><span title="DRIFTNET_READ_KEY">${esc(st.shareKey)}</span>${key}<small>${esc(st.shareKeyHelp)}</small></div></fieldset>`;
     const pw = byKey("DRIFTNET_TOKEN"), mode = byKey("DRIFTNET_ACCESS");
     const pwInput = `<div class="keyrow"><input id="ac-pw" data-key="DRIFTNET_TOKEN" type="password" autocomplete="new-password"
         placeholder="${esc(pw.set ? st.keep : st.unset)}" ${pw.locked ? "disabled" : ""}>
@@ -2110,10 +2132,6 @@
         <div class="meter" id="ac-meter"><i></i></div><small id="ac-strength"></small>`;
     const modeSel = `<select data-key="DRIFTNET_ACCESS" ${mode.locked ? "disabled" : ""}>${["public", "private"].map((c) =>
       `<option value="${c}" ${(mode.value || "public") === c ? "selected" : ""}>${esc(st.accessChoices[c])}</option>`).join("")}</select>`;
-    const key = a.readKey
-      ? `<div class="keyrow"><input id="ac-key" readonly value="${esc(a.readKey)}"><button class="btn" type="button" data-copy="#ac-key">${esc(st.copy)}</button>
-         <button class="btn" type="button" id="ac-newkey" ${byKey("DRIFTNET_READ_KEY").locked ? "disabled" : ""}>${esc(st.newShareKey)}</button></div>`
-      : `<div class="keyrow"><small>${esc(st.noShareKey)}</small><span class="spacer"></span><button class="btn" type="button" id="ac-newkey">${esc(st.generate)}</button></div>`;
     const t = a.tunnel;
     let tun;
     if (t.running && t.url) tun = `<div class="keyrow"><input id="ac-url" readonly value="${esc(t.url)}"><button class="btn" type="button" data-copy="#ac-url">${esc(st.copy)}</button>
@@ -3312,7 +3330,9 @@
     const base = (a?.publicUrl || location.origin).replace(/\/$/, "");
     const isLocalUrl = /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base);
     const key = a?.readKey || (zh ? "<唯讀分享碼>" : "<share-key>");
-    const pw = zh ? "<你的管理密碼>" : "<your-admin-password>";
+    const hosted = !!uiInfo?.hosted;
+    // On driftnet cloud nobody holds the admin password: every agent gets its own token from the button on its card.
+    const pw = hosted ? (zh ? "<按下方按鈕產生的 token>" : "<token from the button below>") : zh ? "<你的管理密碼>" : "<your-admin-password>";
     const withKey = (u) => (a?.private || a?.readKey ? `${u}?key=${key}` : u);
     // With an admin password set, agent cards offer their own token instead of the password.
     const canMint = !!a?.passwordSet;
@@ -3335,13 +3355,15 @@
         ? card("cc", zh ? "Claude Code：連到這個 driftnet" : "Claude Code: connect to this driftnet", zh ? "在終端機執行。" : "Run in a terminal.",
             `claude mcp add --transport http driftnet ${base}/mcp`)
         : card("cc", zh ? "Claude Code：連到這個 driftnet" : "Claude Code: connect to this driftnet",
-            zh ? "在終端機執行。先 export DRIFTNET_TOKEN=你的管理密碼，指令會自動帶入。" : "Run in a terminal. Export DRIFTNET_TOKEN=<your admin password> first; the command reads it.",
+            hosted ? (zh ? "在終端機執行。先按下方按鈕產生 token，指令會自動填好。" : "Run in a terminal. Create a token below first; the command fills it in.")
+              : zh ? "在終端機執行。先 export DRIFTNET_TOKEN=你的管理密碼，指令會自動帶入。" : "Run in a terminal. Export DRIFTNET_TOKEN=<your admin password> first; the command reads it.",
             `claude mcp add --transport http driftnet ${base}/mcp \\\n  --header "Authorization: Bearer $DRIFTNET_TOKEN"`, "Claude Code"),
       card("claude", zh ? "Claude 網頁版／桌面版（自訂 connector）" : "Claude.ai / Claude Desktop (custom connector)",
         zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。用分享碼連線，只能搜尋和查看，不能改。" : "Settings → Connectors → Add custom connector, paste this URL. The share key makes it read-only: search and look, no changes.",
         withKey(`${base}/mcp`)),
       card("gpt", zh ? "ChatGPT 自訂 GPT（Actions）" : "ChatGPT custom GPT (Actions)",
-        zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填管理密碼（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — the admin password (read and write) or the share key (read-only).",
+        hosted ? (zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填「設定 → 存取」產生的 token（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — a token from Settings → Access (read and write) or the share key (read-only).")
+          : zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填管理密碼（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — the admin password (read and write) or the share key (read-only).",
         withKey(`${base}/openapi.json`)),
       card("chat", zh ? "ChatGPT／Grok／Gemini 對話中直接用" : "ChatGPT / Grok / Gemini, right in a chat",
         zh ? "只要 AI 會開網址就行，把這段貼進對話。唯讀。" : "Any AI that can open a link: paste this into the chat. Read-only.",
@@ -3352,7 +3374,8 @@
       open
         ? card("agents", "Hermes / OpenClaw / pi", zh ? "這些 agent 的 MCP 設定。agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. With it they can save, vote and work the queue.",
             JSON.stringify({ mcpServers: { driftnet: { type: "http", url: `${base}/mcp` } } }, null, 2))
-        : card("agents", "Hermes / OpenClaw / pi", zh ? "這些 agent 的 MCP 設定。把裡面的 <你的管理密碼> 換成真的密碼；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Replace <your-admin-password> with the real one; with it they can save, vote and work the queue.",
+        : card("agents", "Hermes / OpenClaw / pi", hosted ? (zh ? "這些 agent 的 MCP 設定。按下方按鈕產生 token 會自動填好；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Create a token below and it is filled in; with it they can save, vote and work the queue.")
+            : zh ? "這些 agent 的 MCP 設定。把裡面的 <你的管理密碼> 換成真的密碼；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Replace <your-admin-password> with the real one; with it they can save, vote and work the queue.",
             JSON.stringify({ mcpServers: { driftnet: { type: "http", url: `${base}/mcp`, headers: { Authorization: `Bearer ${pw}` } } } }, null, 2), "Hermes"),
     ].join("");
     // What each agent card shows once it has its own token.

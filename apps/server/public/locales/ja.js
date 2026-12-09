@@ -98,7 +98,7 @@ export default {
     chatsAdvanced: "詳細", chatsAdvancedHelp: "対象チャット・チャンネルの制限や Socket Mode なしの Slack 設定。",
     chatState: { off: "未接続 — 下にトークンを貼り付けてください", starting: "接続中…", connected: (n) => n ? `${n} として接続済み` : "接続済み",
       webhook: (url) => `準備完了 — ${url} で受信します`, error: (e) => `エラー：${e}`, needs: (f) => `こちらも必要：${f}`, publicUrl: "公開 URL" },
-    updates: "アップデート", bkTitle: "バックアップ", bkHelp: "カタログ全体（カード、フォルダ、メモ、トークン）と設定を 1 つの zip に保存します。",
+    updates: "アップデート", account: "アカウント", signOut: "ログアウト", signIn: "ログイン", cloudLocked: "このカタログは非公開です。自分のものならログインしてください。閲覧だけなら共有キーを入力してください。", bkTitle: "バックアップ", bkHelp: "カタログ全体（カード、フォルダ、メモ、トークン）と設定を 1 つの zip に保存します。",
     bkDownload: "バックアップをダウンロード", bkSecrets: "パスワードとキーを含める（管理者パスワードを再入力）", bkPassword: "管理者パスワード",
     bkRestoreFile: "バックアップから復元", bkRestoreHelp: "検証後、driftnet を再起動すると復元が反映されます。現在のデータは before-restore として残ります。",
     bkChecking: "バックアップを確認中…", bkNeedPassword: "パスワードとキーを含めるには管理者パスワードを入力してください。", bkMade: "バックアップをダウンロードしました。",
