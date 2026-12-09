@@ -5,7 +5,7 @@ import { setMediaSecret } from "@driftnet/core";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
-import { checkPlatformEnv, TenantPool } from "./tenants.ts";
+import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./tenants.ts";
 
 /**
  * driftnet cloud: many accounts, one catalogue each.
@@ -17,27 +17,43 @@ import { checkPlatformEnv, TenantPool } from "./tenants.ts";
  *   DRIFTNET_CLOUD_MAX_OPEN    catalogues kept open at once (default 50)
  *   RESEND_API_KEY + DRIFTNET_CLOUD_MAIL_FROM  send sign-in links; without them they are printed
  *
- * Put a TLS-terminating proxy for <domain> and *.<domain> in front (Caddy, Cloudflare).
+ *   DRIFTNET_CLOUD_AI_DAILY    model calls a day for a new account (default 0: no AI until a plan sets it)
+ *   DRIFTNET_CLOUD_MEDIA_MB    picture cache per account (default 100)
+ *
+ * Put a TLS-terminating proxy for <domain> and *.<domain> in front (Caddy, Cloudflare). On the same
+ * machine its X-Forwarded-For is believed; behind Cloudflare set DRIFTNET_TRUST_PROXY=cloudflare.
+ * No other site may be served under *.<domain>: the session cookie goes to every subdomain.
  * The model and other shared settings come from the usual DRIFTNET_* variables.
  */
-const env = process.env;
+// Checked before anything reads it, then taken out of the process (see takePlatformEnv).
+checkPlatformEnv(process.env);
+const env = takePlatformEnv(process.env);
+env.DRIFTNET_MEDIA_CACHE_MB ||= env.DRIFTNET_CLOUD_MEDIA_MB || "100";
 const domain = env.DRIFTNET_CLOUD_DOMAIN;
 const dataDir = env.DRIFTNET_CLOUD_DATA;
 if (!domain || !dataDir) {
   console.error("Set DRIFTNET_CLOUD_DOMAIN and DRIFTNET_CLOUD_DATA");
   process.exit(1);
 }
-checkPlatformEnv(env);
 const scheme = env.DRIFTNET_CLOUD_SCHEME === "http" ? "http" : "https";
 if (!env.DRIFTNET_CLOUD_MEDIA_SECRET) console.warn("⚠️  DRIFTNET_CLOUD_MEDIA_SECRET is not set: picture links change on every restart");
 setMediaSecret(env.DRIFTNET_CLOUD_MEDIA_SECRET ?? randomBytes(32).toString("base64url"));
 
 const control = new ControlDb(join(dataDir, "control.db"));
-const pool = new TenantPool({ dataDir, platformEnv: env, maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50), signOutUrl: `${scheme}://${domain}/logout`, signInUrl: `${scheme}://${domain}/` });
+const hosted = { signOut: `${scheme}://${domain}/logout`, signIn: `${scheme}://${domain}/` };
+const pool = new TenantPool({
+  dataDir, platformEnv: env, maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50), signOutUrl: hosted.signOut, signInUrl: hosted.signIn,
+  aiGate: (userId) => () => { if (!control.useAi(userId)) throw new Error("this account's AI allowance for today is used up"); },
+});
+const shell = createShell(dataDir, env, hosted);
 const mailer = env.RESEND_API_KEY && env.DRIFTNET_CLOUD_MAIL_FROM ? resendMailer(env.RESEND_API_KEY, env.DRIFTNET_CLOUD_MAIL_FROM) : consoleMailer;
 if (mailer === consoleMailer) console.warn("⚠️  no RESEND_API_KEY / DRIFTNET_CLOUD_MAIL_FROM: sign-in links are printed here, not emailed");
 
-const server = createServer(createFront({ control, pool, mailer, domain, scheme }));
+const aiDaily = Number(env.DRIFTNET_CLOUD_AI_DAILY ?? 0);
+const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
+// A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
+server.requestTimeout = 60_000;
+server.headersTimeout = 15_000;
 const PORT = Number(env.PORT ?? 8790);
 const HOST = env.DRIFTNET_CLOUD_HOST ?? "127.0.0.1";
 const stop = () => { pool.closeAll(); control.close(); process.exit(0); };

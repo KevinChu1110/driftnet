@@ -3,7 +3,7 @@ import { BlockedUrl, HistoryError, ItemError, RefreshBusy, RefreshTooSoon, canon
 import { bulkAction, bulkUndo } from "../bulk.ts";
 import { agentBrief, leaseRow } from "../brief.ts";
 import { actorOf, canRead, isAdmin, isTrustedLocal, token } from "../access.ts";
-import { loadMedia, MediaError } from "../media.ts";
+import { loadMedia, mediaCacheBytes, MediaError } from "../media.ts";
 import { BadRequest, type Route } from "../route.ts";
 
 /** An ingest result as served: pictures become proxy paths, also for the repos found inside. */
@@ -80,7 +80,7 @@ export const routes: Route[] = [
       const ref = dn.store.get(Number(m[1]))?.media?.[Number(m[2])];
       if (!ref) return send(404, { error: "not found" });
       try {
-        const media = await loadMedia(join(driftnetHome(env), "media"), ref.url, { blockDomains: env.DRIFTNET_BLOCK_DOMAINS });
+        const media = await loadMedia(join(driftnetHome(env), "media"), ref.url, { blockDomains: env.DRIFTNET_BLOCK_DOMAINS, capBytes: mediaCacheBytes(env) });
         res.writeHead(200, {
           "content-type": media.type, "content-length": media.bytes.length, "cache-control": "private, max-age=86400",
           "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'",

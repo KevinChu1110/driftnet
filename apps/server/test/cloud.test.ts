@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createDriftnet, mediaSigOk, publicMedia, setMediaSecret, withMediaScope } from "@driftnet/core";
+import { createHandler } from "../src/app.ts";
 import { test } from "node:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ControlDb, handleProblem } from "../src/cloud/control.ts";
-import { COOKIE, blockedInCloud, createFront } from "../src/cloud/front.ts";
+import { COOKIE, addressKey, blockedInCloud, createFront } from "../src/cloud/front.ts";
 import type { Mailer } from "../src/cloud/mail.ts";
-import { checkPlatformEnv, CLOUD_SETTINGS, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
+import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
 
 const DOMAIN = "cloud.test";
 const APEX = `https://${DOMAIN}`;
@@ -26,23 +29,28 @@ const call = (port: number, method: string, host: string, path: string, headers:
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 const FORM = { "content-type": "application/x-www-form-urlencoded", origin: APEX };
 
-async function start(opts: { maxOpen?: number } = {}) {
+async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "driftnet-cloud-"));
   const control = new ControlDb(":memory:");
+  const platformEnv = opts.platformEnv ?? { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" };
+  const hosted = { signOut: `${APEX}/logout`, signIn: `${APEX}/` };
   const pool = new TenantPool({
     dataDir,
-    platformEnv: { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" },
+    platformEnv,
     maxOpen: opts.maxOpen ?? 50,
     minIdleMs: 0,
-    signOutUrl: `${APEX}/logout`,
-    signInUrl: `${APEX}/`,
+    signOutUrl: hosted.signOut,
+    signInUrl: hosted.signIn,
+    aiGate: (userId) => () => { if (!control.useAi(userId)) throw new Error("allowance used up"); },
   });
+  const shell = createShell(dataDir, platformEnv, hosted);
   const sent: { to: string; text: string }[] = [];
   const mailer: Mailer = { async send(to, _s, text) { sent.push({ to, text }); } };
-  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https" }));
+  const onSignUp = (u: { id: string }) => { if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily); };
+  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
-  const stop = () => new Promise<void>((ok) => { pool.closeAll(); control.close(); server.close(() => ok()); });
+  const stop = () => new Promise<void>((ok) => { pool.closeAll(); shell.dn.store.close(); control.close(); server.close(() => ok()); });
   return { port, control, pool, sent, dataDir, stop };
 }
 
@@ -65,7 +73,9 @@ test("cloud: sign-up link works once, only by POST, only from the sign-in page",
   const c = await start();
   try {
     assert.equal((await call(c.port, "POST", DOMAIN, "/login", { "content-type": "application/x-www-form-urlencoded" }, form({ email: "a@x.io", handle: "alice" }))).status, 403, "no Origin: refused");
-    assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io" }))).status, 400, "new account needs a name");
+    // A new address without a name: the page reads like any other, the email says to pick one.
+    assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io" }))).status, 200);
+    assert.doesNotMatch(c.sent.at(-1)!.text, /code=/, "no link for an account that doesn't exist");
     assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io", handle: "www" }))).status, 400, "reserved name");
     assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io", handle: "alice" }))).status, 200);
     const code = decodeURIComponent(/code=([^\s]+)/.exec(c.sent.at(-1)!.text)![1]!);
@@ -85,9 +95,18 @@ test("cloud: sign-up link works once, only by POST, only from the sign-in page",
     assert.equal((await call(c.port, "POST", DOMAIN, "/auth", FORM, form({ code }))).status, 400, "second use refused");
     assert.equal(c.control.userByHandle("alice")?.email, "a@x.io");
 
-    // Signing in again needs no name; the name is not up for grabs.
+    // Signing in again needs no name; the name is not up for grabs, and the page doesn't say so.
     assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "A@X.io" }))).status, 200);
-    assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "b@x.io", handle: "alice" }))).status, 409);
+    assert.match(c.sent.at(-1)!.text, /code=/);
+    const known = await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io", handle: "zed" }));
+    const taken = await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "b@x.io", handle: "alice" }));
+    const fresh = await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "c@x.io" }));
+    assert.equal(taken.status, 200);
+    assert.match(c.sent.at(-2)!.text, /taken/);
+    const strip = (b: string) => b.replace(/nonce-[^']+|nonce="[^"]+"/g, "").replace(/[abc]@x\.io/g, "");
+    assert.equal(strip(known.body), strip(taken.body), "known and unknown addresses look the same");
+    assert.equal(strip(taken.body), strip(fresh.body));
+    assert.equal(c.control.userByHandle("alice")?.email, "a@x.io");
   } finally {
     await c.stop();
   }
@@ -139,10 +158,20 @@ test("cloud: only <handle>.<domain> reaches a catalogue, and never as this machi
   const c = await start();
   try {
     await signUp(c.port, c.sent, "a@x.io", "alice");
-    for (const host of ["localhost", "127.0.0.1", `nobody.${DOMAIN}`, `x.alice.${DOMAIN}`, "alice.evil.test", `alice.${DOMAIN}.evil.test`]) {
+    for (const host of ["localhost", "127.0.0.1", `x.alice.${DOMAIN}`, "alice.evil.test", `alice.${DOMAIN}.evil.test`]) {
       const r = await call(c.port, "GET", host, "/api/folders");
       assert.equal(r.status, 404, `${host} must not reach a catalogue`);
     }
+    // A name nobody has answers exactly like a private catalogue answers a stranger: names can't be probed.
+    for (const path of ["/", "/api/folders", "/favicon.svg", "/api/folders?key=nope"]) {
+      const a = await call(c.port, "GET", `alice.${DOMAIN}`, path);
+      const n = await call(c.port, "GET", `nobody.${DOMAIN}`, path);
+      assert.equal(n.status, a.status, path);
+      if (path !== "/") assert.equal(n.body, a.body, path);
+    }
+    const ca = await call(c.port, "POST", `alice.${DOMAIN}`, "/api/pair/claim", { "content-type": "application/json" }, JSON.stringify({ code: "123456" }));
+    const cn = await call(c.port, "POST", `nobody.${DOMAIN}`, "/api/pair/claim", { "content-type": "application/json" }, JSON.stringify({ code: "123456" }));
+    assert.deepEqual([cn.status, cn.body], [ca.status, ca.body]);
     // The request comes from 127.0.0.1, yet the catalogue does not treat it as its own machine.
     assert.equal((await call(c.port, "POST", `alice.${DOMAIN}`, "/api/folders", { "content-type": "application/json" }, JSON.stringify({ name: "x" }))).status, 401);
   } finally {
@@ -263,4 +292,249 @@ test("cloud: names", () => {
   assert.equal(handleProblem("alice"), null);
   assert.equal(handleProblem("a-b-c"), null);
   for (const bad of ["ab", "Alice", "-ab", "ab-", "a--b", "a.b", "www", "x".repeat(31)]) assert.ok(handleProblem(bad), bad);
+});
+
+test("cloud: OAuth is closed, and a code made by one catalogue is worthless at another", async () => {
+  const c = await start();
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    for (const path of ["/oauth/register", "/oauth/token", "/oauth/authorize"]) {
+      assert.equal((await call(c.port, "POST", `alice.${DOMAIN}`, path, { cookie: alice, "content-type": "application/json" }, "{}")).status, 403, path);
+    }
+    assert.equal((await call(c.port, "GET", `alice.${DOMAIN}`, "/.well-known/oauth-authorization-server")).status, 403);
+    assert.throws(() => checkPlatformEnv({ DRIFTNET_OAUTH: "1" }), /DRIFTNET_OAUTH/);
+  } finally {
+    await c.stop();
+  }
+
+  // Under the hood too: two catalogues in one process (OAuth on) keep their codes apart.
+  const verifier = "v".repeat(50);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const redirect = "https://claude.ai/api/mcp/auth_callback";
+  const servers = ["a", "b"].map((n) => {
+    const env = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), `driftnet-oauth-${n}-`)), DRIFTNET_JUDGE: "off", DRIFTNET_OAUTH: "1", DRIFTNET_TOKEN: `pw-${n}`, DRIFTNET_ACCESS: "private", DRIFTNET_PUBLIC_URL: `https://${n}.test` };
+    const dn = createDriftnet(env);
+    return { dn, server: createServer(createHandler({ dn, env, hosted: { signIn: "/", signOut: "/" } })) };
+  });
+  try {
+    const [A, B] = await Promise.all(servers.map(async (s) => { await new Promise<void>((ok) => s.server.listen(0, "127.0.0.1", ok)); return (s.server.address() as { port: number }).port; }));
+    const reg = JSON.parse((await call(A!, "POST", "a.test", "/oauth/register", { "content-type": "application/json" }, JSON.stringify({ client_name: "x", redirect_uris: [redirect] }))).body);
+    const q = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "s" });
+    const consent = await call(A!, "GET", "a.test", `/oauth/authorize?${q}`);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(consent.body)![1]!;
+    const ok = await call(A!, "POST", "a.test", "/oauth/authorize", { "content-type": "application/x-www-form-urlencoded" },
+      new URLSearchParams({ csrf, action: "approve", scope: "write", password: "pw-a", confirm: "yes" }).toString());
+    const code = new URL(String(ok.headers.location ?? /href="([^"]+)"/.exec(ok.body)?.[1])).searchParams.get("code")!;
+    assert.ok(code, ok.body);
+    const exchange = (port: number, host: string) => call(port, "POST", host, "/oauth/token", { "content-type": "application/x-www-form-urlencoded" },
+      new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString());
+    assert.equal((await exchange(B!, "b.test")).status, 400, "another catalogue's code");
+    assert.equal((await exchange(A!, "a.test")).status, 200, "its own catalogue");
+  } finally {
+    for (const s of servers) { s.server.close(); s.dn.store.close(); }
+  }
+});
+
+test("cloud: no AI without a plan; with one, the day's allowance is the limit", async () => {
+  const platformEnv = { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_API_KEY: "sk-test", DRIFTNET_LLM_MODEL: "m" };
+  const free = tenantEnv(platformEnv, { home: "/h", secret: "s", publicUrl: "https://x", ai: false });
+  assert.equal(free.DRIFTNET_LLM_PROVIDER, "off");
+  assert.equal(free.DRIFTNET_JUDGE, "rules");
+  assert.equal(free.DRIFTNET_VIDEO, "off");
+  const paid = tenantEnv(platformEnv, { home: "/h", secret: "s", publicUrl: "https://x", ai: true });
+  assert.equal(paid.DRIFTNET_LLM_PROVIDER, "openai");
+  assert.equal(paid.DRIFTNET_JUDGE, "llm", "never an uncounted Jev call");
+
+  const c = await start({ platformEnv });
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const a = c.control.userByHandle("alice")!;
+    const engines = async () => JSON.parse((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/stats", { cookie: alice })).body).engines;
+    assert.equal(a.aiDaily, 0, "no free allowance");
+    assert.equal((await engines()).summarizer, "off");
+
+    c.control.setAiDaily(a.id, 2);
+    assert.notEqual((await engines()).summarizer, "off", "a plan turns the model on");
+    assert.equal(c.control.useAi(a.id), true);
+    assert.equal(c.control.useAi(a.id), true);
+    assert.equal(c.control.useAi(a.id), false, "the third call of the day is refused");
+    assert.equal(c.control.aiUsedToday(a.id), 2);
+    assert.equal(c.control.useAi(a.id, Date.now() + 86_400_000), true, "a new day, a new allowance");
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: strangers open no catalogue, and a full pool refuses instead of breaking work", async () => {
+  const c = await start({ maxOpen: 1 });
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    await signUp(c.port, c.sent, "b@x.io", "bob");
+    c.pool.closeAll();
+    for (const path of ["/", "/favicon.svg", "/api/items", "/llms.txt"]) await call(c.port, "GET", `bob.${DOMAIN}`, path);
+    assert.equal(c.pool.size, 0, "anonymous visits open nothing");
+
+    // Alice's request is in flight: Bob's owner visit can't close her catalogue, it gets a 503.
+    const t = c.pool.get(c.control.userByHandle("alice")!.id, c.control.tenantSecret(c.control.userByHandle("alice")!.id)!, `https://alice.${DOMAIN}`);
+    t.inflight++;
+    const bobId = c.control.userByHandle("bob")!.id;
+    assert.throws(() => c.pool.get(bobId, c.control.tenantSecret(bobId)!, `https://bob.${DOMAIN}`), PoolFull);
+    t.inflight--;
+    assert.ok(c.pool.get(bobId, c.control.tenantSecret(bobId)!, `https://bob.${DOMAIN}`), "once she's done, there's room");
+    assert.equal((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/folders", { cookie: alice })).status, 200);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: picture links are signed per account", async () => {
+  setMediaSecret("shared-by-the-process");
+  const url = "https://img.test/a.png";
+  const sig = (scope: string) => new URL(withMediaScope(scope, () => publicMedia(1, [{ url, kind: "image", alt: "" }]))[0]!.src, "https://x").searchParams.get("s");
+  assert.notEqual(sig("alice"), sig("bob"), "same item id and picture, different accounts");
+  const bobs = sig("bob");
+  assert.equal(withMediaScope("alice", () => mediaSigOk(1, 0, url, bobs)), false, "bob's link opens nothing at alice");
+  assert.equal(withMediaScope("bob", () => mediaSigOk(1, 0, url, bobs)), true);
+  setMediaSecret("");
+});
+
+test("cloud: the process keeps none of the platform's settings that would reach every account", () => {
+  const proc: NodeJS.ProcessEnv = { DRIFTNET_LANGUAGE: "French", DRIFTNET_WEBHOOK_URL: "https://ops.test/hook", TELEGRAM_BOT_TOKEN: "t", DRIFTNET_LLM_PROVIDER: "openai", PATH: "/bin" };
+  const platform = takePlatformEnv(proc);
+  assert.deepEqual(Object.keys(proc).sort(), ["DRIFTNET_LLM_PROVIDER", "PATH"]);
+  assert.equal(platform.DRIFTNET_LANGUAGE, "French");
+  const t = tenantEnv(platform, { home: "/h", secret: "s", publicUrl: "https://x", ai: true });
+  assert.equal(t.DRIFTNET_LANGUAGE, undefined, "the account's own setting, not the platform's");
+  assert.equal(t.DRIFTNET_WEBHOOK_URL, undefined);
+  for (const k of ["DRIFTNET_ALLOW_PRIVATE_URLS", "DRIFTNET_WEBHOOK_ALLOW_LOCAL", "DRIFTNET_PLUGINS"]) {
+    assert.throws(() => checkPlatformEnv({ [k]: "1" }), new RegExp(k));
+  }
+});
+
+test("cloud: sign-in limits follow the real client, and can't lock an owner out", async () => {
+  const c = await start();
+  try {
+    await signUp(c.port, c.sent, "a@x.io", "alice");
+    // Behind a proxy on this machine every socket is 127.0.0.1; X-Forwarded-For says who it is.
+    for (let i = 0; i < 20; i++) await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "203.0.113.9" }, form({ email: `spam${i}@x.io` }));
+    assert.equal((await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "203.0.113.9" }, form({ email: "z@x.io" }))).status, 429);
+    assert.equal((await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "198.51.100.7" }, form({ email: "a@x.io" }))).status, 200, "everyone else still signs in");
+
+    // Someone asking for alice's link again and again: the page never says no, mail just pauses.
+    for (let i = 0; i < 8; i++) assert.equal((await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": `192.0.2.${i}` }, form({ email: "a@x.io" }))).status, 200);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: a link opened in another browser says whose account it opens", async () => {
+  const c = await start();
+  try {
+    const asked = await call(c.port, "POST", DOMAIN, "/login", FORM, form({ email: "a@x.io", handle: "alice" }));
+    const browser = /dn_login=([^;]+)/.exec(String(asked.headers["set-cookie"]))![1]!;
+    assert.match(String(asked.headers["set-cookie"]), /Path=\/auth/);
+    assert.doesNotMatch(String(asked.headers["set-cookie"]), /Domain=/, "never sent to a catalogue's subdomain");
+    const code = encodeURIComponent(decodeURIComponent(/code=([^\s]+)/.exec(c.sent.at(-1)!.text)![1]!));
+    const here = await call(c.port, "GET", DOMAIN, `/auth?code=${code}`, { cookie: `dn_login=${browser}` });
+    assert.doesNotMatch(here.body, /a@x\.io/);
+    const elsewhere = await call(c.port, "GET", DOMAIN, `/auth?code=${code}`);
+    assert.match(elsewhere.body, /alice\.cloud\.test/);
+    assert.match(elsewhere.body, /a@x\.io/);
+    // Sign-out only from the apex's own page.
+    assert.equal((await call(c.port, "POST", DOMAIN, "/logout", { origin: `https://bob.${DOMAIN}` })).status, 403);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: settings don't show where the server keeps them", async () => {
+  const c = await start();
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const view = JSON.parse((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/settings", { cookie: alice })).body);
+    assert.equal(view.file, undefined);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: junk keys can't fill the pool, evict anyone, or lock an owner out", async () => {
+  const c = await start({ maxOpen: 5 });
+  try {
+    const names = ["alice", "bobby", "carol", "dave1", "erin1", "frank"];
+    const cookies: Record<string, string> = {};
+    for (const n of names) cookies[n] = await signUp(c.port, c.sent, `${n}@x.io`, n);
+    c.pool.closeAll();
+    const id = (n: string) => c.control.userByHandle(n)!.id;
+    // Keyed strangers may only use the free slots, never the one in five kept for owners.
+    for (const n of names.slice(0, 5)) {
+      const r = await call(c.port, "GET", `${n}.${DOMAIN}`, "/api/folders?key=junk", { "x-forwarded-for": `203.0.113.${n.length}${n.charCodeAt(0)}` });
+      assert.ok(r.status === 401 || r.status === 503, `${n}: ${r.status}`);
+    }
+    assert.equal(c.pool.size, 4, "one slot stays for owners");
+    // Pinned by requests in flight, the owners' slot still lets frank in.
+    for (const n of names.slice(0, 4)) c.pool.get(id(n), c.control.tenantSecret(id(n))!, `https://${n}.${DOMAIN}`).inflight++;
+    assert.equal((await call(c.port, "GET", `frank.${DOMAIN}`, "/api/folders", { cookie: cookies.frank! })).status, 200);
+    for (const n of names.slice(0, 4)) c.pool.get(id(n), c.control.tenantSecret(id(n))!, `https://${n}.${DOMAIN}`).inflight--;
+
+    // Wrong keys from the owner's own address (a shared office, a carrier NAT) don't lock the owner out.
+    for (let i = 0; i < 25; i++) await call(c.port, "GET", `alice.${DOMAIN}`, "/api/folders?key=bad", { "x-forwarded-for": "198.51.100.1" });
+    assert.equal((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/folders?key=bad", { "x-forwarded-for": "198.51.100.1" })).status, 429);
+    assert.equal((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/folders", { cookie: cookies.alice!, "x-forwarded-for": "198.51.100.1" })).status, 200);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: an unknown name locks out guessers exactly like a real one, and only at that name", async () => {
+  const c = await start();
+  try {
+    await signUp(c.port, c.sent, "a@x.io", "alice");
+    const guess = (host: string) => call(c.port, "GET", `${host}.${DOMAIN}`, "/api/folders?key=bad", { "x-forwarded-for": "198.51.100.2" });
+    for (let i = 0; i < 20; i++) { await guess("alice"); await guess("nobody"); }
+    assert.equal((await guess("alice")).status, 429);
+    assert.equal((await guess("nobody")).status, 429);
+    assert.equal((await guess("someone")).status, 401, "another unknown name is counted on its own, as another catalogue would be");
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: sign-in answers set the same cookie for every address, and strangers can't stop the owner's mail", async () => {
+  const c = await start();
+  try {
+    await signUp(c.port, c.sent, "a@x.io", "alice");
+    for (const f of [{ email: "a@x.io" }, { email: "new@x.io" }, { email: "new@x.io", handle: "alice" }, { email: "new2@x.io", handle: "freename" }] as Record<string, string>[]) {
+      const r = await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "192.0.2.50" }, form(f));
+      assert.match(String(r.headers["set-cookie"]), /dn_login=/, JSON.stringify(f));
+    }
+    for (let i = 0; i < 10; i++) await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "203.0.113.66" }, form({ email: "a@x.io" }));
+    await new Promise((r) => setTimeout(r, 20));
+    const before = c.sent.filter((m) => m.to === "a@x.io").length;
+    await call(c.port, "POST", DOMAIN, "/login", { ...FORM, "x-forwarded-for": "198.51.100.77" }, form({ email: "a@x.io" }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(c.sent.filter((m) => m.to === "a@x.io").length, before + 1, "the owner's own request still gets its link");
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: addresses are counted per IPv4 address or IPv6 /64", () => {
+  assert.equal(addressKey("203.0.113.9"), "203.0.113.9");
+  assert.equal(addressKey("::ffff:203.0.113.9"), "203.0.113.9");
+  assert.equal(addressKey("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+  assert.equal(addressKey("2001:db8:1:2:ffff:ffff:ffff:ffff"), "2001:db8:1:2::/64");
+  assert.equal(addressKey("2001:db8::1"), "2001:db8:0:0::/64");
+});
+
+test("cloud: the page speaks the account's language, not the server's", async () => {
+  const c = await start();
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const put = await call(c.port, "PUT", `alice.${DOMAIN}`, "/api/settings", { cookie: alice, "content-type": "application/json" }, JSON.stringify({ values: { DRIFTNET_LOCALE: "ja" } }));
+    assert.equal(put.status, 200, put.body);
+    assert.equal(JSON.parse((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/ui", { cookie: alice })).body).locale, "ja");
+  } finally {
+    await c.stop();
+  }
 });

@@ -2,8 +2,17 @@ import { clientIp, same, token } from "../access.ts";
 import { CONSENT_HEADERS, oauthEnabled, oauthOrigin, OAuthState } from "../oauth.ts";
 import type { Route } from "../route.ts";
 
-/** One OAuth state per server process (short-lived clients/codes; issued tokens live in SQLite). */
-const oauth = new OAuthState();
+/**
+ * One OAuth state per catalogue (short-lived requests and codes; issued tokens live in its SQLite).
+ * Keyed by store, so on a server with several catalogues (driftnet cloud) a code approved on one
+ * can never be exchanged on another.
+ */
+const states = new WeakMap<object, OAuthState>();
+const stateOf = (store: object): OAuthState => {
+  let s = states.get(store);
+  if (!s) states.set(store, (s = new OAuthState()));
+  return s;
+};
 
 const reqOrigin = (url: URL, headers: Record<string, string | string[] | undefined>) => {
   const proto = headers["x-forwarded-proto"] === "https" || url.protocol === "https:" ? "https" : "http";
@@ -18,10 +27,10 @@ export const routes: Route[] = [
     pattern: /^\/\.well-known\/oauth-protected-resource(?:\/mcp)?$/,
     example: "/.well-known/oauth-protected-resource",
     access: "public",
-    handler: ({ req, url, send, app: { env } }) => {
+    handler: ({ req, url, send, app: { env, dn } }) => {
       if (!oauthEnabled(env)) return send(404, { error: "not found" });
       const origin = oauthOrigin(env, reqOrigin(url, req.headers));
-      return send(200, oauth.protectedResourceMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
+      return send(200, stateOf(dn.store).protectedResourceMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
     },
   },
   // RFC 8414: Authorization Server Metadata
@@ -29,10 +38,10 @@ export const routes: Route[] = [
     method: "GET",
     pattern: "/.well-known/oauth-authorization-server",
     access: "public",
-    handler: ({ req, url, send, app: { env } }) => {
+    handler: ({ req, url, send, app: { env, dn } }) => {
       if (!oauthEnabled(env)) return send(404, { error: "not found" });
       const origin = oauthOrigin(env, reqOrigin(url, req.headers));
-      return send(200, oauth.authorizationServerMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
+      return send(200, stateOf(dn.store).authorizationServerMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
     },
   },
   // RFC 7591: Dynamic Client Registration
@@ -43,8 +52,8 @@ export const routes: Route[] = [
     handler: async ({ req, send, json, app: { env, dn } }) => {
       if (!oauthEnabled(env)) return send(404, { error: "not found" });
       // Nameless endpoint: a few registrations an hour per address is plenty for a real connector.
-      if (!oauth.allow("register", clientIp(req, env), 20, 3_600_000)) return send(429, { error: "too_many_requests" });
-      const r = oauth.registerClient(dn.store, await json<unknown>());
+      if (!stateOf(dn.store).allow("register", clientIp(req, env), 20, 3_600_000)) return send(429, { error: "too_many_requests" });
+      const r = stateOf(dn.store).registerClient(dn.store, await json<unknown>());
       if (!r.ok) return send(400, { error: "invalid_client_metadata", error_description: r.error });
       return send(201, {
         client_id: r.client.client_id,
@@ -64,8 +73,8 @@ export const routes: Route[] = [
     handler: async ({ req, res, url, send, body, app }) => {
       if (!oauthEnabled(app.env)) return send(404, { error: "not found" });
       if (req.method === "GET") {
-        if (!oauth.allow("authorize", clientIp(req, app.env), 30)) return send(429, { error: "too_many_requests" });
-        const r = await oauth.startAuthorize(app.dn.store, url.searchParams, oauthOrigin(app.env, reqOrigin(url, req.headers)), app.env);
+        if (!stateOf(app.dn.store).allow("authorize", clientIp(req, app.env), 30)) return send(429, { error: "too_many_requests" });
+        const r = await stateOf(app.dn.store).startAuthorize(app.dn.store, url.searchParams, oauthOrigin(app.env, reqOrigin(url, req.headers)), app.env);
         if (!r.ok) return send(400, { error: "invalid_request", error_description: r.error });
         return send(200, r.html, "text/html; charset=utf-8", CONSENT_HEADERS);
       }
@@ -73,7 +82,7 @@ export const routes: Route[] = [
       const form = new URLSearchParams(await body(16_384));
       const password = form.get("password") ?? "";
       const ok = same(password, token(app.env));
-      const r = oauth.approveAuthorize(form, ok);
+      const r = stateOf(app.dn.store).approveAuthorize(form, ok);
       if (!r.ok) {
         if (r.status === 401) app.miss(req);
         return send(r.status, { error: r.error });
@@ -101,7 +110,7 @@ export const routes: Route[] = [
       } else {
         params = Object.fromEntries(new URLSearchParams(raw).entries());
       }
-      const r = oauth.exchangeCode(dn.store, params);
+      const r = stateOf(dn.store).exchangeCode(dn.store, params);
       if (!r.ok) return send(400, { error: r.error, error_description: r.description }, "application/json; charset=utf-8", { "cache-control": "no-store" });
       return send(200, r.body, "application/json; charset=utf-8", { "cache-control": "no-store", pragma: "no-cache" });
     },

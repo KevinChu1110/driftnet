@@ -17,6 +17,8 @@ export interface User {
   email: string;
   handle: string;
   createdAt: string;
+  /** Model calls a day on the platform's key; 0 (the default) means the account has no AI. */
+  aiDaily: number;
 }
 
 export const SESSION_DAYS = 30;
@@ -71,7 +73,16 @@ export class ControlDb {
         used INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+      CREATE TABLE IF NOT EXISTS ai_usage (
+        user_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        calls INTEGER NOT NULL,
+        PRIMARY KEY (user_id, day)
+      );
     `);
+    const has = (table: string, col: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+    if (!has("users", "ai_daily")) this.db.exec("ALTER TABLE users ADD COLUMN ai_daily INTEGER NOT NULL DEFAULT 0");
+    if (!has("login_codes", "browser")) this.db.exec("ALTER TABLE login_codes ADD COLUMN browser TEXT");
   }
 
   close(): void {
@@ -79,7 +90,7 @@ export class ControlDb {
   }
 
   private row(r: Record<string, unknown> | undefined): User | null {
-    return r ? { id: String(r.id), email: String(r.email), handle: String(r.handle), createdAt: String(r.created_at) } : null;
+    return r ? { id: String(r.id), email: String(r.email), handle: String(r.handle), createdAt: String(r.created_at), aiDaily: Number(r.ai_daily ?? 0) } : null;
   }
 
   userByEmail(email: string): User | null {
@@ -110,19 +121,54 @@ export class ControlDb {
     return this.userById(id)!;
   }
 
+  /** How many model calls a day the account may make (its plan); 0 turns its AI off. */
+  setAiDaily(userId: string, calls: number): void {
+    this.db.prepare("UPDATE users SET ai_daily = ? WHERE id = ?").run(Math.max(0, Math.floor(calls)), userId);
+  }
+
+  /** Counts one model call against today's allowance (UTC day). False when the account has none left. */
+  useAi(userId: string, now = Date.now()): boolean {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const limit = (this.db.prepare("SELECT ai_daily FROM users WHERE id = ?").get(userId) as { ai_daily: number } | undefined)?.ai_daily ?? 0;
+    if (limit <= 0) return false;
+    // One statement, so two calls at once can't both take the last one.
+    const r = this.db.prepare(
+      "INSERT INTO ai_usage (user_id, day, calls) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET calls = calls + 1 WHERE calls < ?",
+    ).run(userId, day, limit);
+    if (Math.random() < 0.01) this.db.prepare("DELETE FROM ai_usage WHERE day < ?").run(new Date(now - 40 * 86_400_000).toISOString().slice(0, 10));
+    return r.changes > 0;
+  }
+
+  aiUsedToday(userId: string, now = Date.now()): number {
+    const r = this.db.prepare("SELECT calls FROM ai_usage WHERE user_id = ? AND day = ?").get(userId, new Date(now).toISOString().slice(0, 10)) as { calls: number } | undefined;
+    return r?.calls ?? 0;
+  }
+
   /** Removes the account and its sessions; the caller deletes the catalogue file. */
   deleteUser(id: string): void {
     this.db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
     this.db.prepare("DELETE FROM users WHERE id = ?").run(id);
   }
 
-  /** A one-time sign-in code for this address; `handle` is set for a new account. */
-  createLoginCode(email: string, handle: string | null, now = Date.now()): string {
+  /**
+   * A one-time sign-in code for this address; `handle` is set for a new account. `browser` is a random
+   * value the requesting browser keeps in a cookie: the link opened there signs in at once, opened
+   * anywhere else it first says whose account it opens (someone may have sent their own link).
+   */
+  createLoginCode(email: string, handle: string | null, browser: string | null = null, now = Date.now()): string {
     const code = newSecret();
     this.db.prepare("DELETE FROM login_codes WHERE expires_at < ?").run(new Date(now).toISOString());
-    this.db.prepare("INSERT INTO login_codes (hash, email, handle, expires_at) VALUES (?, ?, ?, ?)")
-      .run(hash(code), normalizeEmail(email), handle, new Date(now + LOGIN_MINUTES * 60_000).toISOString());
+    this.db.prepare("INSERT INTO login_codes (hash, email, handle, expires_at, browser) VALUES (?, ?, ?, ?, ?)")
+      .run(hash(code), normalizeEmail(email), handle, new Date(now + LOGIN_MINUTES * 60_000).toISOString(), browser ? hash(browser) : null);
     return code;
+  }
+
+  /** What a code would sign in to, without using it up; null when it is unknown, used or expired. */
+  peekLoginCode(code: string, browser: string | undefined, now = Date.now()): { email: string; handle: string | null; sameBrowser: boolean } | null {
+    const r = this.db.prepare("SELECT email, handle, expires_at, used, browser FROM login_codes WHERE hash = ?").get(hash(code)) as
+      { email: string; handle: string | null; expires_at: string; used: number; browser: string | null } | undefined;
+    if (!r || r.used || r.expires_at < new Date(now).toISOString()) return null;
+    return { email: r.email, handle: r.handle, sameBrowser: !!browser && !!r.browser && r.browser === hash(browser) };
   }
 
   /** Uses up the code: valid once, within LOGIN_MINUTES. */

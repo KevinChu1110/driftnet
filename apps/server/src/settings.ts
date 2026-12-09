@@ -125,7 +125,8 @@ export const isSecretSetting = (key: string): boolean =>
 export class SettingsError extends Error {}
 
 export interface SettingsView {
-  file: string;
+  /** Where the settings live; left out when only some keys are shown (driftnet cloud): the server's layout is not the account's business. */
+  file?: string;
   settings: { key: string; group: string; value?: string; set: boolean; locked: boolean; secret: boolean; choices?: readonly string[]; multiline: boolean }[];
 }
 
@@ -147,7 +148,7 @@ export class Settings {
 
   view(): SettingsView {
     return {
-      file: this.file,
+      ...(this.allowed ? {} : { file: this.file }),
       settings: this.shown().map((s) => ({
         key: s.key,
         group: s.group,

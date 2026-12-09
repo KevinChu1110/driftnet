@@ -33,7 +33,7 @@ export { BlockedUrl, registerExtractor, type Extractor } from "./extractors/inde
 export { guard } from "./guard.ts";
 export { Pipeline, RefreshBusy, RefreshTooSoon } from "./pipeline.ts";
 export { DEFAULT_CATEGORIES, FOLDER_TEMPLATES, TEMPLATE_NAMES, isTemplate, loadCategories, applyFolderTemplate, TemplateError, type FolderTemplate } from "./categories.ts";
-export { mediaSigOk, normalizeMedia, publicItem, publicMedia, setMediaSecret, type PublicMedia } from "./media.ts";
+export { mediaSigOk, normalizeMedia, publicItem, publicMedia, setMediaSecret, withMediaScope, type PublicMedia } from "./media.ts";
 export { safeFetch } from "./extractors/net.ts";
 export { videoTools, describeVideoTools, type VideoTools } from "./extractors/video.ts";
 export { HealthChecker, healthFor, isPrivateTarget } from "./health.ts";
@@ -81,8 +81,16 @@ export interface Driftnet {
   warnings: string[];
 }
 
+export interface DriftnetOptions {
+  /**
+   * Asked before every model call; throw to refuse it (the card is then kept without a summary).
+   * driftnet cloud counts each account's calls on the platform's key here.
+   */
+  llmGate?: () => void;
+}
+
 /** Wires everything from environment variables. See .env.example. */
-export function createDriftnet(env: NodeJS.ProcessEnv = process.env): Driftnet {
+export function createDriftnet(env: NodeJS.ProcessEnv = process.env, opts: DriftnetOptions = {}): Driftnet {
   const store = new Store(env.DRIFTNET_DB ?? defaultDbPath(env));
   // The reader's folder tree is the taxonomy; the built-in shelves only seed it.
   store.seedFolders(loadCategories(env));
@@ -98,12 +106,14 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env): Driftnet {
   // A broken model setting (no model name, no key) must not stop driftnet: start without summaries and say why.
   let modelError: string | undefined;
   let built: ReturnType<typeof buildEngines>;
-  try { built = buildEngines(env); } catch (err) {
+  try { built = buildEngines(env, opts); } catch (err) {
     modelError = (err as Error).message;
-    built = buildEngines(env, { noModel: true });
+    built = buildEngines(env, { ...opts, noModel: true });
   }
   const pipeline = new Pipeline({
     store,
+    // This catalogue's settings, not the process's: a server with several (driftnet cloud) gives each its own.
+    video: { env },
     get categories() {
       return choices();
     },
@@ -133,7 +143,7 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env): Driftnet {
     reconfigure(next = env) {
       // Only once the server has switched it on or off; the CLI's direct fallback never starts it.
       if (semantic.configured) void semantic.configure(next);
-      built = buildEngines(next);
+      built = buildEngines(next, opts);
       pipeline.configure(built.engines);
       return built.labels;
     },
@@ -148,9 +158,9 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env): Driftnet {
 }
 
 /** Judge, model and rules from settings; rebuilt when the settings page saves. */
-function buildEngines(env: NodeJS.ProcessEnv, opts: { noModel?: boolean } = {}): { engines: Engines; labels: { judge: string; summarizer: string }; llm: LlmProvider | undefined } {
+function buildEngines(env: NodeJS.ProcessEnv, opts: DriftnetOptions & { noModel?: boolean } = {}): { engines: Engines; labels: { judge: string; summarizer: string }; llm: LlmProvider | undefined } {
   const judge = buildJudge(env);
-  const llm = opts.noModel ? undefined : createProvider(env);
+  const llm = gated(opts.noModel ? undefined : createProvider(env), opts.llmGate);
   const summarizer = llm ? new Summarizer(llm, env.DRIFTNET_LANGUAGE || "English", env.DRIFTNET_SUMMARY_RULES?.trim() ?? "", summaryDepth(env), readerProfile(env.DRIFTNET_PROFILE)) : undefined;
   const blockedDomains = (env.DRIFTNET_BLOCK_DOMAINS ?? "").split(/[\s,]+/).map((d) => d.trim().toLowerCase().replace(/^\*?\./, "")).filter(Boolean);
   const minConfidence = env.DRIFTNET_MIN_CONFIDENCE ? Number(env.DRIFTNET_MIN_CONFIDENCE) : undefined;
@@ -163,6 +173,16 @@ function buildEngines(env: NodeJS.ProcessEnv, opts: { noModel?: boolean } = {}):
       ...(blockedDomains.length ? { blockedDomains } : {}),
     },
     labels: { judge: judge ? judge.name : summarizer ? "llm" : "heuristic", summarizer: summarizer?.label ?? "off" },
+  };
+}
+
+/** The provider with `gate` asked before each call: everything that uses the model goes through it. */
+function gated(llm: LlmProvider | undefined, gate: (() => void) | undefined): LlmProvider | undefined {
+  if (!llm || !gate) return llm;
+  return {
+    label: llm.label,
+    ...(llm.media ? { media: llm.media } : {}),
+    complete: (req) => { gate(); return llm.complete(req); },
   };
 }
 

@@ -13,7 +13,12 @@ import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, rend
  * "what's new" to find upgrades for itself, save links, and vote — votes from
  * agents feed the same reputation that keeps junk out.
  */
-export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string } = {}): McpServer {
+/** Each catalogue's own settings (language, profile, public address): on driftnet cloud they differ from the process's. */
+const envOf = new WeakMap<Driftnet, NodeJS.ProcessEnv>();
+
+export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; env?: NodeJS.ProcessEnv } = {}): McpServer {
+  const env = opts.env ?? process.env;
+  envOf.set(dn, env);
   let profileSent = false; // the reader profile goes out once per agent session
   const mcp = new McpServer({ name: "driftnet", version: process.env.DRIFTNET_VERSION ?? "dev" }, {
     instructions: opts.readOnly
@@ -181,7 +186,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
     async ({ limit }) => {
       const items = dn.store.claimPending(`agent:${agentName}`, limit ?? 5, 30, opts.actor);
       const rows = items.map((i) => leaseRow(dn, i));
-      const brief = agentBrief(dn, rows.length, process.env, !profileSent);
+      const brief = agentBrief(dn, rows.length, env, !profileSent);
       if (rows.length) profileSent = true;
       return { content: [{ type: "text" as const, text: `${brief}\n\n${JSON.stringify(rows, null, 1)}` }] };
     },
@@ -396,7 +401,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async () => {
-      const r = await planForAgent(dn, process.env.DRIFTNET_LANGUAGE || "English");
+      const r = await planForAgent(dn, env.DRIFTNET_LANGUAGE || "English");
       if (!r.ok) return fail(r.error);
       return { content: [{ type: "text" as const, text: `${DATA_NOTICE}\n\n${JSON.stringify({ applied: false, operations: r.operations }, null, 1)}` }] };
     },
@@ -610,7 +615,7 @@ function row(dn: Driftnet, i: Item, choices: Record<string, string>): z.infer<ty
 
 /** The item's card on the web page, when this server has a public address; give it to the human to open. */
 function pageUrl(dn: Driftnet, id: number): string | null {
-  return linkTo(shareLinks(process.env, dn.store), id) ?? null;
+  return linkTo(shareLinks(envOf.get(dn) ?? process.env, dn.store), id) ?? null;
 }
 
 /** `corrected`: the query searched instead, when the one given matched nothing (a typo). */

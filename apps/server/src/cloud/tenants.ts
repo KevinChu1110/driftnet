@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -20,7 +21,14 @@ const NEVER_INHERIT = [
   "DRIFTNET_ALLOWED_HOSTS", "DRIFTNET_SERVICE", "DRIFTNET_OPEN", "DRIFTNET_CLI_PATH",
   "DISCORD_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "SLACK_SIGNING_SECRET",
   "LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN",
+  // OAuth approval asks for the catalogue's admin password, which no account holder knows: off until the cloud has its own consent.
+  "DRIFTNET_OAUTH", "DRIFTNET_OAUTH_REDIRECT_ALLOWLIST", "DRIFTNET_OAUTH_ORIGIN",
 ];
+/**
+ * Refused outright: parts of driftnet read these from the process itself rather than from a
+ * catalogue's settings, so leaving them out of tenantEnv would not keep them from every account.
+ */
+const REFUSED = ["DRIFTNET_ALLOW_PRIVATE_URLS", "DRIFTNET_WEBHOOK_ALLOW_LOCAL", "DRIFTNET_PLUGINS", "DRIFTNET_OAUTH"];
 /** The platform's model keys and switches that every catalogue shares. */
 const INHERIT_PREFIXES = ["DRIFTNET_"];
 const INHERIT_KEYS = ["PATH", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GITHUB_TOKEN", "DRIFTNET_VERSION"];
@@ -45,22 +53,44 @@ export function ownSettings(home: string): NodeJS.ProcessEnv {
   return out;
 }
 
-/** Refuses a platform setup that would run a command-line model for strangers. */
+/** Refuses a platform setup that would run a command-line model for strangers, or open this machine's network to them. */
 export function checkPlatformEnv(env: NodeJS.ProcessEnv): void {
   if (LOCAL_PROVIDERS.has(env.DRIFTNET_LLM_PROVIDER ?? "")) {
     throw new Error(`DRIFTNET_LLM_PROVIDER=${env.DRIFTNET_LLM_PROVIDER} runs a CLI on this machine; the cloud server needs an API provider`);
   }
+  // Jev is a paid service of its own that the per-account allowance doesn't count.
+  if ((env.DRIFTNET_JUDGE ?? "").trim().toLowerCase() === "jev") throw new Error("DRIFTNET_JUDGE=jev isn't counted against accounts' AI allowance; use llm or rules for the cloud server");
+  const set = REFUSED.filter((k) => env[k]?.trim());
+  if (set.length) throw new Error(`${set.join(", ")} must not be set for the cloud server: every account would get it`);
 }
 
-/** The environment one catalogue sees: the platform's shared settings, then its own fixed ones. */
-export function tenantEnv(platform: NodeJS.ProcessEnv, t: { home: string; secret: string; publicUrl: string }): NodeJS.ProcessEnv {
+/**
+ * The platform's settings, taken out of the process: what code reading process.env directly finds
+ * afterwards is the safe default, never a platform choice meant for one account (or for none).
+ * Returns the copy to build each catalogue's settings from.
+ */
+export function takePlatformEnv(proc: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const platform = { ...proc };
+  for (const k of [...NEVER_INHERIT, ...CLOUD_SETTINGS]) delete proc[k];
+  return platform;
+}
+
+/**
+ * The environment one catalogue sees: the platform's shared settings, then its own fixed ones.
+ * `ai` false (an account without a plan): no model, the zero-cost rules judge, no video work.
+ */
+export function tenantEnv(platform: NodeJS.ProcessEnv, t: { home: string; secret: string; publicUrl: string; ai?: boolean }): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(platform)) {
-    if (v === undefined || NEVER_INHERIT.includes(k) || k.startsWith("DRIFTNET_CLOUD_")) continue;
+    // CLOUD_SETTINGS are each account's own: the platform's value would quietly replace theirs.
+    if (v === undefined || NEVER_INHERIT.includes(k) || CLOUD_SETTINGS.has(k) || k.startsWith("DRIFTNET_CLOUD_")) continue;
     if (INHERIT_KEYS.includes(k) || INHERIT_PREFIXES.some((p) => k.startsWith(p))) env[k] = v;
   }
+  // An empty judge would pick Jev whenever this machine has a TypeSafe key: a paid call nobody counts.
+  const ai = t.ai ? { DRIFTNET_JUDGE: env.DRIFTNET_JUDGE?.trim() || "llm" } : { DRIFTNET_LLM_PROVIDER: "off", DRIFTNET_JUDGE: "rules", DRIFTNET_VIDEO: "off" };
   return {
     ...env,
+    ...ai,
     DRIFTNET_HOME: t.home,
     DRIFTNET_DB: join(t.home, "driftnet.db"),
     DRIFTNET_TOKEN: t.secret,
@@ -76,7 +106,13 @@ export interface Tenant {
   dn: Driftnet;
   handle: RequestHandler;
   lastUsed: number;
+  /** Requests being answered right now: a catalogue with any is never closed. */
+  inflight: number;
+  ai: boolean;
 }
+
+/** Every catalogue that may be open is busy: the caller answers 503 rather than close someone's work. */
+export class PoolFull extends Error {}
 
 export interface TenantPoolOptions {
   /** Folder that holds one sub-folder per account. */
@@ -89,6 +125,20 @@ export interface TenantPoolOptions {
   /** Where the page's "Sign out" and "Sign in" go. */
   signOutUrl?: string;
   signInUrl?: string;
+  /** Asked before each of an account's model calls; throw to refuse (its daily allowance is used up). */
+  aiGate?: (userId: string) => () => void;
+}
+
+/**
+ * The empty catalogue that answers visitors who open no real one (see front.ts): the page, its
+ * icons, and the same refusals a private catalogue gives. Nobody holds its password.
+ */
+export function createShell(dataDir: string, platformEnv: NodeJS.ProcessEnv, hosted: { signOut: string; signIn: string }): { handle: RequestHandler; host: string; dn: Driftnet } {
+  const home = join(dataDir, "shell");
+  const host = "shell.invalid";
+  const env = { ...tenantEnv(platformEnv, { home, secret: randomBytes(32).toString("base64url"), publicUrl: `https://${host}` }), DRIFTNET_DB: ":memory:" };
+  const dn = createDriftnet(env);
+  return { handle: createHandler({ dn, env, settings: new Settings(env, new Set(), new Set()), hosted }), host, dn };
 }
 
 export class TenantPool {
@@ -96,9 +146,13 @@ export class TenantPool {
   private readonly maxOpen: number;
   private readonly minIdleMs: number;
 
+  /** Slots only an owner's own visit may take. */
+  private readonly reserve: number;
+
   constructor(private readonly opts: TenantPoolOptions) {
     this.maxOpen = opts.maxOpen ?? 50;
     this.minIdleMs = opts.minIdleMs ?? 60_000;
+    this.reserve = Math.max(1, Math.floor(this.maxOpen / 5));
   }
 
   homeOf(userId: string): string {
@@ -110,34 +164,60 @@ export class TenantPool {
     return this.open.size;
   }
 
-  get(userId: string, secret: string, publicUrl: string, now = Date.now()): Tenant {
+  /**
+   * `stranger`: the request carries a key, token or signed link the catalogue hasn't checked yet.
+   * Such a request may open a catalogue only into a free slot (or one idle for minIdleMs), never into
+   * the last few kept for owners, so nobody can fill the pool with junk keys and lock owners out.
+   */
+  get(userId: string, secret: string, publicUrl: string, ai = false, now = Date.now(), stranger = false): Tenant {
     const found = this.open.get(userId);
-    if (found) {
+    // A plan that changed (AI on or off) takes a fresh catalogue, once nothing is running in the old one.
+    if (found && found.ai !== ai && !this.busy(found)) this.close(userId);
+    else if (found) {
       found.lastUsed = now;
       // Most recently used last: Map keeps insertion order, so eviction walks from the front.
       this.open.delete(userId);
       this.open.set(userId, found);
       return found;
     }
-    this.makeRoom(now);
+    this.makeRoom(now, stranger);
     const home = this.homeOf(userId);
     // The account's own choices first, then the fixed ones on top: nothing in its file can replace those.
-    const env = { ...ownSettings(home), ...tenantEnv(this.opts.platformEnv, { home, secret, publicUrl }) };
-    const dn = createDriftnet(env);
+    const env = { ...ownSettings(home), ...tenantEnv(this.opts.platformEnv, { home, secret, publicUrl, ai }) };
+    const gate = ai ? this.opts.aiGate?.(userId) : undefined;
+    const dn = createDriftnet(env, gate ? { llmGate: gate } : {});
     const settings = new Settings(env, new Set(), CLOUD_SETTINGS);
     const hosted = { signOut: this.opts.signOutUrl ?? "/", signIn: this.opts.signInUrl ?? "/" };
-    const tenant: Tenant = { userId, dn, handle: createHandler({ dn, env, settings, hosted }), lastUsed: now };
+    const tenant: Tenant = { userId, dn, handle: createHandler({ dn, env, settings, hosted }), lastUsed: now, inflight: 0, ai };
     this.open.set(userId, tenant);
     return tenant;
   }
 
-  private makeRoom(now: number): void {
+  isOpen(userId: string): boolean {
+    return this.open.has(userId);
+  }
+
+  private busy(t: Tenant): boolean {
+    return t.inflight > 0 || t.dn.pipeline.busy;
+  }
+
+  private makeRoom(now: number, stranger = false): void {
+    const limit = stranger ? Math.max(1, this.maxOpen - this.reserve) : this.maxOpen;
     for (const [id, t] of this.open) {
-      if (this.open.size < this.maxOpen) return;
-      if (now - t.lastUsed < this.minIdleMs || t.dn.pipeline.busy) continue;
+      if (this.open.size < limit) return;
+      if (now - t.lastUsed < this.minIdleMs || this.busy(t)) continue;
       this.close(id);
     }
-    // Everyone is busy: go over the limit rather than break someone's work.
+    if (stranger) {
+      if (this.open.size >= limit) throw new PoolFull("no free catalogue slot");
+      return;
+    }
+    // An owner: an idle one goes anyway before refusing (a request in flight never does).
+    for (const [id, t] of this.open) {
+      if (this.open.size < this.maxOpen) return;
+      if (!this.busy(t)) this.close(id);
+    }
+    if (this.open.size >= this.maxOpen) throw new PoolFull("every catalogue slot is busy");
   }
 
   close(userId: string): void {

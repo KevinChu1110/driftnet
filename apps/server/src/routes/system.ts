@@ -84,7 +84,7 @@ export const routes: Route[] = [
       // Never on driftnet cloud: the platform picks the model, there is nothing to set up.
       const setup = !hosted && !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
       return send(200, {
-        locale: resolveLocale(), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
+        locale: resolveLocale(env), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
         port, summaries: dn.engines.summarizer !== "off",
         ...(hosted ? { hosted } : {}),
       });
@@ -101,9 +101,9 @@ export const routes: Route[] = [
   // Export: one Markdown file, or a zip vault for Obsidian / Notion.
   {
     method: "GET", pattern: "/api/export", access: "read",
-    handler: ({ url, res, app: { dn } }) => {
+    handler: ({ url, res, app: { dn, env } }) => {
       const lang = url.searchParams.get("lang");
-      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale());
+      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env));
       const day = new Date().toISOString().slice(0, 10);
       if (url.searchParams.get("format") === "vault") {
         res.writeHead(200, {
@@ -167,7 +167,7 @@ export const routes: Route[] = [
         return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);
       }
       const agent = (req.headers["x-driftnet-agent"] as string | undefined)?.slice(0, 40) ?? "agent";
-      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store) });
+      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store), env });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => { void transport.close(); void mcp.close(); });
       await mcp.connect(transport);
@@ -178,12 +178,12 @@ export const routes: Route[] = [
   // Plain-text endpoint for scripts and bots we don't have an adapter for yet.
   {
     method: "POST", pattern: "/api/chat", access: "write",
-    handler: async ({ send, json, app: { dn } }) => {
+    handler: async ({ send, json, app: { dn, env } }) => {
       const body = await json<{ text: string; platform?: string; chat?: string; user?: string }>();
       if (typeof body.text !== "string") throw new BadRequest("text is required");
       const reply = await handleChatText(dn, body.text, {
         platform: body.platform ?? "http", chatId: body.chat ?? "api", ...(body.user ? { userId: body.user } : {}),
-      });
+      }, env);
       return send(200, { reply });
     },
   },

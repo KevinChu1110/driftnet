@@ -11,7 +11,8 @@ import { safeFetch } from "@driftnet/core";
  */
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
-const MAX_UPSTREAM = 4; // simultaneous upstream fetches, across all callers
+const MAX_UPSTREAM = 4; // simultaneous upstream fetches for one catalogue (one media folder)
+const MAX_UPSTREAM_ALL = 16; // and across every catalogue this process serves (driftnet cloud)
 const QUEUE_WAIT_MS = 10_000;
 const FAIL_TTL_MS = 10 * 60_000;
 const TOUCH_AFTER_MS = 24 * 3600_000;
@@ -44,25 +45,41 @@ const inflight = new Map<string, Promise<MediaFile>>();
 /** URLs that failed lately, by cache path: answered 502 at once instead of hitting the upstream again. */
 const failed = new Map<string, { until: number; message: string }>();
 
-let active = 0;
-const waiting: (() => void)[] = [];
-/** Take one of the upstream slots, or give up (503) after QUEUE_WAIT_MS in the queue. */
-async function acquire(): Promise<void> {
-  if (active < MAX_UPSTREAM) { active++; return; }
-  await new Promise<void>((resolve, reject) => {
-    const wake = () => { clearTimeout(timer); resolve(); }; // the releaser passes its slot on
-    const timer = setTimeout(() => {
-      waiting.splice(waiting.indexOf(wake), 1);
-      reject(new MediaError(503, "too many pictures loading, try again shortly"));
-    }, QUEUE_WAIT_MS);
-    waiting.push(wake);
-  });
+/** A few upstream slots; a caller waits up to QUEUE_WAIT_MS for one, then gets a 503. */
+class Lane {
+  private active = 0;
+  private readonly waiting: (() => void)[] = [];
+  constructor(private readonly size: number) {}
+  get idle(): boolean { return this.active === 0; }
+  async acquire(): Promise<void> {
+    if (this.active < this.size) { this.active++; return; }
+    await new Promise<void>((resolve, reject) => {
+      const wake = () => { clearTimeout(timer); resolve(); }; // the releaser passes its slot on
+      const timer = setTimeout(() => {
+        this.waiting.splice(this.waiting.indexOf(wake), 1);
+        reject(new MediaError(503, "too many pictures loading, try again shortly"));
+      }, QUEUE_WAIT_MS);
+      this.waiting.push(wake);
+    });
+  }
+  release(): void { const next = this.waiting.shift(); if (next) next(); else this.active--; }
 }
-const release = () => { const next = waiting.shift(); if (next) next(); else active--; };
 
-async function fetchLimited(url: string): Promise<MediaFile> {
-  await acquire();
-  try { return await fetchImage(url); } finally { release(); }
+// One lane per media folder, so one catalogue's slow pictures can't take every slot from the others.
+const lanes = new Map<string, Lane>();
+const everyone = new Lane(MAX_UPSTREAM_ALL);
+
+async function fetchLimited(dir: string, url: string): Promise<MediaFile> {
+  let lane = lanes.get(dir);
+  if (!lane) lanes.set(dir, (lane = new Lane(MAX_UPSTREAM)));
+  await lane.acquire();
+  try {
+    await everyone.acquire();
+    try { return await fetchImage(url); } finally { everyone.release(); }
+  } finally {
+    lane.release();
+    if (lane.idle) lanes.delete(dir);
+  }
 }
 
 /** The image behind `url`: from the disk cache, or fetched once (concurrent requests share one fetch). */
@@ -88,9 +105,10 @@ export async function loadMedia(dir: string, url: string, opts: { blockDomains?:
     if (bad.until > Date.now()) throw new MediaError(502, bad.message);
     failed.delete(file);
   }
-  let work = inflight.get(key);
+  // Keyed by file, not URL: two catalogues asking for one picture each keep their own copy.
+  let work = inflight.get(file);
   if (!work) {
-    work = fetchLimited(url).then((m) => {
+    work = fetchLimited(dir, url).then((m) => {
       store(dir, file, m.bytes, opts.capBytes ?? cacheCap());
       return m;
     }).catch((err) => {
@@ -99,13 +117,15 @@ export async function loadMedia(dir: string, url: string, opts: { blockDomains?:
         failed.set(file, { until: Date.now() + FAIL_TTL_MS, message: err.message });
       }
       throw err;
-    }).finally(() => inflight.delete(key));
-    inflight.set(key, work);
+    }).finally(() => inflight.delete(file));
+    inflight.set(file, work);
   }
   return work;
 }
 
-const cacheCap = () => Math.max(1, Number(process.env.DRIFTNET_MEDIA_CACHE_MB) || 300) * 1024 * 1024;
+/** DRIFTNET_MEDIA_CACHE_MB (300): how much disk one catalogue's picture cache may use. */
+export const mediaCacheBytes = (env: NodeJS.ProcessEnv) => Math.max(1, Number(env.DRIFTNET_MEDIA_CACHE_MB) || 300) * 1024 * 1024;
+const cacheCap = () => mediaCacheBytes(process.env);
 
 async function fetchImage(url: string): Promise<MediaFile> {
   let res: Response;

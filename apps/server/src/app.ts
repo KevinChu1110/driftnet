@@ -50,6 +50,16 @@ export interface AppOptions {
 
 export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
 
+/**
+ * What driftnet cloud's front door says about a request, set on the request object in-process (a
+ * symbol, so no client can send it). owner: the front signed the owner in (their session); that
+ * request is no password guess and is never throttled. label: the address asked for, so wrong
+ * guesses are counted per address even where one catalogue answers many (the empty shell).
+ */
+export const FRONT = Symbol("driftnet.front");
+export interface FrontMark { owner?: boolean; label?: string }
+const markOf = (req: IncomingMessage): FrontMark | undefined => (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT];
+
 /** Builds the HTTP server and returns it: no listen, no chat bots, no process.exit. The caller starts it. */
 export function createApp(opts: AppOptions): Server {
   return createServer(createHandler(opts));
@@ -102,15 +112,19 @@ export function createHandler(opts: AppOptions): RequestHandler {
    * the same address waits 15 minutes.
    */
   const misses = new Map<string, { n: number; since: number }>();
-  const triedCredentials = (req: IncomingMessage) => !!req.headers.authorization || /[?&]key=/.test(req.url ?? "");
+  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || /[?&]key=/.test(req.url ?? ""));
+  const guessKey = (req: IncomingMessage) => { const label = markOf(req)?.label; return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env); };
   const throttled = (req: IncomingMessage): boolean => {
-    const m = misses.get(clientIp(req, env));
+    if (markOf(req)?.owner) return false;
+    const key = guessKey(req);
+    const m = misses.get(key);
     if (!m) return false;
-    if (Date.now() - m.since > 15 * 60_000) { misses.delete(clientIp(req, env)); return false; }
+    if (Date.now() - m.since > 15 * 60_000) { misses.delete(key); return false; }
     return m.n >= 20;
   };
   const miss = (req: IncomingMessage) => {
-    const ip = clientIp(req, env);
+    if (markOf(req)?.owner) return;
+    const ip = guessKey(req);
     const m = misses.get(ip) ?? { n: 0, since: Date.now() };
     m.n++;
     misses.set(ip, m);

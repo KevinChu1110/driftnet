@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { withMediaScope } from "@driftnet/core";
+import { clientIp } from "../access.ts";
+import { FRONT, type FrontMark, type RequestHandler } from "../app.ts";
 import { readBody } from "../route.ts";
 import { ControlDb, emailOk, handleProblem, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
 import type { Mailer } from "./mail.ts";
-import type { TenantPool } from "./tenants.ts";
+import { PoolFull, type TenantPool } from "./tenants.ts";
 
 /**
  * The cloud server's front door. Two kinds of address:
@@ -19,13 +22,22 @@ import type { TenantPool } from "./tenants.ts";
  * meets the private catalogue's gate. A Host that is neither form is refused
  * before any catalogue sees it, so a catalogue never mistakes a request for
  * one from its own machine.
+ *
+ * A visitor who is neither the owner nor carrying a key, token, signed link or pairing code
+ * never opens a catalogue: the page and its icons come from an empty "shell" catalogue, and
+ * everything else is refused the way a private catalogue refuses it. The same happens at an
+ * address no account has, so nobody can tell which names exist, nor keep catalogues open.
  */
 
 export const COOKIE = "dn_session";
+/** Set on the browser that asked for a sign-in link (apex only, as long as the link lives). */
+export const LOGIN_COOKIE = "dn_login";
 
 /** Never reach a catalogue in the cloud: they change the server, not the catalogue (later phases bring safe versions). */
 export function blockedInCloud(method: string, path: string): boolean {
   if (path === "/api/backup/restore" || path === "/api/tunnel" || path.startsWith("/webhooks/")) return true;
+  // OAuth approval needs the catalogue's admin password, which no account holder has (and the platform keeps it off).
+  if (path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth-")) return true;
   // Lists the CLIs and local models on the server itself: none of a user's business, and none they could use.
   if (path === "/api/settings/detect-ai") return true;
   // ⚙ Settings itself is open: the catalogue's Settings only accepts CLOUD_SETTINGS. Testing a model is not.
@@ -41,18 +53,27 @@ export interface FrontOptions {
   domain: string;
   /** "https" in production; "http" only for local development. */
   scheme?: "https" | "http";
+  /** Answers visitors who open no catalogue (see above); shellHost is the Host it expects. */
+  shell: { handle: RequestHandler; host: string };
+  /** The platform's settings: DRIFTNET_TRUST_PROXY decides whose address a request is. */
+  env?: NodeJS.ProcessEnv;
+  /** A new account was made (its plan, AI allowance and so on are set here). */
+  onSignUp?: (user: User) => void;
 }
 
-type Reply = { status: number; body: string; type?: string; headers?: Record<string, string> };
+type Reply = { status: number; body: string; type?: string; headers?: Record<string, string>; multiHeaders?: Record<string, string[]> };
 
 export function createFront(opts: FrontOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  const { control, pool, mailer } = opts;
+  const { control, pool, mailer, shell } = opts;
+  const env = opts.env ?? {};
   const domain = opts.domain.toLowerCase();
   const scheme = opts.scheme ?? "https";
   const apex = `${scheme}://${domain}`;
   const tenantUrl = (handle: string) => `${scheme}://${handle}.${domain}`;
   const cookieDomain = domain.replace(/:\d+$/, "");
   const limits = new RateLimits();
+  /** Requests in flight per address from visitors who aren't the owner. */
+  const strangers = new Map<string, number>();
   // Chrome applies form-action to the redirect after a post too: signing in lands on <handle>.<domain>.
   const formAction = `'self' ${scheme}://*.${domain}`;
 
@@ -64,6 +85,9 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
   }
 
   const sessionOf = (req: IncomingMessage) => parseCookies(req.headers.cookie)[COOKIE];
+  const loginCookie = (value: string, maxAge: number) =>
+    // Host-only on the apex: no catalogue subdomain ever sees it.
+    `${LOGIN_COOKIE}=${value}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${scheme === "https" ? "; Secure" : ""}`;
 
   /** POSTs to the apex must come from the apex's own page: no signing a victim into the attacker's account. */
   const sameApex = (req: IncomingMessage) => {
@@ -87,29 +111,48 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       const form = new URLSearchParams(await readBody(req, 4096));
       const email = normalizeEmail(form.get("email") ?? "");
       const handle = (form.get("handle") ?? "").trim().toLowerCase();
+      // Only what the form itself shows can be wrong on the page. Whether the address has an account,
+      // or the name is free, is told by email: the page reads the same either way.
       if (!emailOk(email)) return page(signInPage({ domain, email, handle, error: "That email address doesn't look right." }), 400);
-      if (!limits.allow(`ip:${clientAddress(req)}`, 20) || !limits.allow(`email:${email}`, 5)) {
-        return page(message("Too many sign-in links requested. Try again in an hour."), 429);
-      }
+      const problem = handle ? handleProblem(handle) : null;
+      if (problem) return page(signInPage({ domain, email, handle, error: `Name: ${problem}.` }), 400);
+      const ip = addressKey(clientIp(req, env));
+      if (!limits.allow(`ip:${ip}`, 20)) return page(message("Too many sign-in links requested from here. Try again in an hour."), 429);
+      // Every answer looks the same and sets the same cookie, whatever the address and name turn out to be;
+      // mail goes out in the background so the time taken doesn't tell either.
+      const browser = randomBytes(24).toString("base64url");
+      const done = () => ({ ...page(message(`Check ${email}. If it's new here, the email says how to pick a name. Links work once, for ${LOGIN_MINUTES} minutes.`)), headers: { "set-cookie": loginCookie(browser, LOGIN_MINUTES * 60) } });
+      const mail = (subject: string, text: string) => { void mailer.send(email, subject, text).catch((err) => console.error("[cloud] mail:", (err as Error).message)); };
+      // Requests for one address from one place are limited; from everywhere, only loosely, so strangers
+      // asking for someone's link can't stop the owner's own requests (from their own address) getting through.
+      if (!limits.allow(`email:${email}|${ip}`, 5) || !limits.allow(`email:${email}`, 30, Date.now(), 86_400_000)) return done();
+
       const existing = control.userByEmail(email);
-      let pendingHandle: string | null = null;
-      if (!existing) {
-        if (!handle) return page(signInPage({ domain, email, error: "New here? Pick a name for your address.", askHandle: true }), 400);
-        const problem = handleProblem(handle);
-        if (problem) return page(signInPage({ domain, email, handle, error: `Name: ${problem}.`, askHandle: true }), 400);
-        if (control.userByHandle(handle)) return page(signInPage({ domain, email, handle, error: "That name is taken.", askHandle: true }), 409);
-        pendingHandle = handle;
+      const signUp = `${apex}/`;
+      if (!existing && !handle) {
+        mail("Your driftnet sign-up", `No driftnet uses this address yet. To make one, go to ${signUp} and enter this email with the name you'd like (your-name.${cookieDomain}).\n\nIf you didn't ask, ignore this email.`);
+        return done();
       }
-      const code = control.createLoginCode(email, pendingHandle);
+      if (!existing && control.userByHandle(handle)) {
+        mail("That driftnet name is taken", `The name "${handle}" is taken. Go to ${signUp} and try another.\n\nIf you didn't ask, ignore this email.`);
+        return done();
+      }
+      const code = control.createLoginCode(email, existing ? null : handle, browser);
       const link = `${apex}/auth?code=${encodeURIComponent(code)}`;
-      await mailer.send(email, "Your driftnet sign-in link", `Open this link to sign in to driftnet:\n\n${link}\n\nIt works once, for ${LOGIN_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
-      return page(message(`Check ${email} for a sign-in link. It works once, for ${LOGIN_MINUTES} minutes.`));
+      const what = existing ? `sign in to your driftnet (${existing.handle}.${cookieDomain})` : `make your driftnet at ${handle}.${cookieDomain}`;
+      mail("Your driftnet sign-in link", `Open this link to ${what}:\n\n${link}\n\nIt works once, for ${LOGIN_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
+      return done();
     }
 
     // Mail scanners open links on their own: the GET only shows a button, the POST signs in.
     if (path === "/auth" && method === "GET") {
       const code = url.searchParams.get("code") ?? "";
-      return page(confirmPage(code));
+      const found = control.peekLoginCode(code, parseCookies(req.headers.cookie)[LOGIN_COOKIE]);
+      if (!found) return page(message("This link has expired or was already used. Ask for a new one."), 400);
+      // Opened in another browser than the one that asked: say whose account this is, since a link
+      // someone forwards would sign you in to theirs (and what you save would land there).
+      const account = control.userByEmail(found.email)?.handle ?? found.handle ?? "";
+      return page(confirmPage(code, found.sameBrowser ? null : { email: found.email, handle: `${account}.${cookieDomain}`, signedIn: !!user }));
     }
 
     if (path === "/auth" && method === "POST") {
@@ -121,16 +164,21 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       if (!account) {
         if (!found.handle || control.userByHandle(found.handle)) return page(message("That name was taken in the meantime. Sign up again with another one."), 409);
         account = control.createUser(found.email, found.handle);
+        opts.onSignUp?.(account);
+        account = control.userById(account.id)!;
       }
       const token = control.createSession(account.id);
-      return redirect(tenantUrl(account.handle), { "set-cookie": cookieHeader(token, SESSION_DAYS * 86_400) });
+      // The old session (if any) ends: two accounts' sessions in one browser would only confuse.
+      const old = sessionOf(req);
+      if (old) control.endSession(old);
+      return { ...redirect(tenantUrl(account.handle)), multiHeaders: { "set-cookie": [cookieHeader(token, SESSION_DAYS * 86_400), loginCookie("", 0)] } };
     }
 
     // The catalogue page links here: a POST from its own origin would need a form-action exception there.
     if (path === "/logout" && method === "GET") return page(signOutPage());
 
     if (path === "/logout" && method === "POST") {
-      if (!sameOrigin(req, domain, scheme)) return page(message("Sign out from driftnet itself."), 403);
+      if (!sameApex(req)) return page(message("Sign out from driftnet itself."), 403);
       const token = sessionOf(req);
       if (token) control.endSession(token);
       return redirect(apex, { "set-cookie": cookieHeader("", 0) });
@@ -145,26 +193,66 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     const path = url.pathname;
     const send = (r: Reply) => {
       if (res.headersSent) return;
-      res.writeHead(r.status, { "content-type": r.type ?? "text/html; charset=utf-8", ...securityHeaders(r, formAction), ...r.headers });
+      res.writeHead(r.status, { "content-type": r.type ?? "text/html; charset=utf-8", ...securityHeaders(r, formAction), ...r.headers, ...r.multiHeaders });
       res.end(r.body);
     };
     try {
       if (host === domain || host === `www.${domain}`) return send(await apexRoute(req, path, url));
 
       const label = host.endsWith(`.${domain}`) ? host.slice(0, -(domain.length + 1)) : "";
-      const owner = label && !label.includes(".") ? control.userByHandle(label) : null;
-      if (!owner) return send(page(message("There's no driftnet at this address."), 404));
+      // Only a single label that could be a name; anything else is no address of ours.
+      if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(label)) {
+        return send(page(message("There's no driftnet at this address."), 404));
+      }
       if (blockedInCloud(req.method ?? "GET", path)) {
         return send({ status: 403, type: "application/json; charset=utf-8", body: JSON.stringify({ error: "not available on driftnet cloud" }) });
       }
 
-      const secret = control.tenantSecret(owner.id)!;
+      const owner = control.userByHandle(label);
       const visitor = control.sessionUser(sessionOf(req));
-      if (visitor?.id === owner.id) req.headers.authorization = `Bearer ${secret}`;
+      const isOwner = !!owner && visitor?.id === owner.id;
       // The catalogue never needs the cloud's cookie.
       delete req.headers.cookie;
-      const tenant = pool.get(owner.id, secret, tenantUrl(owner.handle));
-      await tenant.handle(req, res);
+      const mark: FrontMark = { label, owner: isOwner };
+      (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT] = mark;
+      const busy = () => send({ status: 503, type: "application/json; charset=utf-8", body: JSON.stringify({ error: "busy, try again shortly" }), headers: { "retry-after": "5" } });
+      if (!owner || !(isOwner || carriesCredential(req, path))) {
+        // Same answers as a private catalogue gives a stranger, from a catalogue with nothing in it.
+        req.headers.host = shell.host;
+        return void (await shell.handle(req, res));
+      }
+
+      // A stranger's keyed requests at once, from one address: a few, so nobody can pin catalogues open with slow requests.
+      // (Unkeyed ones go to the shell above, which holds nothing; the server's request timeout bounds those.)
+      const ip = isOwner ? "" : addressKey(clientIp(req, env));
+      if (ip) {
+        const n = strangers.get(ip) ?? 0;
+        if (n >= MAX_STRANGER_REQUESTS) return busy();
+        strangers.set(ip, n + 1);
+        res.once("close", () => { const left = (strangers.get(ip) ?? 1) - 1; if (left > 0) strangers.set(ip, left); else strangers.delete(ip); });
+      }
+
+      const secret = control.tenantSecret(owner.id)!;
+      if (isOwner) req.headers.authorization = `Bearer ${secret}`;
+      let tenant;
+      try {
+        tenant = pool.get(owner.id, secret, tenantUrl(owner.handle), owner.aiDaily > 0, Date.now(), !isOwner);
+      } catch (err) {
+        if (!(err instanceof PoolFull)) throw err;
+        return busy();
+      }
+      // Counted until the handler is done AND the answer is sent or abandoned: a client that hangs up
+      // mid-import must not let the pool close a catalogue its handler is still writing to.
+      tenant.inflight++;
+      const t = tenant;
+      let left = 2;
+      const release = () => { if (--left === 0) t.inflight--; };
+      res.once("close", release);
+      try {
+        await withMediaScope(owner.id, () => t.handle(req, res));
+      } finally {
+        release();
+      }
     } catch (err) {
       console.error(`[cloud] ${req.method} ${host}${path}:`, err);
       send(page(message("Something went wrong."), 500));
@@ -183,27 +271,32 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
-function sameOrigin(req: IncomingMessage, domain: string, scheme: string): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  try {
-    const host = new URL(origin).host.toLowerCase();
-    return origin.startsWith(`${scheme}://`) && (host === domain || host.endsWith(`.${domain}`));
-  } catch {
-    return false;
-  }
+/** At most this many requests at once per address from anyone but the owner (catalogue or shell). */
+const MAX_STRANGER_REQUESTS = 8;
+
+/** The unit an address is counted in: one IPv4 address, or one IPv6 /64 (what a single home or server gets). */
+export function addressKey(ip: string): string {
+  if (!ip.includes(":") || /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip)) return ip.replace(/^::ffff:/i, "");
+  const [head = "", tail = ""] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+  const full = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return `${full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
-function clientAddress(req: IncomingMessage): string {
-  return req.socket.remoteAddress ?? "?";
+/** A key, token, signed link or pairing code: only the catalogue itself can tell whether it is good. */
+function carriesCredential(req: IncomingMessage, path: string): boolean {
+  if (req.headers.authorization) return true;
+  if (path === "/api/pair/claim") return true;
+  const query = (req.url ?? "").split("?")[1] ?? "";
+  return /(?:^|&)(?:key|s)=/.test(query);
 }
 
 /** Per-key counters over a rolling hour; capped so a flood of keys can't grow memory without bound. */
 class RateLimits {
   private readonly hits = new Map<string, number[]>();
-  allow(key: string, perHour: number, now = Date.now()): boolean {
-    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < 3_600_000);
-    if (recent.length >= perHour) return false;
+  allow(key: string, max: number, now = Date.now(), windowMs = 3_600_000): boolean {
+    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= max) return false;
     recent.push(now);
     this.hits.delete(key);
     this.hits.set(key, recent);
@@ -246,8 +339,11 @@ function signInPage(v: { email?: string; handle?: string; error?: string; askHan
   return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}<button>Email me a sign-in link</button></form>`;
 }
 
-function confirmPage(code: string): string {
-  return `<h1>driftnet</h1><form method="post" action="/auth"><input type="hidden" name="code" value="${esc(code)}"><button>Sign in</button></form>`;
+function confirmPage(code: string, other: { email: string; handle: string; signedIn: boolean } | null): string {
+  const warn = other
+    ? `<p>This link signs in to <b>${esc(other.handle)}</b> (${esc(other.email)}).</p><p class="dim">Only continue if that is your own email.${other.signedIn ? " You'll be signed out of the account you're in now." : ""}</p>`
+    : "";
+  return `<h1>driftnet</h1>${warn}<form method="post" action="/auth"><input type="hidden" name="code" value="${esc(code)}"><button>Sign in</button></form>`;
 }
 
 function signOutPage(): string {
