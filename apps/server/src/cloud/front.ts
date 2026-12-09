@@ -36,8 +36,6 @@ export const LOGIN_COOKIE = "dn_login";
 /** Never reach a catalogue in the cloud: they change the server, not the catalogue (later phases bring safe versions). */
 export function blockedInCloud(method: string, path: string): boolean {
   if (path === "/api/backup/restore" || path === "/api/tunnel" || path.startsWith("/webhooks/")) return true;
-  // OAuth approval needs the catalogue's admin password, which no account holder has (and the platform keeps it off).
-  if (path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth-")) return true;
   // Lists the CLIs and local models on the server itself: none of a user's business, and none they could use.
   if (path === "/api/settings/detect-ai") return true;
   // ⚙ Settings itself is open: the catalogue's Settings only accepts CLOUD_SETTINGS. Testing a model is not.
@@ -102,8 +100,9 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     if (path === "/healthz") return { status: 200, body: "ok", type: "text/plain; charset=utf-8" };
 
     if (path === "/" && method === "GET") {
-      if (user) return redirect(tenantUrl(user.handle));
-      return page(signInPage({ domain }));
+      const next = safeNext(url.searchParams.get("next"));
+      if (user) return redirect(tenantUrl(user.handle) + (next ?? ""));
+      return page(signInPage({ domain, next }));
     }
 
     if (path === "/login" && method === "POST") {
@@ -113,9 +112,10 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       const handle = (form.get("handle") ?? "").trim().toLowerCase();
       // Only what the form itself shows can be wrong on the page. Whether the address has an account,
       // or the name is free, is told by email: the page reads the same either way.
-      if (!emailOk(email)) return page(signInPage({ domain, email, handle, error: "That email address doesn't look right." }), 400);
+      const next = safeNext(form.get("next"));
+      if (!emailOk(email)) return page(signInPage({ domain, email, handle, next, error: "That email address doesn't look right." }), 400);
       const problem = handle ? handleProblem(handle) : null;
-      if (problem) return page(signInPage({ domain, email, handle, error: `Name: ${problem}.` }), 400);
+      if (problem) return page(signInPage({ domain, email, handle, next, error: `Name: ${problem}.` }), 400);
       const ip = addressKey(clientIp(req, env));
       if (!limits.allow(`ip:${ip}`, 20)) return page(message("Too many sign-in links requested from here. Try again in an hour."), 429);
       // Every answer looks the same and sets the same cookie, whatever the address and name turn out to be;
@@ -128,7 +128,8 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       if (!limits.allow(`email:${email}|${ip}`, 5) || !limits.allow(`email:${email}`, 30, Date.now(), 86_400_000)) return done();
 
       const existing = control.userByEmail(email);
-      const signUp = `${apex}/`;
+      // Back to the sign-in page, still carrying where a connector wanted to go.
+      const signUp = `${apex}/${next ? `?next=${encodeURIComponent(next)}` : ""}`;
       if (!existing && !handle) {
         mail("Your driftnet sign-up", `No driftnet uses this address yet. To make one, go to ${signUp} and enter this email with the name you'd like (your-name.${cookieDomain}).\n\nIf you didn't ask, ignore this email.`);
         return done();
@@ -137,7 +138,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
         mail("That driftnet name is taken", `The name "${handle}" is taken. Go to ${signUp} and try another.\n\nIf you didn't ask, ignore this email.`);
         return done();
       }
-      const code = control.createLoginCode(email, existing ? null : handle, browser);
+      const code = control.createLoginCode(email, existing ? null : handle, browser, next);
       const link = `${apex}/auth?code=${encodeURIComponent(code)}`;
       const what = existing ? `sign in to your driftnet (${existing.handle}.${cookieDomain})` : `make your driftnet at ${handle}.${cookieDomain}`;
       mail("Your driftnet sign-in link", `Open this link to ${what}:\n\n${link}\n\nIt works once, for ${LOGIN_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
@@ -171,7 +172,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       // The old session (if any) ends: two accounts' sessions in one browser would only confuse.
       const old = sessionOf(req);
       if (old) control.endSession(old);
-      return { ...redirect(tenantUrl(account.handle)), multiHeaders: { "set-cookie": [cookieHeader(token, SESSION_DAYS * 86_400), loginCookie("", 0)] } };
+      return { ...redirect(tenantUrl(account.handle) + (safeNext(found.next) ?? "")), multiHeaders: { "set-cookie": [cookieHeader(token, SESSION_DAYS * 86_400), loginCookie("", 0)] } };
     }
 
     // The catalogue page links here: a POST from its own origin would need a form-action exception there.
@@ -213,7 +214,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       const isOwner = !!owner && visitor?.id === owner.id;
       // The catalogue never needs the cloud's cookie.
       delete req.headers.cookie;
-      const mark: FrontMark = { label, owner: isOwner };
+      const mark: FrontMark = { label, owner: isOwner, origin: tenantUrl(label) };
       (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT] = mark;
       const busy = () => send({ status: 503, type: "application/json; charset=utf-8", body: JSON.stringify({ error: "busy, try again shortly" }), headers: { "retry-after": "5" } });
       if (!owner || !(isOwner || carriesCredential(req, path))) {
@@ -287,6 +288,8 @@ export function addressKey(ip: string): string {
 function carriesCredential(req: IncomingMessage, path: string): boolean {
   if (req.headers.authorization) return true;
   if (path === "/api/pair/claim") return true;
+  // A connector registering, being approved and fetching its token: that catalogue's own OAuth state.
+  if (path.startsWith("/oauth/")) return true;
   const query = (req.url ?? "").split("?")[1] ?? "";
   return /(?:^|&)(?:key|s)=/.test(query);
 }
@@ -332,11 +335,20 @@ function securityHeaders(r: Reply, formAction: string): Record<string, string> {
 
 const CSS = "body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f1115;color:#eef0f3}main{max-width:380px;margin:12vh auto;padding:0 20px}h1{font-size:28px;margin:0 0 24px}form{display:grid;gap:12px}input{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit}button{font:inherit;padding:10px;border:0;border-radius:8px;background:#7c8cff;color:#0b0d12;font-weight:600;cursor:pointer}.err{color:#ff8a8a}.dim{color:#8b93a1;font-size:14px}";
 
-function signInPage(v: { email?: string; handle?: string; error?: string; askHandle?: boolean; domain?: string } = {}): string {
+/**
+ * Where to land after signing in, on the account's own catalogue: only its OAuth approval page (a
+ * connector sent the visitor to sign in first). A path, never an address, so it can't lead elsewhere.
+ */
+export function safeNext(raw: string | null | undefined): string | null {
+  if (!raw || raw.length > 2000) return null;
+  return /^\/oauth\/authorize\?[^\s\\#]*$/.test(raw) ? raw : null;
+}
+
+function signInPage(v: { email?: string; handle?: string; error?: string; askHandle?: boolean; domain?: string; next?: string | null } = {}): string {
   const handleField = v.askHandle
     ? `<input name="handle" placeholder="your-name" value="${esc(v.handle ?? "")}" autocomplete="off" required pattern="[a-z0-9-]{3,30}"><p class="dim">your-name.${esc((v.domain ?? "").replace(/:\d+$/, ""))}</p>`
     : `<input name="handle" placeholder="your-name (new accounts)" value="${esc(v.handle ?? "")}" autocomplete="off" pattern="[a-z0-9-]{3,30}">`;
-  return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}<button>Email me a sign-in link</button></form>`;
+  return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}${v.next ? `<input type="hidden" name="next" value="${esc(v.next)}">` : ""}<button>Email me a sign-in link</button></form>`;
 }
 
 function confirmPage(code: string, other: { email: string; handle: string; signedIn: boolean } | null): string {

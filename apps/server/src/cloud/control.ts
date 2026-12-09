@@ -83,6 +83,7 @@ export class ControlDb {
     const has = (table: string, col: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
     if (!has("users", "ai_daily")) this.db.exec("ALTER TABLE users ADD COLUMN ai_daily INTEGER NOT NULL DEFAULT 0");
     if (!has("login_codes", "browser")) this.db.exec("ALTER TABLE login_codes ADD COLUMN browser TEXT");
+    if (!has("login_codes", "next")) this.db.exec("ALTER TABLE login_codes ADD COLUMN next TEXT");
   }
 
   close(): void {
@@ -155,11 +156,11 @@ export class ControlDb {
    * value the requesting browser keeps in a cookie: the link opened there signs in at once, opened
    * anywhere else it first says whose account it opens (someone may have sent their own link).
    */
-  createLoginCode(email: string, handle: string | null, browser: string | null = null, now = Date.now()): string {
+  createLoginCode(email: string, handle: string | null, browser: string | null = null, next: string | null = null, now = Date.now()): string {
     const code = newSecret();
     this.db.prepare("DELETE FROM login_codes WHERE expires_at < ?").run(new Date(now).toISOString());
-    this.db.prepare("INSERT INTO login_codes (hash, email, handle, expires_at, browser) VALUES (?, ?, ?, ?, ?)")
-      .run(hash(code), normalizeEmail(email), handle, new Date(now + LOGIN_MINUTES * 60_000).toISOString(), browser ? hash(browser) : null);
+    this.db.prepare("INSERT INTO login_codes (hash, email, handle, expires_at, browser, next) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(hash(code), normalizeEmail(email), handle, new Date(now + LOGIN_MINUTES * 60_000).toISOString(), browser ? hash(browser) : null, next);
     return code;
   }
 
@@ -172,12 +173,12 @@ export class ControlDb {
   }
 
   /** Uses up the code: valid once, within LOGIN_MINUTES. */
-  consumeLoginCode(code: string, now = Date.now()): { email: string; handle: string | null } | null {
-    const r = this.db.prepare("SELECT email, handle, expires_at, used FROM login_codes WHERE hash = ?").get(hash(code)) as
-      { email: string; handle: string | null; expires_at: string; used: number } | undefined;
+  consumeLoginCode(code: string, now = Date.now()): { email: string; handle: string | null; next: string | null } | null {
+    const r = this.db.prepare("SELECT email, handle, expires_at, used, next FROM login_codes WHERE hash = ?").get(hash(code)) as
+      { email: string; handle: string | null; expires_at: string; used: number; next: string | null } | undefined;
     if (!r || r.used || r.expires_at < new Date(now).toISOString()) return null;
     const changed = this.db.prepare("UPDATE login_codes SET used = 1 WHERE hash = ? AND used = 0").run(hash(code)).changes;
-    return changed ? { email: r.email, handle: r.handle } : null;
+    return changed ? { email: r.email, handle: r.handle, next: r.next } : null;
   }
 
   createSession(userId: string, now = Date.now()): string {

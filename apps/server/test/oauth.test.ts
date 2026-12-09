@@ -34,6 +34,8 @@ test("redirect URIs: https or loopback only; trusted hosts are the known connect
   assert.ok(!isValidRedirectUri("https://x.test/cb#frag"));
   assert.ok(isTrustedRedirect("https://claude.ai/api/mcp/auth_callback"));
   assert.ok(isTrustedRedirect("https://a.chatgpt.com/cb"));
+  assert.ok(isTrustedRedirect("https://grok.com/connectors-oauth-exchange-code/"), "Grok's connector callback");
+  assert.ok(!isTrustedRedirect("https://grok.com.evil.test/cb"));
   assert.ok(!isTrustedRedirect("https://claude.ai.evil.test/cb"));
   assert.ok(!isTrustedRedirect("https://evil.test/cb"));
   assert.ok(isTrustedRedirect("https://mine.test/cb", { DRIFTNET_OAUTH_REDIRECT_ALLOWLIST: "mine.test" }));

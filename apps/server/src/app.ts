@@ -57,8 +57,13 @@ export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => Prom
  * guesses are counted per address even where one catalogue answers many (the empty shell).
  */
 export const FRONT = Symbol("driftnet.front");
-export interface FrontMark { owner?: boolean; label?: string }
-const markOf = (req: IncomingMessage): FrontMark | undefined => (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT];
+export interface FrontMark {
+  owner?: boolean;
+  label?: string;
+  /** The public address the visitor asked for: what OAuth metadata names, even when the shell answers. */
+  origin?: string;
+}
+export const markOf = (req: IncomingMessage): FrontMark | undefined => (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT];
 
 /** Builds the HTTP server and returns it: no listen, no chat bots, no process.exit. The caller starts it. */
 export function createApp(opts: AppOptions): Server {

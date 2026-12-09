@@ -3359,8 +3359,13 @@
               : zh ? "在終端機執行。先 export DRIFTNET_TOKEN=你的管理密碼，指令會自動帶入。" : "Run in a terminal. Export DRIFTNET_TOKEN=<your admin password> first; the command reads it.",
             `claude mcp add --transport http driftnet ${base}/mcp \\\n  --header "Authorization: Bearer $DRIFTNET_TOKEN"`, "Claude Code"),
       card("claude", zh ? "Claude 網頁版／桌面版（自訂 connector）" : "Claude.ai / Claude Desktop (custom connector)",
-        zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。用分享碼連線，只能搜尋和查看，不能改。" : "Settings → Connectors → Add custom connector, paste this URL. The share key makes it read-only: search and look, no changes.",
-        withKey(`${base}/mcp`)),
+        // driftnet cloud: OAuth is on, so Claude asks the signed-in owner to approve and may get write access.
+        hosted ? (zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。Claude 會開 driftnet 的授權頁，按「Approve」就連上，可選唯讀或可寫入。" : "Settings → Connectors → Add custom connector, paste this URL. Claude opens driftnet's approval page; approve, read-only or read and write.")
+          : zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。用分享碼連線，只能搜尋和查看，不能改。" : "Settings → Connectors → Add custom connector, paste this URL. The share key makes it read-only: search and look, no changes.",
+        hosted ? `${base}/mcp` : withKey(`${base}/mcp`)),
+      ...(hosted ? [card("grok", zh ? "Grok（自訂 connector）" : "Grok (custom connector)",
+        zh ? "Grok 的 Connectors → 新增自訂 connector，貼上這個網址。Grok 會開 driftnet 的授權頁，按「Approve」就連上，可選唯讀或可寫入。" : "Grok → Connectors → add a custom connector, paste this URL. Grok opens driftnet's approval page; approve, read-only or read and write.",
+        `${base}/mcp`)] : []),
       card("gpt", zh ? "ChatGPT 自訂 GPT（Actions）" : "ChatGPT custom GPT (Actions)",
         hosted ? (zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填「設定 → 存取」產生的 token（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — a token from Settings → Access (read and write) or the share key (read-only).")
           : zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填管理密碼（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — the admin password (read and write) or the share key (read-only).",

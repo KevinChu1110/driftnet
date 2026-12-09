@@ -8,7 +8,7 @@ import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ControlDb, handleProblem } from "../src/cloud/control.ts";
-import { COOKIE, addressKey, blockedInCloud, createFront } from "../src/cloud/front.ts";
+import { COOKIE, addressKey, blockedInCloud, createFront, safeNext } from "../src/cloud/front.ts";
 import type { Mailer } from "../src/cloud/mail.ts";
 import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
 
@@ -294,15 +294,61 @@ test("cloud: names", () => {
   for (const bad of ["ab", "Alice", "-ab", "ab-", "a--b", "a.b", "www", "x".repeat(31)]) assert.ok(handleProblem(bad), bad);
 });
 
-test("cloud: OAuth is closed, and a code made by one catalogue is worthless at another", async () => {
+test("cloud: a connector signs in with OAuth, approved by the owner's session", async () => {
   const c = await start();
   try {
     const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
-    for (const path of ["/oauth/register", "/oauth/token", "/oauth/authorize"]) {
-      assert.equal((await call(c.port, "POST", `alice.${DOMAIN}`, path, { cookie: alice, "content-type": "application/json" }, "{}")).status, 403, path);
-    }
-    assert.equal((await call(c.port, "GET", `alice.${DOMAIN}`, "/.well-known/oauth-authorization-server")).status, 403);
-    assert.throws(() => checkPlatformEnv({ DRIFTNET_OAUTH: "1" }), /DRIFTNET_OAUTH/);
+    const bob = await signUp(c.port, c.sent, "b@x.io", "bob");
+    const A = `alice.${DOMAIN}`;
+    const verifier = "w".repeat(50);
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const redirect = "https://claude.ai/api/mcp/auth_callback";
+
+    // Discovery names alice's own address, for a known name and an unknown one alike.
+    const mcp401 = await call(c.port, "POST", A, "/mcp", { "content-type": "application/json" }, "{}");
+    assert.equal(mcp401.status, 401);
+    assert.equal(mcp401.headers["www-authenticate"], `Bearer resource_metadata="https://${A}/.well-known/oauth-protected-resource"`);
+    const meta = JSON.parse((await call(c.port, "GET", A, "/.well-known/oauth-authorization-server")).body);
+    assert.equal(meta.issuer, `https://${A}`);
+    const ghost = JSON.parse((await call(c.port, "GET", `nobody.${DOMAIN}`, "/.well-known/oauth-authorization-server")).body);
+    assert.equal(ghost.issuer, `https://nobody.${DOMAIN}`);
+
+    const reg = JSON.parse((await call(c.port, "POST", A, "/oauth/register", { "content-type": "application/json" }, JSON.stringify({ client_name: "Claude", redirect_uris: [redirect] }))).body);
+    const q = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "s", scope: "write" });
+
+    // Not signed in: sent to sign in, and back here afterwards.
+    const anon = await call(c.port, "GET", A, `/oauth/authorize?${q}`);
+    assert.match(anon.body, new RegExp(`href="${APEX.replace(/\./g, "\\.")}/\\?next=%2Foauth%2Fauthorize%3F`));
+    assert.doesNotMatch(anon.body, /name="csrf"/);
+    const viaLogin = await call(c.port, "GET", DOMAIN, `/?next=${encodeURIComponent(`/oauth/authorize?${q}`)}`, { cookie: alice });
+    assert.equal(viaLogin.headers.location, `https://${A}/oauth/authorize?${q}`);
+
+    // Signed in: no password asked.
+    const consent = await call(c.port, "GET", A, `/oauth/authorize?${q}`, { cookie: alice });
+    assert.match(consent.body, /Signed in as <strong>alice\.cloud\.test<\/strong>/);
+    assert.doesNotMatch(consent.body, /type="password"/);
+    const csrf = /name="csrf" value="([^"]+)"/.exec(consent.body)![1]!;
+    const approve = (headers: Record<string, string>) => call(c.port, "POST", A, "/oauth/authorize", { "content-type": "application/x-www-form-urlencoded", ...headers },
+      new URLSearchParams({ csrf, action: "approve", scope: "write" }).toString());
+    assert.equal((await approve({ cookie: alice })).status, 401, "no Origin");
+    assert.equal((await approve({ cookie: alice, origin: `https://bob.${DOMAIN}` })).status, 401, "a sibling subdomain's page");
+    assert.equal((await approve({ cookie: bob, origin: `https://${A}` })).status, 401, "another account's session");
+    assert.equal((await approve({ origin: `https://${A}` })).status, 401, "no session");
+    const ok = await approve({ cookie: alice, origin: `https://${A}` });
+    assert.equal(ok.status, 302, ok.body);
+    const code = new URL(String(ok.headers.location)).searchParams.get("code")!;
+
+    const tok = JSON.parse((await call(c.port, "POST", A, "/oauth/token", { "content-type": "application/x-www-form-urlencoded" },
+      new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString())).body);
+    assert.ok(tok.access_token, JSON.stringify(tok));
+    const init = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
+    const mcpH = { authorization: `Bearer ${tok.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
+    assert.equal((await call(c.port, "POST", A, "/mcp", mcpH, init)).status, 200);
+    assert.equal((await call(c.port, "POST", `bob.${DOMAIN}`, "/mcp", mcpH, init)).status, 401, "alice's token is nothing at bob's");
+    assert.equal(safeNext("https://evil.test/"), null);
+    assert.equal(safeNext("//evil.test/oauth/authorize?x"), null);
+    assert.equal(safeNext("/api/items"), null);
+    assert.equal(safeNext("/oauth/authorize?a=1"), "/oauth/authorize?a=1");
   } finally {
     await c.stop();
   }
@@ -314,7 +360,7 @@ test("cloud: OAuth is closed, and a code made by one catalogue is worthless at a
   const servers = ["a", "b"].map((n) => {
     const env = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), `driftnet-oauth-${n}-`)), DRIFTNET_JUDGE: "off", DRIFTNET_OAUTH: "1", DRIFTNET_TOKEN: `pw-${n}`, DRIFTNET_ACCESS: "private", DRIFTNET_PUBLIC_URL: `https://${n}.test` };
     const dn = createDriftnet(env);
-    return { dn, server: createServer(createHandler({ dn, env, hosted: { signIn: "/", signOut: "/" } })) };
+    return { dn, server: createServer(createHandler({ dn, env })) };
   });
   try {
     const [A, B] = await Promise.all(servers.map(async (s) => { await new Promise<void>((ok) => s.server.listen(0, "127.0.0.1", ok)); return (s.server.address() as { port: number }).port; }));

@@ -1,5 +1,6 @@
 import { clientIp, same, token } from "../access.ts";
-import { CONSENT_HEADERS, oauthEnabled, oauthOrigin, OAuthState } from "../oauth.ts";
+import { markOf } from "../app.ts";
+import { CONSENT_HEADERS, oauthEnabled, oauthOrigin, OAuthState, renderSignInFirstHtml } from "../oauth.ts";
 import type { Route } from "../route.ts";
 
 /**
@@ -29,7 +30,7 @@ export const routes: Route[] = [
     access: "public",
     handler: ({ req, url, send, app: { env, dn } }) => {
       if (!oauthEnabled(env)) return send(404, { error: "not found" });
-      const origin = oauthOrigin(env, reqOrigin(url, req.headers));
+      const origin = oauthOrigin(env, reqOrigin(url, req.headers), markOf(req)?.origin);
       return send(200, stateOf(dn.store).protectedResourceMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
     },
   },
@@ -40,7 +41,7 @@ export const routes: Route[] = [
     access: "public",
     handler: ({ req, url, send, app: { env, dn } }) => {
       if (!oauthEnabled(env)) return send(404, { error: "not found" });
-      const origin = oauthOrigin(env, reqOrigin(url, req.headers));
+      const origin = oauthOrigin(env, reqOrigin(url, req.headers), markOf(req)?.origin);
       return send(200, stateOf(dn.store).authorizationServerMetadata(origin), "application/json; charset=utf-8", { "cache-control": "no-store" });
     },
   },
@@ -74,14 +75,29 @@ export const routes: Route[] = [
       if (!oauthEnabled(app.env)) return send(404, { error: "not found" });
       if (req.method === "GET") {
         if (!stateOf(app.dn.store).allow("authorize", clientIp(req, app.env), 30)) return send(429, { error: "too_many_requests" });
-        const r = await stateOf(app.dn.store).startAuthorize(app.dn.store, url.searchParams, oauthOrigin(app.env, reqOrigin(url, req.headers)), app.env);
+        // driftnet cloud: only the signed-in owner approves; anyone else is sent to sign in and brought back here.
+        const owner = app.hosted ? markOf(req)?.owner === true : undefined;
+        if (app.hosted && !owner) {
+          const back = `${app.hosted.signIn}?next=${encodeURIComponent(url.pathname + url.search)}`;
+          return send(200, renderSignInFirstHtml(back), "text/html; charset=utf-8", CONSENT_HEADERS);
+        }
+        const asked = markOf(req)?.origin;
+        const r = await stateOf(app.dn.store).startAuthorize(app.dn.store, url.searchParams, oauthOrigin(app.env, reqOrigin(url, req.headers), asked), app.env, Date.now(),
+          app.hosted ? new URL(asked ?? oauthOrigin(app.env, reqOrigin(url, req.headers))).host : undefined);
         if (!r.ok) return send(400, { error: "invalid_request", error_description: r.error });
         return send(200, r.html, "text/html; charset=utf-8", CONSENT_HEADERS);
       }
       if (app.throttled(req)) return send(429, { error: "too many wrong passwords; try again in 15 minutes" });
       const form = new URLSearchParams(await body(16_384));
-      const password = form.get("password") ?? "";
-      const ok = same(password, token(app.env));
+      let ok: boolean;
+      if (app.hosted) {
+        // The owner's session, and a post from this very page: a sibling subdomain is same-site, so the
+        // cookie alone would let another account's page approve its own client on this catalogue.
+        const own = markOf(req)?.origin ?? oauthOrigin(app.env, reqOrigin(url, req.headers));
+        ok = markOf(req)?.owner === true && req.headers.origin === own;
+      } else {
+        ok = same(form.get("password") ?? "", token(app.env));
+      }
       const r = stateOf(app.dn.store).approveAuthorize(form, ok);
       if (!r.ok) {
         if (r.status === 401) app.miss(req);

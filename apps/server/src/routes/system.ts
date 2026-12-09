@@ -1,3 +1,4 @@
+import { markOf } from "../app.ts";
 import { randomBytes } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -161,7 +162,7 @@ export const routes: Route[] = [
         const headers: Record<string, string> = {};
         if (oauthEnabled(env)) {
           const proto = req.headers["x-forwarded-proto"] === "https" || url.protocol === "https:" ? "https" : "http";
-          const origin = oauthOrigin(env, `${proto}://${req.headers.host ?? url.host}`);
+          const origin = oauthOrigin(env, `${proto}://${req.headers.host ?? url.host}`, markOf(req)?.origin);
           headers["www-authenticate"] = `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
         }
         return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);

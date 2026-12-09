@@ -21,7 +21,7 @@ const NEVER_INHERIT = [
   "DRIFTNET_ALLOWED_HOSTS", "DRIFTNET_SERVICE", "DRIFTNET_OPEN", "DRIFTNET_CLI_PATH",
   "DISCORD_BOT_TOKEN", "TELEGRAM_BOT_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "SLACK_SIGNING_SECRET",
   "LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN",
-  // OAuth approval asks for the catalogue's admin password, which no account holder knows: off until the cloud has its own consent.
+  // The cloud turns OAuth on for every catalogue itself (tenantEnv); the platform can't loosen its redirect rules.
   "DRIFTNET_OAUTH", "DRIFTNET_OAUTH_REDIRECT_ALLOWLIST", "DRIFTNET_OAUTH_ORIGIN",
 ];
 /**
@@ -98,6 +98,8 @@ export function tenantEnv(platform: NodeJS.ProcessEnv, t: { home: string; secret
     DRIFTNET_PUBLIC_URL: t.publicUrl,
     DRIFTNET_UPDATE_CHECK: "off",
     DRIFTNET_OPEN: "0",
+    // Connectors (Claude.ai, ChatGPT) sign in with OAuth; the owner approves with their cloud session (routes/oauth.ts).
+    DRIFTNET_OAUTH: "1",
   };
 }
 
