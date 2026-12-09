@@ -4,7 +4,7 @@ import { withMediaScope } from "@driftnet/core";
 import { clientIp } from "../access.ts";
 import { FRONT, type FrontMark, type RequestHandler } from "../app.ts";
 import { readBody } from "../route.ts";
-import { ControlDb, emailOk, handleProblem, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
+import { ControlDb, emailOk, handleProblem, LINK_MINUTES, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
 import type { Mailer } from "./mail.ts";
 import { PoolFull, type TenantPool } from "./tenants.ts";
 
@@ -57,6 +57,8 @@ export interface FrontOptions {
   env?: NodeJS.ProcessEnv;
   /** A new account was made (its plan, AI allowance and so on are set here). */
   onSignUp?: (user: User) => void;
+  /** The platform's shared Telegram bot, when one runs: its @name for the link instructions. */
+  telegram?: { readonly username: string | undefined };
 }
 
 type Reply = { status: number; body: string; type?: string; headers?: Record<string, string>; multiHeaders?: Record<string, string[]> };
@@ -188,6 +190,26 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     return page(message("Not found."), 404);
   }
 
+  /** /_cloud/chats: which chats are linked to this account, a fresh link code, unlinking one. */
+  async function cloudRoute(req: IncomingMessage, path: string, owner: User): Promise<Reply> {
+    const json = (status: number, body: unknown): Reply => ({ status, type: "application/json; charset=utf-8", body: JSON.stringify(body), headers: { "cache-control": "no-store" } });
+    const method = req.method ?? "GET";
+    // Changes only from the catalogue's own page: a sibling subdomain is same-site and would carry the cookie.
+    if (method !== "GET" && req.headers.origin !== tenantUrl(owner.handle)) return json(403, { error: "send this from your driftnet page" });
+    const bot = opts.telegram?.username ?? null;
+    if (path === "/_cloud/chats" && method === "GET") {
+      return json(200, { telegram: { bot, chats: control.chatsOf(owner.id).filter((c) => c.platform === "telegram") } });
+    }
+    if (path === "/_cloud/chats/telegram/code" && method === "POST") {
+      if (!opts.telegram) return json(404, { error: "no Telegram bot on this server" });
+      const code = control.createLinkCode(owner.id);
+      return json(200, { code, minutes: LINK_MINUTES, bot, link: bot ? `https://t.me/${bot}?start=${code}` : null });
+    }
+    const m = /^\/_cloud\/chats\/telegram\/(-?\d{1,20})$/.exec(path);
+    if (m && method === "DELETE") return json(control.unlinkChat("telegram", m[1]!, owner.id) ? 200 : 404, { ok: true });
+    return json(404, { error: "not found" });
+  }
+
   return async (req, res) => {
     const host = (req.headers.host ?? "").toLowerCase();
     const url = new URL(req.url ?? "/", `${scheme}://${domain}`);
@@ -214,6 +236,9 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       const isOwner = !!owner && visitor?.id === owner.id;
       // The catalogue never needs the cloud's cookie.
       delete req.headers.cookie;
+      // The account's own cloud pages (linked chats): answered here, never by the catalogue, and only for its owner.
+      if (isOwner && path.startsWith("/_cloud/")) return send(await cloudRoute(req, path, owner!));
+
       const mark: FrontMark = { label, owner: isOwner, origin: tenantUrl(label) };
       (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT] = mark;
       const busy = () => send({ status: 503, type: "application/json; charset=utf-8", body: JSON.stringify({ error: "busy, try again shortly" }), headers: { "retry-after": "5" } });

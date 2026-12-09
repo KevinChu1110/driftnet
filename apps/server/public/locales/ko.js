@@ -98,7 +98,7 @@ export default {
     chatsAdvanced: "고급", chatsAdvancedHelp: "특정 채팅/채널 제한 및 Socket Mode 없는 Slack 설정.",
     chatState: { off: "연결 안 됨 — 아래에 토큰을 붙여넣으세요", starting: "연결 중…", connected: (n) => n ? `${n}(으)로 연결됨` : "연결됨",
       webhook: (url) => `준비됨 — ${url}로 수신`, error: (e) => `오류: ${e}`, needs: (f) => `추가 필요: ${f}`, publicUrl: "공개 URL" },
-    updates: "업데이트", account: "계정", signOut: "로그아웃", signIn: "로그인", cloudLocked: "비공개 카탈로그입니다. 본인 것이라면 로그인하고, 둘러보기만 하려면 공유 키를 입력하세요.", bkTitle: "백업", bkHelp: "전체 카탈로그(카드, 폴더, 메모, 토큰)와 설정이 담긴 zip 파일입니다.",
+    updates: "업데이트", account: "계정", signOut: "로그아웃", signIn: "로그인", tgLink: "채팅 연결", tgSend: "{min}분 안에 이것을 {bot}에게 보내거나 Telegram에서 여세요:", tgOpen: "Telegram에서 열기", tgUnlink: "연결 해제", tgNone: "연결된 채팅이 없습니다. 연결된 채팅에 보낸 링크가 여기에 저장됩니다.", cloudLocked: "비공개 카탈로그입니다. 본인 것이라면 로그인하고, 둘러보기만 하려면 공유 키를 입력하세요.", bkTitle: "백업", bkHelp: "전체 카탈로그(카드, 폴더, 메모, 토큰)와 설정이 담긴 zip 파일입니다.",
     bkDownload: "백업 다운로드", bkSecrets: "비밀번호 및 키 포함 (관리자 비밀번호 재입력)", bkPassword: "관리자 비밀번호",
     bkRestoreFile: "백업 파일에서 복원", bkRestoreHelp: "검증 후 driftnet을 재시작하면 복원이 완료됩니다. 기존 데이터는 before-restore로 보관됩니다.",
     bkChecking: "백업 확인 중…", bkNeedPassword: "비밀번호와 키를 포함하려면 관리자 비밀번호를 입력하세요.", bkMade: "백업을 다운로드했습니다.",

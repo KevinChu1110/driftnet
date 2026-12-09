@@ -104,7 +104,7 @@ export default {
       slack: ["在 api.slack.com 建立 app，打開 Socket Mode（會產生 xapp- 開頭的權杖），加上 bot 權限 channels:history、groups:history、chat:write 和 message 事件，安裝後複製 xoxb- 開頭的 Bot User OAuth Token。", [["https://api.slack.com/apps", "Slack apps"]]],
       line: ["在 LINE Developers 建立 Messaging API channel：Channel secret 在 Basic settings，存取權杖在 Messaging API 頁。LINE 要從網路連到 driftnet，所以需要公開網址；把 webhook 設成該網址加上 /webhooks/line。", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/zh-TW/online.md", "放上網路"]]],
     },
-    updates: "更新", account: "帳號", signOut: "登出", signIn: "登入", cloudLocked: "這份收藏是私人的。是你的就請登入；只想瀏覽的話，輸入唯讀分享碼。", bkTitle: "備份", bkHelp: "一個 zip 檔，包含整個收藏（卡片、資料夾、筆記、權杖）和設定。除非勾選，否則不會包含密碼和金鑰。",
+    updates: "更新", account: "帳號", signOut: "登出", signIn: "登入", tgLink: "綁定聊天室", tgSend: "{min} 分鐘內把這行傳給 {bot}，或直接在 Telegram 開啟：", tgOpen: "在 Telegram 開啟", tgUnlink: "解除綁定", tgNone: "還沒有綁定的聊天室。在綁定的聊天室裡傳連結，就會存到這裡。", cloudLocked: "這份收藏是私人的。是你的就請登入；只想瀏覽的話，輸入唯讀分享碼。", bkTitle: "備份", bkHelp: "一個 zip 檔，包含整個收藏（卡片、資料夾、筆記、權杖）和設定。除非勾選，否則不會包含密碼和金鑰。",
     bkDownload: "下載備份", bkSecrets: "包含密碼和金鑰（需要再輸入一次管理員密碼）", bkPassword: "管理員密碼",
     bkRestoreFile: "從備份檔還原", bkRestoreHelp: "會先檢查備份檔。重新啟動 driftnet 之前不會有任何改變；目前的資料會留在旁邊，檔名帶有 before-restore。",
     bkChecking: "正在檢查備份檔…", bkNeedPassword: "要包含密碼和金鑰，請輸入管理員密碼。", bkMade: "備份已下載。",

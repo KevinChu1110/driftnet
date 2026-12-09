@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { ControlDb, handleProblem } from "../src/cloud/control.ts";
 import { COOKIE, addressKey, blockedInCloud, createFront, safeNext } from "../src/cloud/front.ts";
 import type { Mailer } from "../src/cloud/mail.ts";
+import { startCloudTelegram } from "../src/cloud/telegram.ts";
 import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
 
 const DOMAIN = "cloud.test";
@@ -29,7 +30,7 @@ const call = (port: number, method: string, host: string, path: string, headers:
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 const FORM = { "content-type": "application/x-www-form-urlencoded", origin: APEX };
 
-async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number } = {}) {
+async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined } } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "driftnet-cloud-"));
   const control = new ControlDb(":memory:");
   const platformEnv = opts.platformEnv ?? { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" };
@@ -47,7 +48,7 @@ async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; 
   const sent: { to: string; text: string }[] = [];
   const mailer: Mailer = { async send(to, _s, text) { sent.push({ to, text }); } };
   const onSignUp = (u: { id: string }) => { if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily); };
-  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp }));
+  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}) }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
   const stop = () => new Promise<void>((ok) => { pool.closeAll(); shell.dn.store.close(); control.close(); server.close(() => ok()); });
@@ -445,13 +446,15 @@ test("cloud: picture links are signed per account", async () => {
 });
 
 test("cloud: the process keeps none of the platform's settings that would reach every account", () => {
-  const proc: NodeJS.ProcessEnv = { DRIFTNET_LANGUAGE: "French", DRIFTNET_WEBHOOK_URL: "https://ops.test/hook", TELEGRAM_BOT_TOKEN: "t", DRIFTNET_LLM_PROVIDER: "openai", PATH: "/bin" };
+  const proc: NodeJS.ProcessEnv = { DRIFTNET_LANGUAGE: "French", DRIFTNET_WEBHOOK_URL: "https://ops.test/hook", TELEGRAM_BOT_TOKEN: "t", DRIFTNET_LLM_PROVIDER: "openai", PATH: "/bin", DRIFTNET_CLOUD_TELEGRAM_TOKEN: "123:shared" };
   const platform = takePlatformEnv(proc);
+  assert.equal(platform.DRIFTNET_CLOUD_TELEGRAM_TOKEN, "123:shared");
   assert.deepEqual(Object.keys(proc).sort(), ["DRIFTNET_LLM_PROVIDER", "PATH"]);
   assert.equal(platform.DRIFTNET_LANGUAGE, "French");
   const t = tenantEnv(platform, { home: "/h", secret: "s", publicUrl: "https://x", ai: true });
   assert.equal(t.DRIFTNET_LANGUAGE, undefined, "the account's own setting, not the platform's");
   assert.equal(t.DRIFTNET_WEBHOOK_URL, undefined);
+  assert.equal(t.DRIFTNET_CLOUD_TELEGRAM_TOKEN, undefined, "the shared bot's token never reaches an account");
   for (const k of ["DRIFTNET_ALLOW_PRIVATE_URLS", "DRIFTNET_WEBHOOK_ALLOW_LOCAL", "DRIFTNET_PLUGINS"]) {
     assert.throws(() => checkPlatformEnv({ [k]: "1" }), new RegExp(k));
   }
@@ -581,6 +584,141 @@ test("cloud: the page speaks the account's language, not the server's", async ()
     assert.equal(put.status, 200, put.body);
     assert.equal(JSON.parse((await call(c.port, "GET", `alice.${DOMAIN}`, "/api/ui", { cookie: alice })).body).locale, "ja");
   } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: agents with tokens get their tier, and a model tool says no model instead of spending", async () => {
+  const c = await start({ platformEnv: { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_API_KEY: "sk-test", DRIFTNET_LLM_MODEL: "m" } });
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const A = `alice.${DOMAIN}`;
+    const mint = async (scope: string) => {
+      const r = await call(c.port, "POST", A, "/api/agent-tokens", { cookie: alice, "content-type": "application/json" }, JSON.stringify({ name: `t-${scope}`, scope }));
+      assert.equal(r.status, 200, r.body);
+      return JSON.parse(r.body).token as string;
+    };
+    const rpc = async (token: string, method: string, params: unknown = {}) => {
+      const r = await call(c.port, "POST", A, "/mcp", { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
+      assert.equal(r.status, 200, r.body);
+      const data = r.body.split("\n").find((l) => l.startsWith("data:"))?.slice(5) ?? r.body;
+      return JSON.parse(data).result;
+    };
+    const write = await mint("write");
+    const read = await mint("read");
+    const names = async (t: string) => (await rpc(t, "tools/list")).tools.map((x: { name: string }) => x.name);
+    assert.ok((await names(write)).includes("driftnet_save_link"));
+    assert.ok(!(await names(read)).includes("driftnet_save_link"), "a read token gets reading tools only");
+
+    // No plan: the folder planner refuses at once, no model call is counted.
+    const plan = await rpc(write, "tools/call", { name: "driftnet_suggest_folders", arguments: {} });
+    assert.equal(plan.isError, true);
+    assert.equal(c.control.aiUsedToday(c.control.userByHandle("alice")!.id), 0);
+  } finally {
+    await c.stop();
+  }
+});
+
+/** A fake Telegram: hands out queued updates, records what the bot says. */
+async function fakeTelegram() {
+  const queue: any[] = [];
+  const said: { method: string; body: any }[] = [];
+  const admins = new Set<string>();
+  let nextId = 1;
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    const method = (req.url ?? "").split("/").pop()!;
+    const reply = (result: unknown) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, result })); };
+    if (method === "getMe") return reply({ id: 1, is_bot: true, username: "driftnet_test_bot" });
+    if (method === "getUpdates") {
+      const due = queue.filter((u) => u.update_id >= (body.offset ?? 0));
+      if (!due.length) await new Promise((r) => setTimeout(r, 30));
+      return reply(due);
+    }
+    if (method === "getChatMember") return reply({ status: admins.has(`${body.chat_id}:${body.user_id}`) ? "administrator" : "member" });
+    said.push({ method, body });
+    return reply({ message_id: 1000 + said.length });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const port = (server.address() as { port: number }).port;
+  const push = (update: any) => queue.push({ update_id: nextId++, ...update });
+  const msg = (chat: { id: number; type?: string; title?: string }, text: string, from = 7) =>
+    push({ message: { message_id: nextId * 10, chat: { type: "private", ...chat }, from: { id: from, is_bot: false }, text } });
+  /** Waits until the bot has said something to `chat` beyond what it had. */
+  const next = async (chat: number, after: number) => {
+    for (let i = 0; i < 200; i++) {
+      const to = said.filter((s) => s.method === "sendMessage" && String(s.body.chat_id) === String(chat));
+      if (to.length > after) return to.at(-1)!.body.text as string;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error(`no reply to ${chat}`);
+  };
+  const count = (chat: number) => said.filter((s) => s.method === "sendMessage" && String(s.body.chat_id) === String(chat)).length;
+  return { base: `http://127.0.0.1:${port}`, push, msg, next, count, admins, said, close: () => server.close() };
+}
+
+test("cloud: one Telegram bot, each chat tied to the account that linked it", async () => {
+  const tg = await fakeTelegram();
+  const holder: { bot?: { username: string | undefined } } = {};
+  const c = await start({ telegram: { get username() { return holder.bot?.username; } } });
+  const bot = holder.bot = startCloudTelegram({ token: "123:abc", control: c.control, pool: c.pool, tenantUrl: (h) => `https://${h}.${DOMAIN}`, apiBase: tg.base, pollSeconds: 0 });
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const bob = await signUp(c.port, c.sent, "b@x.io", "bob");
+    const A = `alice.${DOMAIN}`;
+    await new Promise((r) => setTimeout(r, 100));
+
+    // The code comes from the owner's own page only.
+    assert.equal((await call(c.port, "POST", A, "/_cloud/chats/telegram/code", { cookie: alice })).status, 403, "no Origin");
+    assert.equal((await call(c.port, "POST", A, "/_cloud/chats/telegram/code", { cookie: alice, origin: `https://bob.${DOMAIN}` })).status, 403);
+    assert.equal((await call(c.port, "POST", A, "/_cloud/chats/telegram/code", { cookie: bob, origin: `https://${A}` })).status, 404, "bob's session at alice's is a stranger's");
+    const made = JSON.parse((await call(c.port, "POST", A, "/_cloud/chats/telegram/code", { cookie: alice, origin: `https://${A}` })).body);
+    assert.match(made.code, /^[A-HJ-NP-Z2-9]{10}$/);
+    assert.equal(made.link, `https://t.me/driftnet_test_bot?start=${made.code}`);
+
+    // An unlinked chat is told how to start; a wrong code is refused.
+    tg.msg({ id: 501 }, "https://example.com/tool");
+    assert.match(await tg.next(501, 0), /isn't linked/);
+    tg.msg({ id: 501 }, "/link WRONGCODE1");
+    assert.match(await tg.next(501, 1), /wrong or has expired/);
+    tg.msg({ id: 501 }, `/start ${made.code}`);
+    assert.match(await tg.next(501, 2), /Linked to alice\.cloud\.test/);
+    tg.msg({ id: 502 }, `/link ${made.code}`);
+    assert.match(await tg.next(502, 0), /wrong or has expired/, "a code works once");
+
+    const list = JSON.parse((await call(c.port, "GET", A, "/_cloud/chats", { cookie: alice })).body);
+    assert.deepEqual(list.telegram.chats.map((x: { chatId: string }) => x.chatId), ["501"]);
+    assert.equal(list.telegram.bot, "driftnet_test_bot");
+    assert.equal(JSON.parse((await call(c.port, "GET", `bob.${DOMAIN}`, "/_cloud/chats", { cookie: bob })).body).telegram.chats.length, 0);
+
+    // A message in alice's chat is answered from alice's catalogue (which has no card #1).
+    const before = tg.count(501);
+    tg.msg({ id: 501 }, "👍 1");
+    assert.match(await tg.next(501, before), /#?1/);
+    assert.equal(c.pool.isOpen(c.control.userByHandle("alice")!.id), true, "handled in alice's catalogue");
+
+    // Groups: only an admin unlinks; removing the bot unlinks too.
+    const code2 = JSON.parse((await call(c.port, "POST", `bob.${DOMAIN}`, "/_cloud/chats/telegram/code", { cookie: bob, origin: `https://bob.${DOMAIN}` })).body).code;
+    tg.msg({ id: -900, type: "group", title: "Team" }, `/link@driftnet_test_bot ${code2}`, 8);
+    assert.match(await tg.next(-900, 0), /Linked to bob\.cloud\.test/);
+    tg.msg({ id: -900, type: "group" }, "/unlink", 9);
+    assert.match(await tg.next(-900, 1), /Only a group admin/);
+    assert.equal(c.control.chatOwner("telegram", "-900")?.handle, "bob");
+    tg.push({ my_chat_member: { chat: { id: -900, type: "group" }, new_chat_member: { status: "kicked" } } });
+    for (let i = 0; i < 50 && c.control.chatOwner("telegram", "-900"); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(c.control.chatOwner("telegram", "-900"), null);
+    tg.msg({ id: -900, type: "group" }, "/link@otherbot X", 9);
+
+    // The owner unlinks from the page.
+    assert.equal((await call(c.port, "DELETE", A, "/_cloud/chats/telegram/501", { cookie: alice, origin: `https://${A}` })).status, 200);
+    assert.equal(c.control.chatOwner("telegram", "501"), null);
+    assert.equal((await call(c.port, "DELETE", `bob.${DOMAIN}`, "/_cloud/chats/telegram/501", { cookie: bob, origin: `https://bob.${DOMAIN}` })).status, 404);
+  } finally {
+    bot.stop();
+    tg.close();
     await c.stop();
   }
 });

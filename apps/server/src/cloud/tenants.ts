@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import { createDriftnet, type Driftnet } from "@driftnet/core";
+import { createDriftnet, withMediaScope, type Driftnet } from "@driftnet/core";
 import { createHandler, type RequestHandler } from "../app.ts";
 import { Settings } from "../settings.ts";
 
@@ -72,6 +72,8 @@ export function checkPlatformEnv(env: NodeJS.ProcessEnv): void {
 export function takePlatformEnv(proc: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const platform = { ...proc };
   for (const k of [...NEVER_INHERIT, ...CLOUD_SETTINGS]) delete proc[k];
+  // The platform's own secrets (the shared bot's token, the media key): only main.ts holds them.
+  for (const k of Object.keys(proc)) if (k.startsWith("DRIFTNET_CLOUD_")) delete proc[k];
   return platform;
 }
 
@@ -111,6 +113,8 @@ export interface Tenant {
   /** Requests being answered right now: a catalogue with any is never closed. */
   inflight: number;
   ai: boolean;
+  /** Its settings (what chat replies and MCP read: language, public address). */
+  env: NodeJS.ProcessEnv;
 }
 
 /** Every catalogue that may be open is busy: the caller answers 503 rather than close someone's work. */
@@ -190,9 +194,23 @@ export class TenantPool {
     const dn = createDriftnet(env, gate ? { llmGate: gate } : {});
     const settings = new Settings(env, new Set(), CLOUD_SETTINGS);
     const hosted = { signOut: this.opts.signOutUrl ?? "/", signIn: this.opts.signInUrl ?? "/" };
-    const tenant: Tenant = { userId, dn, handle: createHandler({ dn, env, settings, hosted }), lastUsed: now, inflight: 0, ai };
+    const tenant: Tenant = { userId, dn, handle: createHandler({ dn, env, settings, hosted }), lastUsed: now, inflight: 0, ai, env };
     this.open.set(userId, tenant);
     return tenant;
+  }
+
+  /**
+   * Work for an account outside an HTTP request (a chat message): its catalogue stays open, and
+   * its picture links are signed for it, until `fn` is done.
+   */
+  async use<T>(userId: string, secret: string, publicUrl: string, ai: boolean, fn: (t: Tenant) => Promise<T>): Promise<T> {
+    const t = this.get(userId, secret, publicUrl, ai);
+    t.inflight++;
+    try {
+      return await withMediaScope(userId, () => fn(t));
+    } finally {
+      t.inflight--;
+    }
   }
 
   isOpen(userId: string): boolean {

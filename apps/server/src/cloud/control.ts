@@ -23,6 +23,7 @@ export interface User {
 
 export const SESSION_DAYS = 30;
 export const LOGIN_MINUTES = 15;
+export const LINK_MINUTES = 10;
 
 /** Subdomains that are not anyone's catalogue. */
 const RESERVED = new Set([
@@ -73,6 +74,21 @@ export class ControlDb {
         used INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+      CREATE TABLE IF NOT EXISTS chat_links (
+        platform TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        linked_at TEXT NOT NULL,
+        PRIMARY KEY (platform, chat_id)
+      );
+      CREATE INDEX IF NOT EXISTS chat_links_user ON chat_links(user_id);
+      CREATE TABLE IF NOT EXISTS link_codes (
+        hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ai_usage (
         user_id TEXT NOT NULL,
         day TEXT NOT NULL,
@@ -145,8 +161,61 @@ export class ControlDb {
     return r?.calls ?? 0;
   }
 
+  // ── chats linked to accounts (the platform's shared bots) ──
+
+  /**
+   * A short code the owner sends the bot ("/link CODE") to tie that chat to their catalogue.
+   * Ten minutes, single use; a new one replaces the old.
+   */
+  createLinkCode(userId: string, now = Date.now()): string {
+    // No 0/O/1/I: it is typed by hand on a phone.
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const code = [...randomBytes(10)].map((b) => alphabet[b % alphabet.length]).join("");
+    this.db.prepare("DELETE FROM link_codes WHERE user_id = ? OR expires_at < ?").run(userId, new Date(now).toISOString());
+    this.db.prepare("INSERT INTO link_codes (hash, user_id, expires_at) VALUES (?, ?, ?)").run(hash(code), userId, new Date(now + LINK_MINUTES * 60_000).toISOString());
+    return code;
+  }
+
+  /** Uses up a link code and ties the chat to its account; returns the account, or null for a bad code. */
+  linkChat(platform: string, chatId: string, code: string, title: string, now = Date.now()): User | null {
+    const clean = code.trim().toUpperCase();
+    const r = this.db.prepare("SELECT user_id, expires_at FROM link_codes WHERE hash = ?").get(hash(clean)) as { user_id: string; expires_at: string } | undefined;
+    if (!r || r.expires_at < new Date(now).toISOString()) return null;
+    if (!this.db.prepare("DELETE FROM link_codes WHERE hash = ?").run(hash(clean)).changes) return null;
+    this.db.prepare("INSERT INTO chat_links (platform, chat_id, user_id, title, linked_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(platform, chat_id) DO UPDATE SET user_id = excluded.user_id, title = excluded.title, linked_at = excluded.linked_at")
+      .run(platform, chatId, r.user_id, title.slice(0, 100), new Date(now).toISOString());
+    return this.userById(r.user_id);
+  }
+
+  chatOwner(platform: string, chatId: string): User | null {
+    const r = this.db.prepare("SELECT user_id FROM chat_links WHERE platform = ? AND chat_id = ?").get(platform, chatId) as { user_id: string } | undefined;
+    return r ? this.userById(r.user_id) : null;
+  }
+
+  chatsOf(userId: string): { platform: string; chatId: string; title: string; linkedAt: string }[] {
+    return (this.db.prepare("SELECT platform, chat_id, title, linked_at FROM chat_links WHERE user_id = ? ORDER BY linked_at").all(userId) as
+      { platform: string; chat_id: string; title: string; linked_at: string }[]).map((r) => ({ platform: r.platform, chatId: r.chat_id, title: r.title, linkedAt: r.linked_at }));
+  }
+
+  /** Unties a chat; with userId, only if it is that account's. Returns whether one was removed. */
+  unlinkChat(platform: string, chatId: string, userId?: string): boolean {
+    return userId
+      ? this.db.prepare("DELETE FROM chat_links WHERE platform = ? AND chat_id = ? AND user_id = ?").run(platform, chatId, userId).changes > 0
+      : this.db.prepare("DELETE FROM chat_links WHERE platform = ? AND chat_id = ?").run(platform, chatId).changes > 0;
+  }
+
+  getState(key: string): string | null {
+    return (this.db.prepare("SELECT value FROM kv WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
+  }
+
+  setState(key: string, value: string): void {
+    this.db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  }
+
   /** Removes the account and its sessions; the caller deletes the catalogue file. */
   deleteUser(id: string): void {
+    this.db.prepare("DELETE FROM chat_links WHERE user_id = ?").run(id);
+    this.db.prepare("DELETE FROM link_codes WHERE user_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
     this.db.prepare("DELETE FROM users WHERE id = ?").run(id);
   }

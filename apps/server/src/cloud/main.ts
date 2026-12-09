@@ -5,6 +5,7 @@ import { setMediaSecret } from "@driftnet/core";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
+import { startCloudTelegram } from "./telegram.ts";
 import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./tenants.ts";
 
 /**
@@ -19,6 +20,8 @@ import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./te
  *
  *   DRIFTNET_CLOUD_AI_DAILY    model calls a day for a new account (default 0: no AI until a plan sets it)
  *   DRIFTNET_CLOUD_MEDIA_MB    picture cache per account (default 100)
+ *   DRIFTNET_CLOUD_TELEGRAM_TOKEN  the platform's shared Telegram bot (@BotFather; turn privacy mode off for groups)
+ *   DRIFTNET_CLOUD_TELEGRAM_API    a self-hosted Bot API server (default https://api.telegram.org)
  *
  * Put a TLS-terminating proxy for <domain> and *.<domain> in front (Caddy, Cloudflare). On the same
  * machine its X-Forwarded-For is believed; behind Cloudflare set DRIFTNET_TRUST_PROXY=cloudflare.
@@ -50,12 +53,15 @@ const mailer = env.RESEND_API_KEY && env.DRIFTNET_CLOUD_MAIL_FROM ? resendMailer
 if (mailer === consoleMailer) console.warn("⚠️  no RESEND_API_KEY / DRIFTNET_CLOUD_MAIL_FROM: sign-in links are printed here, not emailed");
 
 const aiDaily = Number(env.DRIFTNET_CLOUD_AI_DAILY ?? 0);
-const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
+const tenantUrl = (handle: string) => `${scheme}://${handle}.${domain}`;
+// One bot for every account; chats are tied to accounts with /link (see cloud/telegram.ts).
+const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) }) : undefined;
+const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, telegram, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
 // A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;
 const PORT = Number(env.PORT ?? 8790);
 const HOST = env.DRIFTNET_CLOUD_HOST ?? "127.0.0.1";
-const stop = () => { pool.closeAll(); control.close(); process.exit(0); };
+const stop = () => { telegram?.stop(); pool.closeAll(); control.close(); process.exit(0); };
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 server.listen(PORT, HOST, () => console.log(`driftnet cloud on http://${HOST}:${PORT} for ${scheme}://${domain}`));
