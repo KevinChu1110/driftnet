@@ -996,6 +996,11 @@ test("cloud: notifications are the owner's, the sweep sends each account's diges
     assert.equal(sw.status, 200);
     assert.match(String(sw.headers["content-type"]), /javascript/);
     assert.equal(sw.headers["cache-control"], "no-cache");
+    // The Share-menu shortcut: public (it holds no address or token), signed (AEA), saved as a file.
+    const sc = await call(c.port, "GET", A, "/save-to-driftnet.shortcut");
+    assert.equal(sc.status, 200);
+    assert.match(String(sc.headers["content-disposition"]), /attachment; filename="Save to driftnet\.shortcut"/);
+    assert.equal(sc.body.slice(0, 4), "AEA1", "signed, or iOS refuses to import it");
 
     // Only the owner subscribes: bob's session at alice's, or nobody, gets nothing.
     assert.notEqual((await call(c.port, "GET", A, "/api/push")).status, 200);

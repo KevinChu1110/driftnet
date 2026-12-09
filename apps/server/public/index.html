@@ -911,7 +911,7 @@
           slack: ["Create an app at api.slack.com, turn on Socket Mode (that makes the xapp- token), add the bot scopes channels:history, groups:history, chat:write and the message events, then install it and copy the xoxb- Bot User OAuth Token.", [["https://api.slack.com/apps", "Slack apps"]]],
           line: ["In LINE Developers, create a Messaging API channel: the Channel secret is under Basic settings, the access token under Messaging API. LINE has to reach driftnet from the internet, so it needs a public URL; set the webhook to that URL + /webhooks/line.", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/online.md", "Putting it online"]]],
         },
-        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", ntTitle: "Notifications", ntOn: "Turn on for this device", ntTest: "Send a test", ntRemove: "Remove", ntHint: "The digest arrives here too, at its scheduled time.", ntIos: "On iPhone and iPad: Share → Add to Home Screen, open driftnet from the Home Screen, then turn notifications on here.", ntDenied: "Notifications are blocked for this site. Allow them in the browser's site settings.", ntNone: "This browser can't show notifications.", ntSent: "Sent.", ntThis: "this device", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
+        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", scTitle: "iPhone and Mac: Share menu", scHelp: "Save links from any app with Share → Save to driftnet.", scSetup: "Set up", scInstall: "Install the shortcut", scPaste: "When Shortcuts asks, paste these:", scAddress: "Save address", scToken: "Token", ntTitle: "Notifications", ntOn: "Turn on for this device", ntTest: "Send a test", ntRemove: "Remove", ntHint: "The digest arrives here too, at its scheduled time.", ntIos: "On iPhone and iPad: Share → Add to Home Screen, open driftnet from the Home Screen, then turn notifications on here.", ntDenied: "Notifications are blocked for this site. Allow them in the browser's site settings.", ntNone: "This browser can't show notifications.", ntSent: "Sent.", ntThis: "this device", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
         bkDownload: "Download backup", bkSecrets: "Include passwords and keys (enter the admin password again)", bkPassword: "Admin password",
         bkRestoreFile: "Restore from a backup file", bkRestoreHelp: "The backup is checked first. Nothing changes until you restart driftnet; your current data is kept next to it as a before-restore copy.",
         bkChecking: "Checking the backup…", bkNeedPassword: "Type the admin password to include passwords and keys.", bkMade: "Backup downloaded.",
@@ -1808,7 +1808,7 @@
       const accessStatus = `<p class="set-status">${esc(st.accessStatus(yes(a.passwordSet), yes(a.readKey), a.tunnel.running ? a.tunnel.url : "—"))}</p>`;
       server = {
         general: account + (hosted ? `<div id="plan-panel"></div>` : "") + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + `<div id="push-panel"></div>` + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
-        access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : "") +
+        access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) + shortcutPanel(serverSettings.access) : "") +
           (hosted ? `<div id="tg-panel"></div>` : ""),
         ai: `<p class="set-status" id="st-status">${esc(st.status(serverSettings.engines))}</p>` + aiPanel(serverSettings, field) +
           `<fieldset class="set-group"><legend>${esc(st.plugins)}</legend><div class="set-row">${plugins}</div></fieldset>`,
@@ -2314,6 +2314,29 @@
     $("tg-out").innerHTML = `<small>${esc(st.tgSend.replace("{bot}", `@${r.bot}`).replace("{min}", String(r.minutes)))}</small>
       <div class="keyrow"><input id="tg-cmd" readonly value="/link ${esc(r.code)}"><button class="btn" type="button" data-copy="#tg-cmd">${esc(st.copy)}</button>
       ${r.link ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(r.link)}" target="_blank" rel="noopener">${esc(st.tgOpen)}</a>` : ""}</div>`;
+  });
+  /** The Share-menu shortcut: a write token of its own, and the two things Shortcuts asks for on import. */
+  function shortcutPanel(a) {
+    const st = T().st;
+    if (!a.passwordSet) return "";
+    return `<fieldset class="set-group" id="sc-panel"><legend>${esc(st.scTitle)}</legend><small>${esc(st.scHelp)}</small>
+      <div><button class="btn primary" type="button" id="sc-setup">${esc(st.scSetup)}</button></div><div id="sc-out" aria-live="polite"></div></fieldset>`;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (b?.id !== "sc-setup") return;
+    const st = T().st;
+    b.disabled = true;
+    const made = await adminFetch("/api/agent-tokens", "POST", { name: "Share menu shortcut", scope: "write" });
+    b.disabled = false;
+    if (!made?.token) return;
+    const base = (serverSettings?.access?.publicUrl || location.origin).replace(/\/$/, "");
+    $("sc-out").innerHTML = `<p><a class="btn" style="text-decoration:none;color:inherit;display:inline-block" href="/save-to-driftnet.shortcut" download>${esc(st.scInstall)}</a></p>
+      ${/\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base) ? `<small class="dlg-error">${esc(st.pairLocal)}</small>` : ""}
+      <small>${esc(st.scPaste)}</small>
+      <label class="set-row"><span>${esc(st.scAddress)}</span><span class="keyrow"><input id="sc-url" readonly value="${esc(base)}/api/ingest"><button class="btn" type="button" data-copy="#sc-url">${esc(st.copy)}</button></span></label>
+      <label class="set-row"><span>${esc(st.scToken)}</span><span class="keyrow"><input id="sc-token" readonly value="${esc(made.token)}"><button class="btn" type="button" data-copy="#sc-token">${esc(st.copy)}</button></span></label>`;
+    b.remove();
   });
   let pairTimer = null;
   /** Show the QR for a fresh code, count down, and notice when the phone has claimed it. */
