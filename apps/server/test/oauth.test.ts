@@ -36,6 +36,10 @@ test("redirect URIs: https or loopback only; trusted hosts are the known connect
   assert.ok(isTrustedRedirect("https://a.chatgpt.com/cb"));
   assert.ok(isTrustedRedirect("https://grok.com/connectors-oauth-exchange-code/"), "Grok's connector callback");
   assert.ok(!isTrustedRedirect("https://grok.com.evil.test/cb"));
+  assert.ok(isTrustedRedirect("https://antigravity.google/oauth-callback"), "Antigravity");
+  assert.ok(isTrustedRedirect("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-123_alice.example"), "Gemini's relay");
+  assert.ok(!isTrustedRedirect("https://oauth-redirect.googleusercontent.com/r/someone-else"), "only Gemini's connector path on the relay");
+  assert.ok(!isTrustedRedirect("https://storage.googleusercontent.com/r/user_bound_custom-mcp-1"), "not googleusercontent.com as a whole");
   assert.ok(!isTrustedRedirect("https://claude.ai.evil.test/cb"));
   assert.ok(!isTrustedRedirect("https://evil.test/cb"));
   assert.ok(isTrustedRedirect("https://mine.test/cb", { DRIFTNET_OAUTH_REDIRECT_ALLOWLIST: "mine.test" }));

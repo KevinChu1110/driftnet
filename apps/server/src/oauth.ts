@@ -77,7 +77,13 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
  * late 2026; xAI doesn't document it and it has moved before), so the host is trusted, not one path:
  * the exact redirect is still checked against what the client registered.
  */
-const TRUSTED_REDIRECT_HOSTS = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com", "grok.com", "x.ai"];
+const TRUSTED_REDIRECT_HOSTS = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com", "grok.com", "x.ai", "antigravity.google"];
+/**
+ * Gemini's custom connectors call back through Google's relay, one address per user and server:
+ * https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-<id>... Only that host and that
+ * path prefix: googleusercontent.com as a whole also serves anyone's uploaded content.
+ */
+const TRUSTED_REDIRECT_PREFIXES = ["https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-"];
 
 /** Only https:// redirect URIs, or http:// on loopback (OAuth 2.1 §9.7). */
 export function isValidRedirectUri(raw: string): boolean {
@@ -99,6 +105,7 @@ export function isTrustedRedirect(raw: string, env: NodeJS.ProcessEnv = process.
   const host = u.hostname.toLowerCase();
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(host);
   if (u.protocol !== "https:") return false;
+  if (TRUSTED_REDIRECT_PREFIXES.some((p) => u.href.startsWith(p) && u.href.length > p.length && !u.username && !u.password && !u.port)) return true;
   const extra = (env.DRIFTNET_OAUTH_REDIRECT_ALLOWLIST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
   return [...TRUSTED_REDIRECT_HOSTS, ...extra].some((h) => host === h || host.endsWith(`.${h}`));
 }
