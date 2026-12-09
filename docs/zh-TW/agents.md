@@ -4,9 +4,9 @@
 
 ## 查詢、收錄、投票
 
-<a href="https://glama.ai/mcp/servers/KevinChu1110/driftnet"><img src="https://glama.ai/mcp/servers/KevinChu1110/driftnet/badges/card.svg" alt="driftnet on Glama: tool definitions rated A, 14 tools, maintenance rated A" width="380"></a>
+<a href="https://glama.ai/mcp/servers/KevinChu1110/driftnet"><img src="https://glama.ai/mcp/servers/KevinChu1110/driftnet/badges/card.svg" alt="driftnet on Glama" width="380"></a>
 
-在 [Glama](https://glama.ai/mcp/servers/KevinChu1110/driftnet) 上，每支工具的定義、整體工具組合、維護和授權都拿到 A。
+在 [Glama](https://glama.ai/mcp/servers/KevinChu1110/driftnet) 上，每支工具的定義都拿到 A；上面的卡片會顯示目前的分數。
 
 在 Claude Code 裡，裝插件就一次帶入 skill 和本機 MCP：
 
@@ -50,14 +50,13 @@ claude mcp add --transport http driftnet https://your-driftnet.example/mcp \
 | `driftnet_lease_items`／`driftnet_enrich_item` | 整理佇列，見下方 |
 | `driftnet_get_item` | 查看一張卡片的全部內容：摘要、用途、你的筆記、聊天室裡大家說的話、從裡面找到的工具 |
 | `driftnet_update_item` | 加最愛、寫筆記、整批替換標籤、投票（agent 的票也會計入信譽）、丟垃圾桶或還原 |
-| `driftnet_list_folders`／`driftnet_move_items` | 讀你的資料夾樹、把卡片放進去 |
-| `driftnet_undo_move` | 用 `driftnet_move_items` 回傳的復原代碼，把整批移動放回去 |
+| `driftnet_list_folders`／`driftnet_move_items` | 讀你的資料夾樹、把卡片放進去。每次移動會回傳復原代碼，把它當作 `undo` 傳回去就能把整批放回原處 |
 | `driftnet_refresh_item` | 重新抓卡片的網頁、重寫摘要（保留讀者的筆記、最愛和自己選的資料夾） |
-| `driftnet_suggest_folders` | 請模型替資料夾樹提一份整理方案（只提案，要你在網頁上套用） |
-| `driftnet_create_folder`／`driftnet_update_folder`／`driftnet_delete_folder` | 新增、改名或改說明、刪除資料夾（內容會移到上一層） |
+| `driftnet_save_folder`／`driftnet_delete_folder` | 新增資料夾，或帶上代碼來改名、改說明、搬位置；刪除資料夾（內容會移到上一層） |
 | `driftnet_delete_item` | 永久刪除已在垃圾桶裡的卡片（無法復原，歷史紀錄也會一併刪除）。唯讀金鑰看不到這個工具 |
-| `driftnet_save_note` | 把一段問答或比較存成「筆記」，可掛到卡片（`item_ids`，寫成 `#12` 連結）和資料夾。每次呼叫都新增一則；唯讀金鑰看不到這個工具 |
-| `driftnet_lint` | 唯讀的整理檢查，只用本機資料（不連網）：重複卡片、沒有摘要的卡片、空資料夾、可疑失效連結。等同指令列的 `driftnet lint`。唯讀金鑰看不到這個工具 |
+| `driftnet_search_notes` | 把筆記讀回來：全部，或含有某段文字的（`#12` 會找到掛在 12 號卡片上的筆記） |
+| `driftnet_save_note` | 把一段問答或比較存成「筆記」，可掛到卡片（`item_ids`，寫成 `#12` 連結）和資料夾。預設新增一則，帶上 `id` 則改寫那一則；唯讀金鑰看不到這個工具 |
+| `driftnet_lint_catalogue` | 唯讀的整理檢查，只用本機資料（不連網）：重複卡片、沒有摘要的卡片、空資料夾、可疑失效連結。等同指令列的 `driftnet lint`。唯讀金鑰看不到這個工具 |
 
 </details>
 

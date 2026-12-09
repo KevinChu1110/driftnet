@@ -56,10 +56,15 @@ test("MCP App UI (SEP-1865): resource is served with mcp-app MIME and tools poin
 
 test("agents can read the folder tree, add a folder and file an item into it", async () => {
   const client = await connect();
-  const made = JSON.parse(text(await client.callTool({ name: "driftnet_create_folder", arguments: { name: "Games", description: "Game helpers" } })));
+  const made = JSON.parse(text(await client.callTool({ name: "driftnet_save_folder", arguments: { name: "Games", description: "Game helpers" } })));
   assert.equal(made.id, "games");
   const folders = JSON.parse(text(await client.callTool({ name: "driftnet_list_folders", arguments: {} })));
   assert.equal(folders.find((f: { id: string }) => f.id === "games").folder, "Games — Game helpers");
+  // under: one folder and what is below it; an unknown id is refused.
+  const sub = JSON.parse(text(await client.callTool({ name: "driftnet_save_folder", arguments: { name: "Maple", parent: "games" } })));
+  const under = (await client.callTool({ name: "driftnet_list_folders", arguments: { under: "games" } })).structuredContent as { folders: { id: string }[] };
+  assert.deepEqual(under.folders.map((f) => f.id).sort(), ["games", sub.id].sort());
+  assert.equal((await client.callTool({ name: "driftnet_list_folders", arguments: { under: "nope" } })).isError, true);
   const moved = await client.callTool({ name: "driftnet_move_items", arguments: { ids: [item.id], folder: "games" } });
   assert.match(text(moved), /Moved/);
   assert.equal(dn.store.get(item.id)!.category, "games");
@@ -74,9 +79,9 @@ test("agents can read the folder tree, add a folder and file an item into it", a
   // The batch can be reverted with the id it returned, once.
   const undo = (many.structuredContent as { undo: string }).undo;
   assert.match(text(many), new RegExp(undo));
-  assert.equal((await client.callTool({ name: "driftnet_undo_move", arguments: { undo } })).isError, undefined);
+  assert.equal((await client.callTool({ name: "driftnet_move_items", arguments: { undo } })).isError, undefined);
   assert.deepEqual([dn.store.get(item.id)!.category, dn.store.get(second.id)!.category], ["games", "other"]);
-  assert.equal((await client.callTool({ name: "driftnet_undo_move", arguments: { undo } })).isError, true);
+  assert.equal((await client.callTool({ name: "driftnet_move_items", arguments: { undo } })).isError, true);
   await client.callTool({ name: "driftnet_move_items", arguments: { ids: [item.id, second.id], folder: "other" } });
   const listed = JSON.parse(text(await client.callTool({ name: "driftnet_list_folders", arguments: {} })));
   assert.equal(listed.find((f: { id: string }) => f.id === "other").uses, 2);
@@ -90,7 +95,7 @@ test("agents can read the folder tree, add a folder and file an item into it", a
 test("every tool explains itself: descriptions, a description on every parameter, annotations", async () => {
   const client = await connect();
   const { tools } = await client.listTools();
-  assert.ok(tools.length <= 17, `${tools.length} tools; keep it within 17`);
+  assert.ok(tools.length <= 15, `${tools.length} tools; keep it within 15`);
   for (const t of tools) assert.match(t.name, /^driftnet_[a-z]+(_[a-z_]+)?$/, `${t.name}: verb_noun (or a single verb)`);
   for (const t of tools) {
     assert.ok((t.description ?? "").length > 150, `${t.name}: description too thin`);
@@ -126,7 +131,7 @@ test("with only the share key, an agent gets the reading tools", async () => {
   const client = new Client({ name: "t", version: "0" });
   await client.connect(b);
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["driftnet_get_item", "driftnet_list_folders", "driftnet_search_items"]);
+  assert.deepEqual(names, ["driftnet_get_item", "driftnet_list_folders", "driftnet_search_items", "driftnet_search_notes"]);
   for (const t of (await client.listTools()).tools) assert.equal(t.annotations?.readOnlyHint, true);
   await client.close();
 });
@@ -161,8 +166,8 @@ test("agents can trash and restore, star, note, rename and delete folders", asyn
   await call("driftnet_update_item", { id: extra.id, favorite: true, note: "needs Docker", vote: "up" });
   assert.equal(dn.store.get(extra.id)!.favorite, true);
   assert.equal(dn.store.get(extra.id)!.note, "needs Docker");
-  const made = JSON.parse(text(await call("driftnet_create_folder", { name: "Tmp" })));
-  const upd = JSON.parse(text(await call("driftnet_update_folder", { id: made.id, name: "Later", description: "Read when free" })));
+  const made = JSON.parse(text(await call("driftnet_save_folder", { name: "Tmp" })));
+  const upd = JSON.parse(text(await call("driftnet_save_folder", { id: made.id, name: "Later", description: "Read when free" })));
   assert.match(upd.folder, /^Later — Read when free/);
   await call("driftnet_move_items", { ids: [extra.id], folder: made.id });
   assert.match(text(await call("driftnet_delete_folder", { id: made.id })), /moved up/);
@@ -173,7 +178,7 @@ test("agents can trash and restore, star, note, rename and delete folders", asyn
   await client.close();
 });
 
-test("the inbox filter and suggested folders show up for agents; suggest_folders is read-only and needs a model", async () => {
+test("the inbox filter and suggested folders show up for agents", async () => {
   const client = await connect();
   const a = dn.store.upsert({ url: "https://mcp.test/inbox", aliases: [], title: "maple tool", judgement, summary: null, flags: [], source: "s", suggestions: [{ folder: "other", score: 0.5 }] });
   const res = await client.callTool({ name: "driftnet_search_items", arguments: { view: "inbox", min_worth: "skip" } });
@@ -182,31 +187,38 @@ test("the inbox filter and suggested folders show up for agents; suggest_folders
   dn.store.moveItem(a.id, "other");
   const after = (await client.callTool({ name: "driftnet_search_items", arguments: { view: "inbox", min_worth: "skip" } })).structuredContent as { items: { id: number }[] };
   assert.ok(!after.items.some((i) => i.id === a.id));
-  const tool = (await client.listTools()).tools.find((t) => t.name === "driftnet_suggest_folders")!;
-  assert.equal(tool.annotations!.readOnlyHint, true);
-  const r = await client.callTool({ name: "driftnet_suggest_folders", arguments: {} });
-  assert.equal(r.isError, true);
-  assert.match(text(r), /AI model/);
   await client.close();
 });
 
-test("driftnet_update_item can put an earlier version back, alone, and the tool list stays at 17", async () => {
+test("driftnet_update_item records each change under the agent's name; the tool list is the 15 of 2.0", async () => {
   const client = await connect();
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+    "driftnet_delete_folder", "driftnet_delete_item", "driftnet_enrich_item", "driftnet_get_item", "driftnet_lease_items",
+    "driftnet_lint_catalogue", "driftnet_list_folders", "driftnet_move_items", "driftnet_refresh_item", "driftnet_save_folder",
+    "driftnet_save_link", "driftnet_save_note", "driftnet_search_items", "driftnet_search_notes", "driftnet_update_item",
+  ]);
   const it = dn.store.upsert({ url: "https://mcp.test/hist", aliases: [], title: "h", judgement, summary: null, flags: [], source: "s" });
-  await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "one" } });
-  await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "two" } });
-  const h = dn.store.history(it.id);
-  assert.equal(h[0]!.actor, "agent:test");
+  const r = await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "one", favorite: true } });
+  assert.deepEqual(r.structuredContent, { id: it.id, changed: ["starred", "note saved"] });
+  assert.equal(dn.store.history(it.id)[0]!.actor, "agent:test");
   assert.doesNotMatch(text(await client.callTool({ name: "driftnet_get_item", arguments: { id: it.id } })), /histor|version/i, "get_item carries no history");
-  const mixed = await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "x", restore_version: h[0]!.v } });
-  assert.equal(mixed.isError, true);
-  const wrong = await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, restore_version: 99999 } });
-  assert.equal(wrong.isError, true);
-  assert.match(text(wrong), new RegExp(`Versions: ${h[0]!.v} \\(note`));
-  const ok = await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, restore_version: h[0]!.v } });
-  assert.equal(ok.isError, undefined);
-  assert.equal(dn.store.get(it.id)!.note, "one");
+  await client.close();
+});
+
+test("driftnet_save_folder needs a name for a new folder, and move_items takes undo alone", async () => {
+  const client = await connect();
+  assert.equal((await client.callTool({ name: "driftnet_save_folder", arguments: { description: "no name" } })).isError, true);
+  assert.equal((await client.callTool({ name: "driftnet_save_folder", arguments: { id: "nope", name: "x" } })).isError, true);
+  const made = (await client.callTool({ name: "driftnet_save_folder", arguments: { name: "Shelf" } })).structuredContent as { id: string; created: boolean };
+  assert.equal(made.created, true);
+  const again = (await client.callTool({ name: "driftnet_save_folder", arguments: { id: made.id, description: "Books" } })).structuredContent as { id: string; created: boolean };
+  assert.deepEqual([again.id, again.created], [made.id, false]);
+  assert.equal((await client.callTool({ name: "driftnet_move_items", arguments: {} })).isError, true);
+  assert.equal((await client.callTool({ name: "driftnet_move_items", arguments: { ids: [item.id] } })).isError, true);
+  const moved = (await client.callTool({ name: "driftnet_move_items", arguments: { ids: [item.id], folder: made.id } })).structuredContent as { undo: string };
+  assert.equal((await client.callTool({ name: "driftnet_move_items", arguments: { undo: moved.undo, folder: made.id } })).isError, true);
+  assert.equal(dn.store.get(item.id)!.category, made.id);
+  assert.deepEqual((await client.callTool({ name: "driftnet_move_items", arguments: { undo: moved.undo } })).structuredContent, { count: 1, undo: null });
   await client.close();
 });
 
@@ -217,7 +229,7 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   assert.deepEqual(dn.store.get(it.id)!.summary!.tags, ["alpha", "beta"]);
   assert.equal((await client.callTool({ name: "driftnet_update_item", arguments: { id: item.id, tags: ["x"] } })).isError, true, "no summary yet");
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 17);
+  assert.equal(tools.length, 15);
   const del = tools.find((t) => t.name === "driftnet_delete_item")!;
   assert.deepEqual(del.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   const refused = await client.callTool({ name: "driftnet_delete_item", arguments: { id: it.id } });

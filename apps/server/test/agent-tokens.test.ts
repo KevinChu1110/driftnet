@@ -103,7 +103,7 @@ test("a read token's MCP session has only the reading tools; a write token's has
   const write = await connect({ readOnly: false });
   const names = async (c: Client) => (await c.listTools()).tools.map((t) => t.name);
   const readTools = await names(read);
-  assert.deepEqual(readTools.sort(), ["driftnet_get_item", "driftnet_list_folders", "driftnet_search_items"]);
+  assert.deepEqual(readTools.sort(), ["driftnet_get_item", "driftnet_list_folders", "driftnet_search_items", "driftnet_search_notes"]);
   assert.ok((await names(write)).length > readTools.length);
   assert.ok((await names(write)).includes("driftnet_move_items"));
   const denied = await read.callTool({ name: "driftnet_move_items", arguments: { ids: [1], folder: "other" } }).catch(() => ({ isError: true }));

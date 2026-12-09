@@ -12,7 +12,7 @@ waits for 2.0, and the old way keeps working (with a warning) for at least one 1
 |---|---|
 | **Your data** | `driftnet.db` upgrades itself on start, after a backup copy (`VACUUM INTO`). A newer driftnet always opens an older database. Export (`GET /api/export`, Markdown, vault) keeps its shape. |
 | **Settings** | Every variable in [Settings](settings.md) keeps its name and meaning. New ones are added with a default that keeps today's behaviour. |
-| **MCP tools** | The 15 tool names stay: `search_items`, `get_item`, `save_link`, `lease_items`, `enrich_item`, `refresh_item`, `update_item`, `list_folders`, `move_items`, `undo_move`, `suggest_folders`, `create_folder`, `update_folder`, `delete_folder`, `delete_item` (plus `save_note` and `lint`, added later, making 17). Existing parameters keep their meaning; new ones are optional. Output may gain fields. |
+| **MCP tools** | The 15 tool names of 2.0 stay: `search_items`, `get_item`, `save_link`, `lease_items`, `enrich_item`, `refresh_item`, `update_item`, `delete_item`, `list_folders`, `save_folder`, `delete_folder`, `move_items`, `search_notes`, `save_note`, `lint_catalogue`. Existing parameters keep their meaning; new ones are optional. Output may gain fields. |
 | **HTTP API** | The routes in `/openapi.json`, their auth rules and their responses. Responses may gain fields; nothing is removed or renamed. |
 | **Command line** | `driftnet` commands and flags in [Command line](cli.md), their exit codes (0 ok, 1 failed, 2 wrong usage) and `--json` output. Plain-text output is for people and may change. |
 | **Webhook** | Events `item.added`, `item.updated`, `item.trashed`, `item.restored`, `digest.sent`, the payload fields and the signature header. |
