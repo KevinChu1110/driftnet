@@ -277,6 +277,11 @@ export class ControlDb {
     this.db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
 
+  /** Every account, oldest first (the digest sweep walks them). */
+  allUsers(): User[] {
+    return (this.db.prepare("SELECT * FROM users ORDER BY created_at").all() as Record<string, unknown>[]).map((r) => this.row(r)!);
+  }
+
   /** Removes the account and its sessions; the caller deletes the catalogue file. */
   deleteUser(id: string): void {
     this.db.prepare("DELETE FROM chat_links WHERE user_id = ?").run(id);

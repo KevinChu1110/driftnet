@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driftnetHome } from "@driftnet/core";
-import { DAYS, parseTargets, validTime } from "./digest.ts";
+import { DAYS, parseTargets, validTime, validZone } from "./digest.ts";
 
 /**
  * What the settings page may change. Everything here takes effect without a
@@ -64,6 +64,7 @@ export const SETTINGS: readonly Setting[] = [
   { key: "DRIFTNET_DIGEST", group: "digest", choices: ["", "off", "daily", "weekly"] },
   { key: "DRIFTNET_DIGEST_AT", group: "digest", max: 5 },
   { key: "DRIFTNET_DIGEST_DAY", group: "digest", choices: ["", ...DAYS] },
+  { key: "DRIFTNET_TIMEZONE", group: "digest", max: 64 },
   { key: "DRIFTNET_DIGEST_TO", group: "digest", max: 500 },
   // Access: the page shows these in their own panel (password strength, share key, public URL).
   { key: "DRIFTNET_TOKEN", group: "access", secret: true, min: 12, max: 200 },
@@ -188,6 +189,7 @@ export class Settings {
         if (value.includes("`")) throw new SettingsError(`${key} can't contain a backtick`);
         if (!s.multiline && /[\r\n]/.test(value)) throw new SettingsError(`${key} must be one line`);
         if (key === "DRIFTNET_DIGEST_AT" && !validTime(value)) throw new SettingsError(`${key} must be a time like 09:00`);
+        if (key === "DRIFTNET_TIMEZONE" && !validZone(value)) throw new SettingsError(`${key} must be a time zone like Asia/Taipei`);
         if (key === "DRIFTNET_DIGEST_TO") {
           const { invalid } = parseTargets(value);
           if (invalid.length) throw new SettingsError(`${key}: not a valid target: ${invalid.join(", ")} (use telegram:<chat id>, discord:<channel id>, slack:<channel id>, line:<id>)`);

@@ -793,6 +793,8 @@
 </dialog>
 <div class="toast" id="toast" role="status"><span id="toast-text"></span><button id="toast-undo" type="button"></button></div>
 <script>
+  // Notifications only (see sw.js): it caches nothing.
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
   const cardsN = (n) => `${n} ${n === 1 ? "card" : "cards"}`;
   const mergeLocale = (base, over) => {
     const out = { ...base };
@@ -909,7 +911,7 @@
           slack: ["Create an app at api.slack.com, turn on Socket Mode (that makes the xapp- token), add the bot scopes channels:history, groups:history, chat:write and the message events, then install it and copy the xoxb- Bot User OAuth Token.", [["https://api.slack.com/apps", "Slack apps"]]],
           line: ["In LINE Developers, create a Messaging API channel: the Channel secret is under Basic settings, the access token under Messaging API. LINE has to reach driftnet from the internet, so it needs a public URL; set the webhook to that URL + /webhooks/line.", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/online.md", "Putting it online"]]],
         },
-        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
+        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", ntTitle: "Notifications", ntOn: "Turn on for this device", ntTest: "Send a test", ntRemove: "Remove", ntHint: "The digest arrives here too, at its scheduled time.", ntIos: "On iPhone and iPad: Share → Add to Home Screen, open driftnet from the Home Screen, then turn notifications on here.", ntDenied: "Notifications are blocked for this site. Allow them in the browser's site settings.", ntNone: "This browser can't show notifications.", ntSent: "Sent.", ntThis: "this device", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
         bkDownload: "Download backup", bkSecrets: "Include passwords and keys (enter the admin password again)", bkPassword: "Admin password",
         bkRestoreFile: "Restore from a backup file", bkRestoreHelp: "The backup is checked first. Nothing changes until you restart driftnet; your current data is kept next to it as a before-restore copy.",
         bkChecking: "Checking the backup…", bkNeedPassword: "Type the admin password to include passwords and keys.", bkMade: "Backup downloaded.",
@@ -998,6 +1000,7 @@
           DRIFTNET_DIGEST: ["Digest", "A short summary of new cards, posted into your chats."],
           DRIFTNET_DIGEST_AT: ["Digest time", "HH:MM in the server's local time zone, e.g. 09:00 (default)."],
           DRIFTNET_DIGEST_DAY: ["Digest day (weekly)", ""],
+          DRIFTNET_TIMEZONE: ["Time zone", "When the digest goes out. Empty: this server\'s clock. Like Asia/Taipei."],
           DRIFTNET_DIGEST_TO: ["Digest targets", "Comma separated: telegram:<chat id>, discord:<channel id>, slack:<channel id>, line:<user, group or room id>. Uses the bot tokens already set."],
           DRIFTNET_HEALTH: ["Link health check", "Weekly: a few cards at a time, driftnet checks that links still work and repos aren't archived. Marks dead, archived and stale cards."],
           DRIFTNET_VIDEO: ["Read reels and shorts", "For Instagram, Facebook, Threads, TikTok, YouTube Shorts and X videos whose text says almost nothing, driftnet reads captions, on-screen text and speech with local tools (yt-dlp, ffmpeg, tesseract, whisper) if installed. One video at a time."],
@@ -1804,7 +1807,7 @@
       const yes = (b) => (b ? "✓" : "—");
       const accessStatus = `<p class="set-status">${esc(st.accessStatus(yes(a.passwordSet), yes(a.readKey), a.tunnel.running ? a.tunnel.url : "—"))}</p>`;
       server = {
-        general: account + (hosted ? `<div id="plan-panel"></div>` : "") + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
+        general: account + (hosted ? `<div id="plan-panel"></div>` : "") + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + `<div id="push-panel"></div>` + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
         access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : "") +
           (hosted ? `<div id="tg-panel"></div>` : ""),
         ai: `<p class="set-status" id="st-status">${esc(st.status(serverSettings.engines))}</p>` + aiPanel(serverSettings, field) +
@@ -1832,7 +1835,13 @@
     detectedAi = [];
     placeAi();
     if (serverSettings && tab === "ai" && !uiInfo?.hosted) probeLocalAi();
-    if (uiInfo?.hosted) { loadChats(); loadPlan(); }
+    if (uiInfo?.hosted) {
+      loadChats(); loadPlan();
+      // The cloud's clock is UTC: an empty time zone would send a 09:00 digest at the wrong hour.
+      const tz = $("st-body").querySelector('[data-key="DRIFTNET_TIMEZONE"]');
+      if (tz && !tz.value) tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    }
+    if (serverSettings) loadPush();
     $("st-cancel").textContent = t.cancel;
     $("st-save").textContent = st.save;
     // Re-drawn while open (after saving a chat token): keep who opened it.
@@ -2182,6 +2191,73 @@
         <button class="btn primary" type="button" id="pr-create">${esc(st.pairCreate)}</button></div>
       <div id="pair-out" class="pair-out" aria-live="polite"></div></fieldset>`;
   }
+  /** Notifications: this device on or off, the others listed. Needs a secure page (https or localhost). */
+  const pushSupported = () => window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function deviceLabel() {
+    const ua = navigator.userAgent;
+    const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "iPad"
+      : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+    const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+    return [br, os].filter(Boolean).join(" · ") || "Browser";
+  }
+  const b64uToBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  async function currentEndpoint() {
+    if (!pushSupported()) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+  }
+  async function loadPush() {
+    const box = $("push-panel");
+    if (!box) return;
+    const st = T().st;
+    const token = store.get("driftnet-token");
+    const r = await fetch("/api/push", { headers: token ? { authorization: `Bearer ${token}` } : {} }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) { box.innerHTML = ""; return; }
+    const mine = await currentEndpoint();
+    const on = !!mine && r.devices.some((d) => d.endpoint === mine);
+    const rows = r.devices.map((d) => `<div class="set-row keyrow"><span style="flex:1">${esc(d.label)}${d.endpoint === mine ? ` (${esc(st.ntThis)})` : ""}</span>
+      <button class="btn" type="button" data-push-remove="${esc(d.endpoint)}">${esc(st.ntRemove)}</button></div>`).join("");
+    let action = "";
+    if (!pushSupported()) action = `<small>${esc(isIos() && !standalone() ? st.ntIos : st.ntNone)}</small>`;
+    else if (Notification.permission === "denied") action = `<small class="dlg-error">${esc(st.ntDenied)}</small>`;
+    else if (!on) action = `<div><button class="btn primary" type="button" id="push-on">${esc(st.ntOn)}</button></div>`;
+    box.innerHTML = `<fieldset class="set-group"><legend>${esc(st.ntTitle)}</legend><small>${esc(st.ntHint)}</small>${rows}${action}
+      ${r.devices.length ? `<div><button class="btn" type="button" id="push-test">${esc(st.ntTest)}</button></div>` : ""}
+      <small id="push-out" aria-live="polite"></small></fieldset>`;
+    box.dataset.key = r.publicKey;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !(b.id === "push-on" || b.id === "push-test" || b.dataset.pushRemove)) return;
+    const st = T().st;
+    const out = $("push-out");
+    b.disabled = true;
+    try {
+      if (b.id === "push-on") {
+        if (await Notification.requestPermission() !== "granted") return loadPush();
+        const reg = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        const sub = (await reg.pushManager.getSubscription())
+          ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes($("push-panel").dataset.key) });
+        if (await adminFetch("/api/push", "POST", { subscription: sub.toJSON(), label: deviceLabel() })) await loadPush();
+      } else if (b.id === "push-test") {
+        const r = await adminFetch("/api/push/test", "POST", {});
+        if (r) out.textContent = r.results.every((x) => x.ok) ? st.ntSent : r.results.filter((x) => !x.ok).map((x) => `${x.label}: ${x.error}`).join(" · ");
+      } else {
+        const endpoint = b.dataset.pushRemove;
+        await adminFetch("/api/push", "DELETE", { endpoint });
+        // This device: stop the browser's subscription too, or it would keep a dead one.
+        if (endpoint === await currentEndpoint()) await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription().then((s) => s?.unsubscribe());
+        await loadPush();
+      }
+    } catch (err) {
+      if (out) out.textContent = String(err?.message || err);
+    } finally {
+      b.disabled = false;
+    }
+  });
   /** driftnet cloud: the account's plan. AI is the only thing it buys. */
   async function loadPlan() {
     const box = $("plan-panel");

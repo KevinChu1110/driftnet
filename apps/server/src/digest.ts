@@ -1,3 +1,4 @@
+import { pushToAll, subscriptions, type PushMessage } from "./push.ts";
 import { cardLink, messages, resolveLocale, sendDigestWebhook, type Driftnet, type Item, type Messages } from "@driftnet/core";
 import { sendDiscordMessage } from "./adapters/discord.ts";
 import { pushLineMessage } from "./adapters/line.ts";
@@ -51,24 +52,43 @@ export function parseTargets(raw: string | undefined): { targets: Target[]; inva
 }
 
 export const validTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+export const validZone = (v: string) => {
+  try { new Intl.DateTimeFormat("en", { timeZone: v }); return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(v); } catch { return false; }
+};
+
+/** Minutes `zone` is ahead of UTC at `at` (DST included). */
+function zoneOffset(zone: string, at: Date): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(at).map((x) => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!) - at.getTime()) / 60_000);
+}
 
 export function digestMode(env: NodeJS.ProcessEnv): Mode {
   const m = (env.DRIFTNET_DIGEST ?? "").trim().toLowerCase();
   return m === "daily" || m === "weekly" ? m : "off";
 }
 
-/** The most recent scheduled moment at or before `now` (local time). */
+/** The most recent scheduled moment at or before `now`: in DRIFTNET_TIMEZONE, else this machine's local time. */
 export function lastSlot(now: Date, env: NodeJS.ProcessEnv): Date {
   const at = validTime((env.DRIFTNET_DIGEST_AT ?? "").trim()) ? env.DRIFTNET_DIGEST_AT!.trim() : "09:00";
   const [h, m] = at.split(":").map(Number) as [number, number];
   const weekly = digestMode(env) === "weekly";
+  const named = DAYS.indexOf((env.DRIFTNET_DIGEST_DAY ?? "").trim().toLowerCase() as (typeof DAYS)[number]);
+  const day = named < 0 ? 1 : named; // unset or unknown: Monday
+  const zone = (env.DRIFTNET_TIMEZONE ?? "").trim();
+  if (zone && validZone(zone)) {
+    // The zone's wall clock as a UTC date: the arithmetic below then needs no zone at all.
+    const offset = zoneOffset(zone, now);
+    const wall = new Date(now.getTime() + offset * 60_000);
+    const slot = new Date(wall);
+    slot.setUTCHours(h, m, 0, 0);
+    if (weekly) slot.setUTCDate(slot.getUTCDate() - ((slot.getUTCDay() - day + 7) % 7));
+    if (slot > wall) slot.setUTCDate(slot.getUTCDate() - (weekly ? 7 : 1));
+    return new Date(slot.getTime() - zoneOffset(zone, new Date(slot.getTime() - offset * 60_000)) * 60_000);
+  }
   const slot = new Date(now);
   slot.setHours(h, m, 0, 0);
-  if (weekly) {
-    const named = DAYS.indexOf((env.DRIFTNET_DIGEST_DAY ?? "").trim().toLowerCase() as (typeof DAYS)[number]);
-    const day = named < 0 ? 1 : named; // unset or unknown: Monday
-    slot.setDate(slot.getDate() - ((slot.getDay() - day + 7) % 7));
-  }
+  if (weekly) slot.setDate(slot.getDate() - ((slot.getDay() - day + 7) % 7));
   if (slot > now) slot.setDate(slot.getDate() - (weekly ? 7 : 1));
   return slot;
 }
@@ -145,6 +165,12 @@ export function collectDigest(dn: Driftnet, env: NodeJS.ProcessEnv, since: Date,
   return { period: digestMode(env) === "daily" ? "daily" : "weekly", from, to: stamp(now), newCount: out.total ?? 0, inbox: dn.store.inboxCount(), top, mostShared };
 }
 
+/** The digest as one notification: the counts, then the best few names. */
+export function digestNotification(d: DigestData, t: Messages): PushMessage {
+  const names = d.top.slice(0, 3).map((e) => e.name).join(" · ");
+  return { title: t.digest.title(d.period), body: [t.digest.counts(d.newCount, d.inbox), names].filter(Boolean).join("\n").slice(0, 300), url: "/", tag: "digest" };
+}
+
 /** Plain text that fits `limit` characters: the pick list shrinks first. */
 export function renderDigest(d: DigestData, t: Messages, limit: number): string {
   const build = (picks: number) => {
@@ -201,6 +227,8 @@ export async function runDigest(dn: Driftnet, env: NodeJS.ProcessEnv, opts: { dr
   const now = opts.now ?? new Date();
   const t = messages(resolveLocale(env));
   const { targets } = parseTargets(env.DRIFTNET_DIGEST_TO);
+  // Devices that turned notifications on get it too: turning them on is the opt-in.
+  const devices = subscriptions(dn.store).length;
   const mode = digestMode(env);
   const lastRaw = dn.store.getState(LAST);
   const last = lastRaw ? new Date(lastRaw) : null;
@@ -210,11 +238,14 @@ export async function runDigest(dn: Driftnet, env: NodeJS.ProcessEnv, opts: { dr
   const texts: Record<string, string> = {};
   for (const x of targets) texts[`${x.platform}:${x.id}`] = renderDigest(digest, t, LIMITS[x.platform]);
   if (!targets.length) texts.preview = renderDigest(digest, t, LIMITS.discord);
-  if (opts.dryRun) return { sent: false, digest, texts, results: [], ...(empty ? { reason: "empty" as const } : targets.length ? {} : { reason: "no-targets" as const }) };
+  const note = digestNotification(digest, t);
+  if (devices) texts.push = `${note.title}\n${note.body}`;
+  const reachable = targets.length + devices;
+  if (opts.dryRun) return { sent: false, digest, texts, results: [], ...(empty ? { reason: "empty" as const } : reachable ? {} : { reason: "no-targets" as const }) };
 
-  if (empty || !targets.length) {
+  if (empty || !reachable) {
     if (opts.scheduled) dn.store.setState(LAST, stamp(now));
-    console.log(`[digest] nothing sent: ${empty ? "no new cards in the period" : "no targets in DRIFTNET_DIGEST_TO"}`);
+    console.log(`[digest] nothing sent: ${empty ? "no new cards in the period" : "no targets in DRIFTNET_DIGEST_TO and no device with notifications on"}`);
     return { sent: false, reason: empty ? "empty" : "no-targets", digest, texts, results: [] };
   }
   dn.store.setState(LAST, stamp(now));
@@ -229,6 +260,10 @@ export async function runDigest(dn: Driftnet, env: NodeJS.ProcessEnv, opts: { dr
       console.warn(`[digest] ${target}: ${error}`);
       results.push({ target, ok: false, error });
     }
+  }
+  for (const r of await pushToAll(dn.store, note)) {
+    results.push({ target: `push:${r.label}`, ok: r.ok, ...(r.error ? { error: r.error } : {}) });
+    if (!r.ok) console.warn(`[digest] push to ${r.label}: ${r.error}`);
   }
   console.log(`[digest] sent to ${results.filter((r) => r.ok).length}/${results.length} targets`);
   if (env.DRIFTNET_WEBHOOK_URL) await sendDigestWebhook({ digest, targets: results }, env);

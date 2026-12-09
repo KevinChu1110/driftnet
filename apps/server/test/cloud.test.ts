@@ -983,3 +983,64 @@ test("cloud: without Paddle there's no checkout, no webhook, no pay page", async
     await c.stop();
   }
 });
+
+test("cloud: notifications are the owner's, the sweep sends each account's digest in its time zone", async () => {
+  const { sweepDigests } = await import("../src/cloud/digests.ts");
+  const { createECDH } = await import("node:crypto");
+  const c = await start();
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const bob = await signUp(c.port, c.sent, "b@x.io", "bob");
+    const A = `alice.${DOMAIN}`;
+    const sw = await call(c.port, "GET", A, "/sw.js");
+    assert.equal(sw.status, 200);
+    assert.match(String(sw.headers["content-type"]), /javascript/);
+    assert.equal(sw.headers["cache-control"], "no-cache");
+
+    // Only the owner subscribes: bob's session at alice's, or nobody, gets nothing.
+    assert.notEqual((await call(c.port, "GET", A, "/api/push")).status, 200);
+    assert.notEqual((await call(c.port, "GET", A, "/api/push", { cookie: bob })).status, 200);
+    const key = JSON.parse((await call(c.port, "GET", A, "/api/push", { cookie: alice })).body).publicKey;
+    assert.equal(Buffer.from(key, "base64url").length, 65);
+    const bobKey = JSON.parse((await call(c.port, "GET", `bob.${DOMAIN}`, "/api/push", { cookie: bob })).body).publicKey;
+    assert.notEqual(key, bobKey, "each catalogue has its own VAPID key");
+    const device = createECDH("prime256v1");
+    device.generateKeys();
+    const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/alice-phone", keys: { p256dh: device.getPublicKey().toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } };
+    const add = await call(c.port, "POST", A, "/api/push", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" }, JSON.stringify({ subscription: sub, label: "Phone" }));
+    assert.equal(add.status, 200, add.body);
+    const evil = await call(c.port, "POST", A, "/api/push", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ subscription: { ...sub, endpoint: "https://10.0.0.1/steal" }, label: "x" }));
+    assert.equal(evil.status, 400, "no internal addresses");
+
+    // The digest settings are the account's own on the cloud, time zone included.
+    const save = await call(c.port, "PUT", A, "/api/settings", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ values: { DRIFTNET_DIGEST: "daily", DRIFTNET_DIGEST_AT: "09:00", DRIFTNET_TIMEZONE: "Asia/Taipei" } }));
+    assert.equal(save.status, 200, save.body);
+    const bad = await call(c.port, "PUT", A, "/api/settings", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ values: { DRIFTNET_TIMEZONE: "Mars/Olympus" } }));
+    assert.equal(bad.status, 400);
+
+    // A card for the digest, then the sweep: the first one seeds, the next past 09:00 Taipei sends.
+    const aliceId = c.control.userByHandle("alice")!.id;
+    const t = c.pool.get(aliceId, c.control.tenantSecret(aliceId)!, `https://${A}`);
+    t.dn.store.upsert({
+      url: "https://example.com/t", aliases: [], title: "Toolio",
+      judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "must-see", engine: "llm", confidence: 1 },
+      summary: { name: "Toolio", oneLiner: "x", highlights: [], useCases: [], tags: [], primaryUrl: "https://toolio.dev" }, flags: [], source: "example.com",
+    } as never);
+    const pushed: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => { pushed.push(String(url)); return new Response(null, { status: 201 }); }) as typeof fetch;
+    try {
+      assert.equal(await sweepDigests(c.control, c.pool, (h) => `https://${h}.${DOMAIN}`, new Date("2026-12-08T03:00:00Z")), 0, "first sweep seeds");
+      assert.equal(await sweepDigests(c.control, c.pool, (h) => `https://${h}.${DOMAIN}`, new Date("2026-12-09T00:50:00Z")), 0, "08:50 Taipei: not yet");
+      assert.equal(await sweepDigests(c.control, c.pool, (h) => `https://${h}.${DOMAIN}`, new Date("2026-12-09T01:05:00Z")), 1, "09:05 Taipei: sent");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.deepEqual(pushed, ["https://fcm.googleapis.com/fcm/send/alice-phone"], "alice's phone only; bob has the digest off");
+  } finally {
+    await c.stop();
+  }
+});

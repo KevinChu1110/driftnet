@@ -15,6 +15,7 @@ import { routes as items } from "./routes/items.ts";
 import { routes as notes } from "./routes/notes.ts";
 import { routes as oauth } from "./routes/oauth.ts";
 import { routes as packs } from "./routes/packs.ts";
+import { routes as push } from "./routes/push.ts";
 import { routes as settingsRoutes } from "./routes/settings.ts";
 import { routes as system } from "./routes/system.ts";
 
@@ -24,7 +25,7 @@ import { routes as system } from "./routes/system.ts";
  * file and listing it here; `access` is required, so a route cannot be added
  * without saying who may call it.
  */
-export const routes: Route[] = [...system, ...oauth, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...settingsRoutes, ...backup];
+export const routes: Route[] = [...system, ...oauth, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...push, ...settingsRoutes, ...backup];
 
 const asset = (file: string, env: NodeJS.ProcessEnv = process.env) =>
   env.DRIFTNET_PUBLIC_DIR ? readFileSync(join(env.DRIFTNET_PUBLIC_DIR, file)) : readFileSync(new URL(`../public/${file}`, import.meta.url));
@@ -165,6 +166,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
       "/apple-touch-icon.png": [asset("apple-touch-icon.png", env), "image/png"],
       "/icon-512.png": [asset("icon-512.png", env), "image/png"],
       "/qr.js": [asset("qr.js", env), "text/javascript; charset=utf-8"],
+      "/sw.js": [asset("sw.js", env), "text/javascript; charset=utf-8"],
       "/manifest.webmanifest": [asset("manifest.webmanifest", env), "application/manifest+json"],
       "/locales/zh-TW.js": [asset("locales/zh-TW.js", env), "text/javascript; charset=utf-8"],
       "/locales/zh-CN.js": [asset("locales/zh-CN.js", env), "text/javascript; charset=utf-8"],

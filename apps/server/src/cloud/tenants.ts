@@ -42,6 +42,9 @@ const LOCAL_PROVIDERS = new Set(["claude-cli", "gemini-cli"]);
 export const CLOUD_SETTINGS: ReadonlySet<string> = new Set([
   "DRIFTNET_LANGUAGE", "DRIFTNET_LOCALE", "DRIFTNET_SUMMARY_DEPTH", "DRIFTNET_SUMMARY_RULES", "DRIFTNET_PROFILE",
   "DRIFTNET_BLOCK_DOMAINS", "DRIFTNET_WEBHOOK_URL", "DRIFTNET_WEBHOOK_SECRET", "DRIFTNET_READ_KEY",
+  // The digest goes to the account's devices with notifications on (and its webhook); not to chats,
+  // which would need bot tokens of its own.
+  "DRIFTNET_DIGEST", "DRIFTNET_DIGEST_AT", "DRIFTNET_DIGEST_DAY", "DRIFTNET_TIMEZONE",
 ]);
 
 /** The account's own settings file, only the keys it may set: a hand-edited file can't reach past CLOUD_SETTINGS. */
