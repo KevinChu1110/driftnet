@@ -41,14 +41,26 @@ export interface AppOptions {
   chats?: ChatManager;
   /** Only used to tell the page and the tunnel which port this is; createApp never listens. */
   port?: number;
+  /**
+   * One of many catalogues in the cloud server. The picture-signing secret is process-wide, so the
+   * cloud server sets it once for everyone instead of each catalogue overwriting the last one's.
+   */
+  hosted?: { signOut: string; signIn: string };
 }
+
+export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
 
 /** Builds the HTTP server and returns it: no listen, no chat bots, no process.exit. The caller starts it. */
 export function createApp(opts: AppOptions): Server {
+  return createServer(createHandler(opts));
+}
+
+/** The request handler createApp serves; the cloud server calls one per catalogue. */
+export function createHandler(opts: AppOptions): RequestHandler {
   const { dn, env } = opts;
   const port = opts.port ?? Number(env.PORT ?? 8787);
   // Signs picture paths so <img> works on a private catalogue (see publicMedia).
-  setMediaSecret(dn.store.getState("media_secret") ?? (() => { const s = randomBytes(32).toString("base64url"); dn.store.setState("media_secret", s); return s; })());
+  if (!opts.hosted) setMediaSecret(dn.store.getState("media_secret") ?? (() => { const s = randomBytes(32).toString("base64url"); dn.store.setState("media_secret", s); return s; })());
 
   /**
    * Writes. Never for another website's page: with no password set everyone is
@@ -120,12 +132,14 @@ export function createApp(opts: AppOptions): Server {
 
   const app: App = {
     dn, env, port,
+    hosted: opts.hosted,
     settings: opts.settings ?? new Settings(env, new Set(Object.keys(env).filter((k) => env[k] !== undefined))),
     tunnel: opts.tunnel ?? new Tunnel(port),
     plugins: opts.plugins ?? [],
     envFile: opts.envFile,
     chats: opts.chats,
-    indexHtml: asset("index.html", env).toString("utf8"),
+    // A visitor who isn't signed in can't ask /api/ui; the page reads the sign-in address from here instead.
+    indexHtml: hostedPage(asset("index.html", env).toString("utf8"), opts.hosted),
     /** Icons are public even in private mode: the browser asks for them before any token. */
     assets: {
       "/favicon.svg": [asset("favicon.svg", env), "image/svg+xml"],
@@ -142,7 +156,7 @@ export function createApp(opts: AppOptions): Server {
     authorized, settingsShape, throttled, miss,
   };
 
-  const server = createServer(async (req, res) => {
+  return async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const path = url.pathname;
     const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);
@@ -184,8 +198,13 @@ export function createApp(opts: AppOptions): Server {
       console.error(`[http] ${req.method} ${path}:`, err);
       if (!res.headersSent) send(res, 500, { error: "internal error" });
     }
-  });
-  return server;
+  };
+}
+
+function hostedPage(html: string, hosted: AppOptions["hosted"]): string {
+  if (!hosted) return html;
+  const attr = hosted.signIn.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
+  return html.replace("<head>", `<head>\n<meta name="driftnet-sign-in" content="${attr}">`);
 }
 
 function methodMatches(r: Route, method: string): boolean {

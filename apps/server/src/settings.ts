@@ -132,15 +132,23 @@ export interface SettingsView {
 export class Settings {
   readonly file: string;
 
-  /** `locked`: keys the process environment already sets (systemd, Docker, the shell) — the file can't override them. */
-  constructor(private readonly env: NodeJS.ProcessEnv, private readonly locked: ReadonlySet<string>) {
+  /**
+   * `locked`: keys the process environment already sets (systemd, Docker, the shell) — the file can't override them.
+   * `allowed`: when given, the only keys this page shows or changes (driftnet cloud: the platform owns the rest).
+   */
+  constructor(private readonly env: NodeJS.ProcessEnv, private readonly locked: ReadonlySet<string>, private readonly allowed?: ReadonlySet<string>) {
     this.file = join(driftnetHome(env), ".env");
+  }
+
+  private shown(): readonly Setting[] {
+    const allowed = this.allowed;
+    return allowed ? SETTINGS.filter((s) => allowed.has(s.key)) : SETTINGS;
   }
 
   view(): SettingsView {
     return {
       file: this.file,
-      settings: SETTINGS.map((s) => ({
+      settings: this.shown().map((s) => ({
         key: s.key,
         group: s.group,
         // A secret never leaves the server; the page only learns whether it is set.
@@ -162,7 +170,7 @@ export class Settings {
   update(changes: Record<string, unknown>, check?: (next: NodeJS.ProcessEnv) => void): string[] {
     const next = new Map<string, string | null>();
     for (const [key, raw] of Object.entries(changes)) {
-      const s = SETTINGS.find((x) => x.key === key);
+      const s = this.shown().find((x) => x.key === key);
       if (!s) throw new SettingsError(`${key} can't be changed here`);
       if (this.locked.has(key)) throw new SettingsError(`${key} is set by the environment driftnet runs in; change it there`);
       if (raw !== null && typeof raw !== "string") throw new SettingsError(`${key} must be text`);

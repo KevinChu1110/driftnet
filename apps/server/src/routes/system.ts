@@ -75,16 +75,18 @@ export const routes: Route[] = [
   { method: "GET", pattern: "/api/categories", access: "read", handler: ({ send, app }) => send(200, app.dn.categories) },
   {
     method: "GET", pattern: "/api/ui", access: "read",
-    handler: ({ req, send, app: { dn, env, envFile, port } }) => {
+    handler: ({ req, send, app: { dn, env, envFile, port, hosted } }) => {
       // Folder names in every locale, for clients that switch language themselves (web page, extension).
       const categories = Object.fromEntries(
         dn.store.folders().map((f) => [f.id, Object.fromEntries(LOCALES.map((l) => [l, dn.folderLabel(f.id, l)]))]),
       );
       // First run: nothing configured yet, so the page opens the settings to get started.
-      const setup = !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
+      // Never on driftnet cloud: the platform picks the model, there is nothing to set up.
+      const setup = !hosted && !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
       return send(200, {
         locale: resolveLocale(), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
         port, summaries: dn.engines.summarizer !== "off",
+        ...(hosted ? { hosted } : {}),
       });
     },
   },

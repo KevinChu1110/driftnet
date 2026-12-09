@@ -65,6 +65,11 @@ export class Pipeline {
 
   constructor(private readonly opts: PipelineOptions) {}
 
+  /** A link or a refresh is being worked on: closing the store now would break it. */
+  get busy(): boolean {
+    return this.inflight.size > 0 || this.refreshing.size > 0;
+  }
+
   private done(item: Item, event: "item.added" | "item.updated"): void {
     try { this.onItem?.(item, event); } catch (err) { console.warn(`[driftnet] item hook failed: ${(err as Error).message}`); }
   }

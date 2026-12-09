@@ -20,6 +20,7 @@
   "scripts": {
     "dev": "pnpm --filter @driftnet/server dev",
     "start": "pnpm --filter @driftnet/server start",
+    "cloud": "node --import tsx apps/server/src/cloud/main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test packages/core/test/*.test.ts apps/server/test/*.test.ts",
     "service:install": "scripts/service.sh install",
