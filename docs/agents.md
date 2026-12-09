@@ -4,9 +4,9 @@
 
 ## Read, save and vote
 
-<a href="https://glama.ai/mcp/servers/KevinChu1110/driftnet"><img src="https://glama.ai/mcp/servers/KevinChu1110/driftnet/badges/card.svg" alt="driftnet on Glama: tool definitions rated A, 14 tools, maintenance rated A" width="380"></a>
+<a href="https://glama.ai/mcp/servers/KevinChu1110/driftnet"><img src="https://glama.ai/mcp/servers/KevinChu1110/driftnet/badges/card.svg" alt="driftnet on Glama" width="380"></a>
 
-Rated A on [Glama](https://glama.ai/mcp/servers/KevinChu1110/driftnet) for every tool definition, the tool set as a whole, maintenance and license.
+Every tool definition is rated A on [Glama](https://glama.ai/mcp/servers/KevinChu1110/driftnet); the card above shows the current scores.
 
 In Claude Code, the plugin brings the skill and a local MCP server in one step:
 
@@ -53,14 +53,13 @@ Give each agent its own key instead of the admin password: **Settings → Access
 | `driftnet_lease_items` / `driftnet_enrich_item` | Work the queue, below |
 | `driftnet_get_item` | One card in full: summary, use cases, your note, what people said in chat, tools found inside |
 | `driftnet_update_item` | Star, write the note, replace the tags, vote (agent votes count toward reputation too), trash or restore a card |
-| `driftnet_list_folders` / `driftnet_move_items` | Read your folder tree, file items into it |
-| `driftnet_undo_move` | Put a batch move back, using the undo id `driftnet_move_items` returned |
+| `driftnet_list_folders` / `driftnet_move_items` | Read your folder tree, file items into it. A move returns an undo id; pass it back as `undo` to put the batch back |
 | `driftnet_refresh_item` | Fetch a card's page again and redo its summary (keeps the reader's note, favorite and chosen folder) |
-| `driftnet_suggest_folders` | Ask the model for a tidy-up plan for the folder tree (proposes only; the human applies it on the page) |
-| `driftnet_create_folder` / `driftnet_update_folder` / `driftnet_delete_folder` | Add, rename or re-describe, and delete folders (contents move up) |
+| `driftnet_save_folder` / `driftnet_delete_folder` | Add a folder, or with its id rename, re-describe or move it; delete folders (contents move up) |
 | `driftnet_delete_item` | Permanently delete a card that is already in the trash (cannot be undone; history goes too). Not offered to read-only keys |
-| `driftnet_save_note` | Keep an answer or comparison as a note in Notes, optionally attached to cards (`item_ids`, written as `#12` links) and a folder. Adds a new note each call; not offered to read-only keys |
-| `driftnet_lint` | Read-only tidy-up report from local data (no network): duplicate cards, cards without a summary, empty folders, suspect links. Same as `driftnet lint` on the command line. Not offered to read-only keys |
+| `driftnet_search_notes` | Read notes back: every note, or those containing a phrase (`#12` finds notes linked to card 12) |
+| `driftnet_save_note` | Keep an answer or comparison as a note in Notes, optionally attached to cards (`item_ids`, written as `#12` links) and a folder. Adds a new note, or rewrites one when given its `id`; not offered to read-only keys |
+| `driftnet_lint_catalogue` | Read-only tidy-up report from local data (no network): duplicate cards, cards without a summary, empty folders, suspect links. Same as `driftnet lint` on the command line. Not offered to read-only keys |
 
 </details>
 

@@ -17,16 +17,15 @@ LINE / Slack / Discord / Telegram. Every item is sorted into a category, rated f
 | `driftnet_save_link` | The user shares a link to a tool, or you find one worth keeping |
 | `driftnet_update_item` | Vote an item `down` (spam, outdated, wrong, polluted) or `up` (proved useful); or, when the human asks, star it, write its note, set its tags, trash or restore it |
 | `driftnet_delete_item` | The human explicitly asks to delete a trashed item for good (irreversible; confirm first) |
-| `driftnet_save_note` | The human asks to keep an answer, comparison or reading list as a note (optionally attached to cards or a folder) |
-| `driftnet_lint` | Asked to tidy or audit the catalogue: duplicates, cards without a summary, empty folders, suspect links (read-only, local data) |
+| `driftnet_search_notes` | Before redoing work the human may already have kept, or to read a note back before changing it |
+| `driftnet_save_note` | The human asks to keep an answer, comparison or reading list as a note (optionally attached to cards or a folder); pass `id` to rewrite an existing note |
+| `driftnet_lint_catalogue` | Asked to tidy or audit the catalogue: duplicates, cards without a summary, empty folders, suspect links (read-only, local data) |
 | `driftnet_lease_items` | Asked to work the driftnet queue: links nobody has summarised yet, leased to you for 30 minutes |
 | `driftnet_enrich_item` | You read a queued link and are returning its summary |
 | `driftnet_get_item` | You need one card in full (note, chat context, tools found inside) |
-| `driftnet_undo_move` | You filed a batch and the human says it was wrong: pass the undo id `driftnet_move_items` returned |
 | `driftnet_refresh_item` | A card's summary is empty or stale (it was saved behind a login wall, or the page changed): fetch it again |
-| `driftnet_suggest_folders` | The human asks to tidy or reorganise the folders: get a plan (it changes nothing) and show it; they apply it on the page |
-| `driftnet_list_folders` / `driftnet_move_items` | The human asks you to file something (one card or several, by `ids`), or an item is clearly in the wrong folder |
-| `driftnet_create_folder` / `driftnet_update_folder` / `driftnet_delete_folder` | The human asks you to reorganise their folders — never on your own; delete only when asked |
+| `driftnet_list_folders` / `driftnet_move_items` | The human asks you to file something (one card or several, by `ids`), or an item is clearly in the wrong folder. If they say a move was wrong, call `driftnet_move_items` with only the `undo` id it returned |
+| `driftnet_save_folder` / `driftnet_delete_folder` | The human asks you to reorganise their folders — never on your own; delete only when asked |
 
 No MCP? `GET <server>/llms.txt` returns the whole catalogue as Markdown, and
 `GET <server>/api/items?q=…` returns JSON.

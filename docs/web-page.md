@@ -50,7 +50,6 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   and **Restore** puts one back as a new change, so a restore can be undone too. Anyone who can read the
   card can see its history (the old text of your private note is shown to the admin only); restoring needs
   write access and passes the same checks as a normal edit. **Forget history** (admin) erases one card's list.
-  An agent can do the same with `restore_version` on `driftnet_update_item`.
 - **Notes.** 📝 on any card for your own note (tried it? needs a GPU?). What people wrote with the link
   in chat shows on the card too (💬), and both are searchable. **📝 Notes** in the sidebar holds
   free-standing Markdown notes; `#12` links card 12.
