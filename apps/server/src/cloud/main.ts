@@ -5,6 +5,7 @@ import { setMediaSecret } from "@driftnet/core";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
+import { socialProviders } from "./social.ts";
 import { startCloudTelegram } from "./telegram.ts";
 import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./tenants.ts";
 
@@ -22,6 +23,8 @@ import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./te
  *   DRIFTNET_CLOUD_MEDIA_MB    picture cache per account (default 100)
  *   DRIFTNET_CLOUD_TELEGRAM_TOKEN  the platform's shared Telegram bot (@BotFather; turn privacy mode off for groups)
  *   DRIFTNET_CLOUD_TELEGRAM_API    a self-hosted Bot API server (default https://api.telegram.org)
+ *   DRIFTNET_CLOUD_GOOGLE_CLIENT_ID / _SECRET  "Continue with Google" (callback <apex>/auth/google/callback)
+ *   DRIFTNET_CLOUD_GITHUB_CLIENT_ID / _SECRET  "Continue with GitHub" (callback <apex>/auth/github/callback)
  *
  * Put a TLS-terminating proxy for <domain> and *.<domain> in front (Caddy, Cloudflare). On the same
  * machine its X-Forwarded-For is believed; behind Cloudflare set DRIFTNET_TRUST_PROXY=cloudflare.
@@ -55,8 +58,9 @@ if (mailer === consoleMailer) console.warn("⚠️  no RESEND_API_KEY / DRIFTNET
 const aiDaily = Number(env.DRIFTNET_CLOUD_AI_DAILY ?? 0);
 const tenantUrl = (handle: string) => `${scheme}://${handle}.${domain}`;
 // One bot for every account; chats are tied to accounts with /link (see cloud/telegram.ts).
+const social = socialProviders(env);
 const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) }) : undefined;
-const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, telegram, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
+const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, telegram, social, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
 // A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;

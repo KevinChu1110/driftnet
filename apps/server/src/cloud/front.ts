@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { withMediaScope } from "@driftnet/core";
 import { clientIp } from "../access.ts";
@@ -6,6 +6,7 @@ import { FRONT, type FrontMark, type RequestHandler } from "../app.ts";
 import { readBody } from "../route.ts";
 import { ControlDb, emailOk, handleProblem, LINK_MINUTES, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
 import type { Mailer } from "./mail.ts";
+import { randomToken, type SocialProvider } from "./social.ts";
 import { PoolFull, type TenantPool } from "./tenants.ts";
 
 /**
@@ -32,6 +33,9 @@ import { PoolFull, type TenantPool } from "./tenants.ts";
 export const COOKIE = "dn_session";
 /** Set on the browser that asked for a sign-in link (apex only, as long as the link lives). */
 export const LOGIN_COOKIE = "dn_login";
+/** A Google or GitHub sign-in under way: which provider, its state and PKCE verifier, where to land. */
+export const SOCIAL_COOKIE = "dn_social";
+const SOCIAL_MINUTES = 10;
 
 /** Never reach a catalogue in the cloud: they change the server, not the catalogue (later phases bring safe versions). */
 export function blockedInCloud(method: string, path: string): boolean {
@@ -57,6 +61,8 @@ export interface FrontOptions {
   env?: NodeJS.ProcessEnv;
   /** A new account was made (its plan, AI allowance and so on are set here). */
   onSignUp?: (user: User) => void;
+  /** Google / GitHub sign-in, for the providers this server has keys for. */
+  social?: SocialProvider[];
   /** The platform's shared Telegram bot, when one runs: its @name for the link instructions. */
   telegram?: { readonly username: string | undefined };
 }
@@ -89,6 +95,20 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     // Host-only on the apex: no catalogue subdomain ever sees it.
     `${LOGIN_COOKIE}=${value}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${scheme === "https" ? "; Secure" : ""}`;
 
+  const social = opts.social ?? [];
+  const buttons = social.map((p) => ({ id: p.id, name: p.name }));
+  const socialCookie = (value: string, maxAge: number) =>
+    `${SOCIAL_COOKIE}=${value}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${scheme === "https" ? "; Secure" : ""}`;
+
+  /** Signs the browser in to `account` (ending any other session it had) and sends it to its catalogue. */
+  function signedIn(req: IncomingMessage, account: User, next: string | null, cookies: string[] = []): Reply {
+    const token = control.createSession(account.id);
+    // Two accounts' sessions in one browser would only confuse.
+    const old = sessionOf(req);
+    if (old) control.endSession(old);
+    return { ...redirect(tenantUrl(account.handle) + (safeNext(next) ?? "")), multiHeaders: { "set-cookie": [cookieHeader(token, SESSION_DAYS * 86_400), loginCookie("", 0), ...cookies] } };
+  }
+
   /** POSTs to the apex must come from the apex's own page: no signing a victim into the attacker's account. */
   const sameApex = (req: IncomingMessage) => {
     const origin = req.headers.origin;
@@ -104,7 +124,64 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     if (path === "/" && method === "GET") {
       const next = safeNext(url.searchParams.get("next"));
       if (user) return redirect(tenantUrl(user.handle) + (next ?? ""));
-      return page(signInPage({ domain, next }));
+      return page(signInPage({ domain, next, social: buttons }));
+    }
+
+    // Google / GitHub: start, then the provider sends the browser back with a code.
+    const sm = /^\/auth\/(google|github)\/(start|callback)$/.exec(path);
+    if (sm && method === "GET") {
+      const p = social.find((x) => x.id === sm[1]);
+      if (!p) return page(message("Not found."), 404);
+      const redirectUri = `${apex}/auth/${p.id}/callback`;
+      if (sm[2] === "start") {
+        if (!limits.allow(`social:${addressKey(clientIp(req, env))}`, 30)) return page(message("Too many sign-ins from here. Try again in an hour."), 429);
+        const state = randomToken();
+        const verifier = randomToken();
+        const next = safeNext(url.searchParams.get("next")) ?? "";
+        return redirect(p.authorizeUrl({ state, verifier, redirectUri }), { "set-cookie": socialCookie(`${p.id}.${state}.${verifier}.${Buffer.from(next).toString("base64url")}`, SOCIAL_MINUTES * 60) });
+      }
+      const clear = socialCookie("", 0);
+      const fail = (text: string): Reply => ({ ...page(message(text), 400), headers: { "set-cookie": clear } });
+      // The state must be the one this browser was given: otherwise someone could land a victim in the attacker's account.
+      const [pid, state, verifier, nextB64] = (parseCookies(req.headers.cookie)[SOCIAL_COOKIE] ?? "").split(".");
+      if (pid !== p.id || !state || !verifier || !sameText(state, url.searchParams.get("state") ?? "")) return fail("This sign-in has expired. Start again from the sign-in page.");
+      const code = url.searchParams.get("code");
+      if (!code) return fail(`${p.name} didn't sign you in.`);
+      const raw = await p.emailFor({ code, verifier, redirectUri }).catch((err) => { console.warn(`[cloud] ${p.id} sign-in:`, (err as Error).message); return null; });
+      const email = raw ? normalizeEmail(raw) : "";
+      if (!emailOk(email)) return fail(`${p.name} didn't give a verified email address. Use the emailed sign-in link instead.`);
+      const next = safeNext(Buffer.from(nextB64 ?? "", "base64url").toString("utf8"));
+      const existing = control.userByEmail(email);
+      if (existing) return signedIn(req, existing, next, [clear]);
+      // A new address: pick a name. The pending sign-up is an ordinary login code, tied to this browser.
+      const browser = randomBytes(24).toString("base64url");
+      const pending = control.createLoginCode(email, null, browser, next);
+      return { ...page(namePage({ code: pending, email, domain })), multiHeaders: { "set-cookie": [clear, loginCookie(browser, LOGIN_MINUTES * 60)] } };
+    }
+
+    if (path === "/auth/name" && method === "POST") {
+      if (!sameApex(req)) return page(message("Start again from the sign-in page."), 403);
+      const form = new URLSearchParams(await readBody(req, 4096));
+      const code = form.get("code") ?? "";
+      const handle = (form.get("handle") ?? "").trim().toLowerCase();
+      const found = control.peekLoginCode(code, parseCookies(req.headers.cookie)[LOGIN_COOKIE]);
+      if (!found || !found.sameBrowser || found.handle) return page(message("This sign-up has expired. Start again from the sign-in page."), 400);
+      const existing = control.userByEmail(found.email);
+      if (!existing) {
+        // The address is proven here, so saying a name is taken tells nothing new (names are public addresses).
+        const problem = handleProblem(handle) ?? (control.userByHandle(handle) ? "that one is taken" : null);
+        if (problem) return page(namePage({ code, email: found.email, domain, handle, error: `Name: ${problem}.` }), 400);
+      }
+      const used = control.consumeLoginCode(code);
+      if (!used) return page(message("This sign-up has expired. Start again from the sign-in page."), 400);
+      let account = control.userByEmail(used.email);
+      if (!account) {
+        if (control.userByHandle(handle)) return page(message("That name was taken in the meantime. Start again with another one."), 409);
+        account = control.createUser(used.email, handle);
+        opts.onSignUp?.(account);
+        account = control.userById(account.id)!;
+      }
+      return signedIn(req, account, used.next);
     }
 
     if (path === "/login" && method === "POST") {
@@ -115,9 +192,9 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       // Only what the form itself shows can be wrong on the page. Whether the address has an account,
       // or the name is free, is told by email: the page reads the same either way.
       const next = safeNext(form.get("next"));
-      if (!emailOk(email)) return page(signInPage({ domain, email, handle, next, error: "That email address doesn't look right." }), 400);
+      if (!emailOk(email)) return page(signInPage({ domain, email, handle, next, social: buttons, error: "That email address doesn't look right." }), 400);
       const problem = handle ? handleProblem(handle) : null;
-      if (problem) return page(signInPage({ domain, email, handle, next, error: `Name: ${problem}.` }), 400);
+      if (problem) return page(signInPage({ domain, email, handle, next, social: buttons, error: `Name: ${problem}.` }), 400);
       const ip = addressKey(clientIp(req, env));
       if (!limits.allow(`ip:${ip}`, 20)) return page(message("Too many sign-in links requested from here. Try again in an hour."), 429);
       // Every answer looks the same and sets the same cookie, whatever the address and name turn out to be;
@@ -170,11 +247,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
         opts.onSignUp?.(account);
         account = control.userById(account.id)!;
       }
-      const token = control.createSession(account.id);
-      // The old session (if any) ends: two accounts' sessions in one browser would only confuse.
-      const old = sessionOf(req);
-      if (old) control.endSession(old);
-      return { ...redirect(tenantUrl(account.handle) + (safeNext(found.next) ?? "")), multiHeaders: { "set-cookie": [cookieHeader(token, SESSION_DAYS * 86_400), loginCookie("", 0)] } };
+      return signedIn(req, account, found.next);
     }
 
     // The catalogue page links here: a POST from its own origin would need a form-action exception there.
@@ -358,7 +431,7 @@ function securityHeaders(r: Reply, formAction: string): Record<string, string> {
   };
 }
 
-const CSS = "body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f1115;color:#eef0f3}main{max-width:380px;margin:12vh auto;padding:0 20px}h1{font-size:28px;margin:0 0 24px}form{display:grid;gap:12px}input{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit}button{font:inherit;padding:10px;border:0;border-radius:8px;background:#7c8cff;color:#0b0d12;font-weight:600;cursor:pointer}.err{color:#ff8a8a}.dim{color:#8b93a1;font-size:14px}";
+const CSS = "body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f1115;color:#eef0f3}main{max-width:380px;margin:12vh auto;padding:0 20px}h1{font-size:28px;margin:0 0 24px}form{display:grid;gap:12px}input{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit}button{font:inherit;padding:10px;border:0;border-radius:8px;background:#7c8cff;color:#0b0d12;font-weight:600;cursor:pointer}.err{color:#ff8a8a}.dim{color:#8b93a1;font-size:14px}.social{display:grid;gap:10px}.alt{display:block;text-align:center;padding:10px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit;text-decoration:none;font-weight:600}.or{text-align:center;color:#8b93a1;font-size:14px;margin:16px 0}";
 
 /**
  * Where to land after signing in, on the account's own catalogue: only its OAuth approval page (a
@@ -369,11 +442,19 @@ export function safeNext(raw: string | null | undefined): string | null {
   return /^\/oauth\/authorize\?[^\s\\#]*$/.test(raw) ? raw : null;
 }
 
-function signInPage(v: { email?: string; handle?: string; error?: string; askHandle?: boolean; domain?: string; next?: string | null } = {}): string {
+const sameText = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+function signInPage(v: { email?: string; handle?: string; error?: string; askHandle?: boolean; domain?: string; next?: string | null; social?: { id: string; name: string }[] } = {}): string {
   const handleField = v.askHandle
     ? `<input name="handle" placeholder="your-name" value="${esc(v.handle ?? "")}" autocomplete="off" required pattern="[a-z0-9-]{3,30}"><p class="dim">your-name.${esc((v.domain ?? "").replace(/:\d+$/, ""))}</p>`
     : `<input name="handle" placeholder="your-name (new accounts)" value="${esc(v.handle ?? "")}" autocomplete="off" pattern="[a-z0-9-]{3,30}">`;
-  return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}${v.next ? `<input type="hidden" name="next" value="${esc(v.next)}">` : ""}<button>Email me a sign-in link</button></form>`;
+  const q = v.next ? `?next=${encodeURIComponent(v.next)}` : "";
+  const social = v.social?.length ? `<div class="social">${v.social.map((p) => `<a class="alt" href="/auth/${p.id}/start${esc(q)}">Continue with ${esc(p.name)}</a>`).join("")}</div><p class="or">or</p>` : "";
+  return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}${social}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}${v.next ? `<input type="hidden" name="next" value="${esc(v.next)}">` : ""}<button>Email me a sign-in link</button></form>`;
+}
+
+function namePage(v: { code: string; email: string; domain: string; handle?: string; error?: string }): string {
+  return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}<p class="dim">${esc(v.email)}</p><form method="post" action="/auth/name"><input type="hidden" name="code" value="${esc(v.code)}"><input name="handle" placeholder="your-name" value="${esc(v.handle ?? "")}" autocomplete="off" required autofocus pattern="[a-z0-9-]{3,30}"><p class="dim">your-name.${esc(v.domain.replace(/:\d+$/, ""))}</p><button>Make my driftnet</button></form>`;
 }
 
 function confirmPage(code: string, other: { email: string; handle: string; signedIn: boolean } | null): string {

@@ -11,6 +11,7 @@ import { ControlDb, handleProblem } from "../src/cloud/control.ts";
 import { COOKIE, addressKey, blockedInCloud, createFront, safeNext } from "../src/cloud/front.ts";
 import type { Mailer } from "../src/cloud/mail.ts";
 import { startCloudTelegram } from "../src/cloud/telegram.ts";
+import { challengeOf, socialProviders, type SocialProvider } from "../src/cloud/social.ts";
 import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
 
 const DOMAIN = "cloud.test";
@@ -30,7 +31,7 @@ const call = (port: number, method: string, host: string, path: string, headers:
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 const FORM = { "content-type": "application/x-www-form-urlencoded", origin: APEX };
 
-async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined } } = {}) {
+async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined }; social?: SocialProvider[] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "driftnet-cloud-"));
   const control = new ControlDb(":memory:");
   const platformEnv = opts.platformEnv ?? { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" };
@@ -48,7 +49,7 @@ async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; 
   const sent: { to: string; text: string }[] = [];
   const mailer: Mailer = { async send(to, _s, text) { sent.push({ to, text }); } };
   const onSignUp = (u: { id: string }) => { if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily); };
-  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}) }));
+  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}), ...(opts.social ? { social: opts.social } : {}) }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
   const stop = () => new Promise<void>((ok) => { pool.closeAll(); shell.dn.store.close(); control.close(); server.close(() => ok()); });
@@ -719,6 +720,136 @@ test("cloud: one Telegram bot, each chat tied to the account that linked it", as
   } finally {
     bot.stop();
     tg.close();
+    await c.stop();
+  }
+});
+
+
+/** Fake Google and GitHub: a code names the account it signs in as; PKCE is checked like the real ones. */
+async function fakeProviders() {
+  const codes = new Map<string, { email: string; verified: boolean; challenge: string }>();
+  const tokens = new Map<string, { email: string; verified: boolean }>();
+  const seen: { path: string; form: URLSearchParams }[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+    const path = (req.url ?? "").split("?")[0]!;
+    seen.push({ path, form });
+    const json = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (path.endsWith("/token")) {
+      const c = codes.get(form.get("code") ?? "");
+      if (!c || challengeOf(form.get("code_verifier") ?? "") !== c.challenge || form.get("client_secret") !== "sec") return json(400, { error: "invalid_grant" });
+      codes.delete(form.get("code")!);
+      const t = `tok-${tokens.size}`;
+      tokens.set(t, c);
+      return json(200, { access_token: t, token_type: "bearer" });
+    }
+    const who = tokens.get((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+    if (!who) return json(401, {});
+    if (path === "/google/userinfo") return json(200, { sub: "1", email: who.email, email_verified: who.verified });
+    if (path === "/github/emails") return json(200, [{ email: "public@else.io", primary: false, verified: true }, { email: who.email, primary: true, verified: who.verified }]);
+    json(404, {});
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const providers = socialProviders(
+    { DRIFTNET_CLOUD_GOOGLE_CLIENT_ID: "gid", DRIFTNET_CLOUD_GOOGLE_CLIENT_SECRET: "sec", DRIFTNET_CLOUD_GITHUB_CLIENT_ID: "hid", DRIFTNET_CLOUD_GITHUB_CLIENT_SECRET: "sec" },
+    { googleAuthorize: `${base}/google/auth`, googleToken: `${base}/google/token`, googleUserinfo: `${base}/google/userinfo`,
+      githubAuthorize: `${base}/github/auth`, githubToken: `${base}/github/token`, githubEmails: `${base}/github/emails` },
+  );
+  /** What the provider does when the person signs in: a code bound to the challenge it was sent. */
+  const approve = (authorizeUrl: string, email: string, verified = true) => {
+    const u = new URL(authorizeUrl);
+    const code = `code-${codes.size}-${Math.random()}`;
+    codes.set(code, { email, verified, challenge: u.searchParams.get("code_challenge")! });
+    return { code, state: u.searchParams.get("state")! };
+  };
+  return { providers, approve, seen, close: () => server.close() };
+}
+
+test("cloud: Continue with Google or GitHub, by verified email, state bound to the browser", async () => {
+  const fp = await fakeProviders();
+  const c = await start({ social: fp.providers });
+  try {
+    const home = await call(c.port, "GET", DOMAIN, "/");
+    assert.match(home.body, /Continue with Google/);
+    assert.match(home.body, /Continue with GitHub/);
+
+    // Start: off to Google with a PKCE challenge, the state kept in a host-only cookie on /auth.
+    const go = async (p: string, next = "") => {
+      const r = await call(c.port, "GET", DOMAIN, `/auth/${p}/start${next}`);
+      assert.equal(r.status, 303);
+      const cookie = String(r.headers["set-cookie"]);
+      assert.match(cookie, /^dn_social=[^;]+; Path=\/auth; HttpOnly; SameSite=Lax/);
+      assert.doesNotMatch(cookie, /Domain=/, "never sent to catalogue subdomains");
+      return { url: String(r.headers.location), cookie: cookie.split(";")[0]! };
+    };
+    const g = await go("google");
+    const gu = new URL(g.url);
+    assert.equal(gu.searchParams.get("client_id"), "gid");
+    assert.equal(gu.searchParams.get("redirect_uri"), `${APEX}/auth/google/callback`);
+    assert.equal(gu.searchParams.get("code_challenge_method"), "S256");
+    const back = (p: string, q: { code: string; state: string }, cookie?: string) =>
+      call(c.port, "GET", DOMAIN, `/auth/${p}/callback?code=${encodeURIComponent(q.code)}&state=${encodeURIComponent(q.state)}`, cookie ? { cookie } : {});
+
+    // A callback this browser didn't start (a link someone sends): refused.
+    const forged = fp.approve(g.url, "mallory@x.io");
+    assert.equal((await back("google", forged)).status, 400, "no cookie");
+    const other = await go("google");
+    assert.equal((await back("google", forged, other.cookie)).status, 400, "another sign-in's state");
+
+    // A new address picks a name, from this browser only.
+    const ok1 = fp.approve(g.url, "Gina@X.io");
+    const named = await back("google", ok1, g.cookie);
+    assert.equal(named.status, 200, named.body);
+    assert.match(named.body, /gina@x\.io/);
+    const pending = /name="code" value="([^"]+)"/.exec(named.body)![1]!;
+    const login = /dn_login=([^;]+)/.exec(String(named.headers["set-cookie"]))![1]!;
+    const name = (handle: string, headers: Record<string, string>) => call(c.port, "POST", DOMAIN, "/auth/name", headers, form({ code: pending, handle }));
+    assert.equal((await name("gina", { "content-type": "application/x-www-form-urlencoded" })).status, 403, "no Origin");
+    assert.equal((await name("gina", FORM)).status, 400, "another browser (no dn_login)");
+    await signUp(c.port, c.sent, "taken@x.io", "taken");
+    const taken = await name("taken", { ...FORM, cookie: `dn_login=${login}` });
+    assert.equal(taken.status, 400);
+    assert.match(taken.body, /taken/);
+    const made = await name("gina", { ...FORM, cookie: `dn_login=${login}` });
+    assert.equal(made.status, 303, made.body);
+    assert.equal(made.headers.location, `https://gina.${DOMAIN}`);
+    assert.match(String(made.headers["set-cookie"]), /dn_session=/);
+    assert.equal(c.control.userByEmail("gina@x.io")?.handle, "gina");
+    assert.equal((await name("gina2", { ...FORM, cookie: `dn_login=${login}` })).status, 400, "used once");
+
+    // GitHub with the same address signs in to the same account; the connector's next survives.
+    const next = `/oauth/authorize?client_id=abc&state=s`;
+    const h = await go("github", `?next=${encodeURIComponent(next)}`);
+    assert.equal(new URL(h.url).searchParams.get("scope"), "user:email");
+    const signed = await back("github", fp.approve(h.url, "gina@x.io"), h.cookie);
+    assert.equal(signed.status, 303);
+    assert.equal(signed.headers.location, `https://gina.${DOMAIN}${next}`);
+
+    // An unverified address never signs in (it could be anyone's).
+    const u = await go("github");
+    const unverified = await back("github", fp.approve(u.url, "taken@x.io", false), u.cookie);
+    assert.equal(unverified.status, 400);
+    assert.doesNotMatch(String(unverified.headers["set-cookie"]), /dn_session=/);
+    const gu2 = await go("google");
+    assert.equal((await back("google", fp.approve(gu2.url, "taken@x.io", false), gu2.cookie)).status, 400);
+
+    // A code is good once, and only with this browser's verifier (the fake checks PKCE like Google).
+    const once = await go("google");
+    const q = fp.approve(once.url, "gina@x.io");
+    assert.equal((await back("google", q, once.cookie)).status, 303);
+    assert.equal((await back("google", q, once.cookie)).status, 400);
+
+    // A provider without keys isn't there.
+    const none = await start();
+    try {
+      assert.equal((await call(none.port, "GET", DOMAIN, "/auth/google/start")).status, 404);
+      assert.doesNotMatch((await call(none.port, "GET", DOMAIN, "/")).body, /Continue with/);
+    } finally { await none.stop(); }
+  } finally {
+    fp.close();
     await c.stop();
   }
 });
