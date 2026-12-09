@@ -98,7 +98,7 @@ export default {
     chatsAdvanced: "高级", chatsAdvancedHelp: "限制机器人仅在特定聊天室或频道生效，以及不使用 Socket Mode 的 Slack。",
     chatState: { off: "未连接 — 请在下方粘贴令牌", starting: "连接中…", connected: (n) => n ? `已连接：${n}` : "已连接",
       webhook: (url) => `已就绪 — 消息将发送至 ${url}`, error: (e) => `出错：${e}`, needs: (f) => `还需要填写：${f}`, publicUrl: "你的公开网址" },
-    updates: "更新", account: "账号", signOut: "退出登录", signIn: "登录", tgLink: "绑定聊天", tgSend: "{min} 分钟内把这行发给 {bot}，或直接在 Telegram 打开：", tgOpen: "在 Telegram 打开", tgUnlink: "解除绑定", tgNone: "还没有绑定的聊天。在绑定的聊天里发链接，就会存到这里。", cloudLocked: "这份目录是私人的。如果是你的，请登录；只想浏览的话，输入只读分享码。", bkTitle: "备份", bkHelp: "包含整个目录（卡片、文件夹、笔记、令牌）与设置的 zip 文件。除非勾选，否则不包含密码和密钥。",
+    updates: "更新", account: "账号", signOut: "退出登录", signIn: "登录", plTitle: "方案", plFree: "免费", plOff: "AI 未开启。", plWhat: "Pro 会为摘要、标签和聊天回复开启 AI：每天 {n} 次。", plUpgrade: "升级 Pro", plUsed: "今天 AI：{used} / {max}", plRenews: "{date} 续订", plEnds: "{date} 到期", plManage: "管理订阅", plLate: "付款逾期。Paddle 会再次尝试扣款；更新信用卡即可继续使用 AI。", tgLink: "绑定聊天", tgSend: "{min} 分钟内把这行发给 {bot}，或直接在 Telegram 打开：", tgOpen: "在 Telegram 打开", tgUnlink: "解除绑定", tgNone: "还没有绑定的聊天。在绑定的聊天里发链接，就会存到这里。", cloudLocked: "这份目录是私人的。如果是你的，请登录；只想浏览的话，输入只读分享码。", bkTitle: "备份", bkHelp: "包含整个目录（卡片、文件夹、笔记、令牌）与设置的 zip 文件。除非勾选，否则不包含密码和密钥。",
     bkDownload: "下载备份", bkSecrets: "包含密码和密钥（需再次输入管理员密码）", bkPassword: "管理员密码",
     bkRestoreFile: "从备份文件恢复", bkRestoreHelp: "会先校验备份文件。重启 driftnet 前不会改动现有数据，当前数据会保留为 before-restore 副本。",
     bkChecking: "正在校验备份…", bkNeedPassword: "要包含密码和密钥，请输入管理员密码。", bkMade: "备份已下载。",

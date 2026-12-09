@@ -21,6 +21,20 @@ export interface User {
   aiDaily: number;
 }
 
+export interface Subscription {
+  userId: string;
+  provider: string;
+  customerId: string;
+  subscriptionId: string;
+  /** The provider's word: active, trialing, past_due, paused, canceled. */
+  status: string;
+  periodEnd: string | null;
+  /** Set when it is cancelled at the end of the period (still paid until then). */
+  cancelAt: string | null;
+  /** When the provider says this state began: an older event never overwrites a newer one. */
+  at: string;
+}
+
 export const SESSION_DAYS = 30;
 export const LOGIN_MINUTES = 15;
 export const LINK_MINUTES = 10;
@@ -89,6 +103,18 @@ export class ControlDb {
         expires_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        user_id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        subscription_id TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL,
+        period_end TEXT,
+        cancel_at TEXT,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, seen_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS billing_customers (user_id TEXT PRIMARY KEY, provider TEXT NOT NULL, customer_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ai_usage (
         user_id TEXT NOT NULL,
         day TEXT NOT NULL,
@@ -202,6 +228,45 @@ export class ControlDb {
     return userId
       ? this.db.prepare("DELETE FROM chat_links WHERE platform = ? AND chat_id = ? AND user_id = ?").run(platform, chatId, userId).changes > 0
       : this.db.prepare("DELETE FROM chat_links WHERE platform = ? AND chat_id = ?").run(platform, chatId).changes > 0;
+  }
+
+  // ── billing ──
+
+  /** True the first time an event id is seen; webhooks are delivered at least once. */
+  firstSeenEvent(id: string, now = Date.now()): boolean {
+    return this.db.prepare("INSERT OR IGNORE INTO billing_events (id, seen_at) VALUES (?, ?)").run(id, new Date(now).toISOString()).changes > 0;
+  }
+
+  subscriptionOwner(subscriptionId: string): string | null {
+    return (this.db.prepare("SELECT user_id FROM subscriptions WHERE subscription_id = ?").get(subscriptionId) as { user_id: string } | undefined)?.user_id ?? null;
+  }
+
+  subscriptionOf(userId: string): Subscription | null {
+    const r = this.db.prepare("SELECT * FROM subscriptions WHERE user_id = ?").get(userId) as Record<string, string | null> | undefined;
+    return r ? { userId, provider: r.provider!, customerId: r.customer_id!, subscriptionId: r.subscription_id!, status: r.status!, periodEnd: r.period_end, cancelAt: r.cancel_at, at: r.updated_at! } : null;
+  }
+
+  /** Stores a subscription's state unless a newer one is already stored; returns whether it was. */
+  applySubscription(s: Subscription): boolean {
+    const cur = this.subscriptionOf(s.userId);
+    if (cur && cur.subscriptionId === s.subscriptionId && cur.at > s.at) return false;
+    // A different, older subscription of this account (one that was replaced) doesn't take over again.
+    if (cur && cur.subscriptionId !== s.subscriptionId && cur.at > s.at) return false;
+    this.db.prepare(`INSERT INTO subscriptions (user_id, provider, customer_id, subscription_id, status, period_end, cancel_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET provider = excluded.provider, customer_id = excluded.customer_id, subscription_id = excluded.subscription_id,
+        status = excluded.status, period_end = excluded.period_end, cancel_at = excluded.cancel_at, updated_at = excluded.updated_at`)
+      .run(s.userId, s.provider, s.customerId, s.subscriptionId, s.status, s.periodEnd, s.cancelAt, s.at);
+    return true;
+  }
+
+  customerOf(userId: string, provider: string): string | null {
+    return (this.db.prepare("SELECT customer_id FROM billing_customers WHERE user_id = ? AND provider = ?").get(userId, provider) as { customer_id: string } | undefined)?.customer_id ?? null;
+  }
+
+  setCustomer(userId: string, provider: string, customerId: string): void {
+    this.db.prepare("INSERT INTO billing_customers (user_id, provider, customer_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET provider = excluded.provider, customer_id = excluded.customer_id")
+      .run(userId, provider, customerId);
   }
 
   getState(key: string): string | null {

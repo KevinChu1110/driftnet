@@ -909,7 +909,7 @@
           slack: ["Create an app at api.slack.com, turn on Socket Mode (that makes the xapp- token), add the bot scopes channels:history, groups:history, chat:write and the message events, then install it and copy the xoxb- Bot User OAuth Token.", [["https://api.slack.com/apps", "Slack apps"]]],
           line: ["In LINE Developers, create a Messaging API channel: the Channel secret is under Basic settings, the access token under Messaging API. LINE has to reach driftnet from the internet, so it needs a public URL; set the webhook to that URL + /webhooks/line.", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/online.md", "Putting it online"]]],
         },
-        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
+        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
         bkDownload: "Download backup", bkSecrets: "Include passwords and keys (enter the admin password again)", bkPassword: "Admin password",
         bkRestoreFile: "Restore from a backup file", bkRestoreHelp: "The backup is checked first. Nothing changes until you restart driftnet; your current data is kept next to it as a before-restore copy.",
         bkChecking: "Checking the backup…", bkNeedPassword: "Type the admin password to include passwords and keys.", bkMade: "Backup downloaded.",
@@ -1804,7 +1804,7 @@
       const yes = (b) => (b ? "✓" : "—");
       const accessStatus = `<p class="set-status">${esc(st.accessStatus(yes(a.passwordSet), yes(a.readKey), a.tunnel.running ? a.tunnel.url : "—"))}</p>`;
       server = {
-        general: account + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
+        general: account + (hosted ? `<div id="plan-panel"></div>` : "") + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
         access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : "") +
           (hosted ? `<div id="tg-panel"></div>` : ""),
         ai: `<p class="set-status" id="st-status">${esc(st.status(serverSettings.engines))}</p>` + aiPanel(serverSettings, field) +
@@ -1832,7 +1832,7 @@
     detectedAi = [];
     placeAi();
     if (serverSettings && tab === "ai" && !uiInfo?.hosted) probeLocalAi();
-    if (uiInfo?.hosted) loadChats();
+    if (uiInfo?.hosted) { loadChats(); loadPlan(); }
     $("st-cancel").textContent = t.cancel;
     $("st-save").textContent = st.save;
     // Re-drawn while open (after saving a chat token): keep who opened it.
@@ -2182,6 +2182,35 @@
         <button class="btn primary" type="button" id="pr-create">${esc(st.pairCreate)}</button></div>
       <div id="pair-out" class="pair-out" aria-live="polite"></div></fieldset>`;
   }
+  /** driftnet cloud: the account's plan. AI is the only thing it buys. */
+  async function loadPlan() {
+    const box = $("plan-panel");
+    if (!box) return;
+    const st = T().st;
+    const p = await fetch("/_cloud/billing").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!p || (!p.available && !p.paid)) { box.innerHTML = ""; return; }
+    const date = (iso) => new Date(iso).toLocaleDateString(locale);
+    const body = p.paid
+      ? `<div class="set-row"><b>Pro</b> · ${esc(st.plUsed.replace("{used}", String(p.aiUsedToday)).replace("{max}", String(p.aiDaily)))}</div>
+        ${p.status === "past_due" ? `<small class="dlg-error">${esc(st.plLate)}</small>` : ""}
+        ${p.cancelAt ? `<small>${esc(st.plEnds.replace("{date}", date(p.cancelAt)))}</small>` : p.periodEnd ? `<small>${esc(st.plRenews.replace("{date}", date(p.periodEnd)))}</small>` : ""}
+        <div><button class="btn" type="button" id="plan-manage">${esc(st.plManage)}</button></div>`
+      : `<div class="set-row"><b>${esc(st.plFree)}</b> · ${esc(st.plOff)}</div>
+        <small>${esc(st.plWhat.replace("{n}", String(p.proAiDaily)))}</small>
+        <div><button class="btn primary" type="button" id="plan-upgrade">${esc(st.plUpgrade)}</button>
+        ${p.status ? `<button class="btn" type="button" id="plan-manage">${esc(st.plManage)}</button>` : ""}</div>`;
+    box.innerHTML = `<fieldset class="set-group"><legend>${esc(st.plTitle)}</legend>${body}<small class="dlg-error" id="plan-err" aria-live="polite"></small></fieldset>`;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !["plan-upgrade", "plan-manage"].includes(b.id)) return;
+    b.disabled = true;
+    const r = await fetch(b.id === "plan-upgrade" ? "/_cloud/billing/checkout" : "/_cloud/billing/portal", { method: "POST" })
+      .then(async (x) => ({ ok: x.ok, body: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, body: {} }));
+    b.disabled = false;
+    if (r.ok && r.body.url) location.href = r.body.url;
+    else if ($("plan-err")) $("plan-err").textContent = r.body.error || "";
+  });
   /** driftnet cloud: chats tied to this account through the platform's shared Telegram bot. */
   async function loadChats() {
     const box = $("tg-panel");

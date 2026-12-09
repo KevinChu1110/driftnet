@@ -7,6 +7,7 @@ import { readBody } from "../route.ts";
 import { ControlDb, emailOk, handleProblem, LINK_MINUTES, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
 import type { Mailer } from "./mail.ts";
 import { randomToken, type SocialProvider } from "./social.ts";
+import { applyPaddleEvent, paying, verifyPaddleSignature, type Paddle } from "./billing.ts";
 import { PoolFull, type TenantPool } from "./tenants.ts";
 
 /**
@@ -61,6 +62,15 @@ export interface FrontOptions {
   env?: NodeJS.ProcessEnv;
   /** A new account was made (its plan, AI allowance and so on are set here). */
   onSignUp?: (user: User) => void;
+  /** Paying for AI through Paddle, when it is set up. */
+  billing?: {
+    paddle: Paddle;
+    webhookSecret: string;
+    /** Paddle.js client-side token for the /pay page. */
+    clientToken: string;
+    /** Model calls a day while a subscription is paid. */
+    proAiDaily: number;
+  };
   /** Google / GitHub sign-in, for the providers this server has keys for. */
   social?: SocialProvider[];
   /** The platform's shared Telegram bot, when one runs: its @name for the link instructions. */
@@ -157,6 +167,39 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       const browser = randomBytes(24).toString("base64url");
       const pending = control.createLoginCode(email, null, browser, next);
       return { ...page(namePage({ code: pending, email, domain })), multiHeaders: { "set-cookie": [clear, loginCookie(browser, LOGIN_MINUTES * 60)] } };
+    }
+
+    // Paddle's webhooks: signed, so no Origin; the signature is the only proof it is Paddle.
+    if (path === "/billing/paddle/webhook" && method === "POST") {
+      if (!opts.billing) return page(message("Not found."), 404);
+      const raw = await readBody(req, 1_000_000);
+      if (!verifyPaddleSignature(String(req.headers["paddle-signature"] ?? ""), raw, opts.billing.webhookSecret)) {
+        return { status: 401, type: "text/plain; charset=utf-8", body: "bad signature" };
+      }
+      let event: unknown;
+      try { event = JSON.parse(raw); } catch { return { status: 400, type: "text/plain; charset=utf-8", body: "bad json" }; }
+      const what = applyPaddleEvent(control, event, opts.billing.proAiDaily);
+      if (what !== "ignored" && what !== "duplicate") console.log(`[cloud] paddle ${(event as { event_type?: string }).event_type}: ${what}`);
+      return { status: 200, type: "text/plain; charset=utf-8", body: "ok" };
+    }
+
+    // Paddle's checkout opens here (?_ptxn=…): the only page that loads Paddle.js, so no catalogue page has to allow it.
+    if (path === "/pay" && method === "GET") {
+      if (!opts.billing) return page(message("Not found."), 404);
+      const nonce = randomBytes(16).toString("base64");
+      const back = user ? `${tenantUrl(user.handle)}/#settings` : apex;
+      const init = JSON.stringify({ token: opts.billing.clientToken, sandbox: !!opts.billing.paddle.opts.sandbox, back });
+      const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>driftnet</title><style nonce="${nonce}">${CSS}</style></head><body><main><h1>driftnet</h1><p class="dim" id="msg">Opening the checkout…</p><p><a class="alt" href="${esc(back)}">Back to driftnet</a></p></main>
+<script nonce="${nonce}" src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script nonce="${nonce}">(function(){var c=${init.replace(/</g, "\\u003c")};if(!window.Paddle){document.getElementById("msg").textContent="The checkout didn't load. Try again in a moment.";return}
+if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,eventCallback:function(e){if(e.name==="checkout.completed"){document.getElementById("msg").textContent="Paid. Your AI turns on in a moment.";setTimeout(function(){location.href=c.back},2500)}if(e.name==="checkout.closed"){location.href=c.back}}})})();</script></body></html>`;
+      return {
+        status: 200, body,
+        headers: {
+          "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}' https://cdn.paddle.com; style-src 'nonce-${nonce}' 'unsafe-inline' https://cdn.paddle.com; img-src https: data:; font-src https: data:; frame-src https://*.paddle.com; connect-src https://*.paddle.com https://cdn.paddle.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`,
+          "cache-control": "no-store",
+        },
+      };
     }
 
     if (path === "/auth/name" && method === "POST") {
@@ -269,6 +312,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     const method = req.method ?? "GET";
     // Changes only from the catalogue's own page: a sibling subdomain is same-site and would carry the cookie.
     if (method !== "GET" && req.headers.origin !== tenantUrl(owner.handle)) return json(403, { error: "send this from your driftnet page" });
+    if (path.startsWith("/_cloud/billing")) return billingRoute(path, method, owner, json);
     const bot = opts.telegram?.username ?? null;
     if (path === "/_cloud/chats" && method === "GET") {
       return json(200, { telegram: { bot, chats: control.chatsOf(owner.id).filter((c) => c.platform === "telegram") } });
@@ -280,6 +324,47 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
     }
     const m = /^\/_cloud\/chats\/telegram\/(-?\d{1,20})$/.exec(path);
     if (m && method === "DELETE") return json(control.unlinkChat("telegram", m[1]!, owner.id) ? 200 : 404, { ok: true });
+    return json(404, { error: "not found" });
+  }
+
+  /** /_cloud/billing: the account's plan, a checkout, Paddle's page for managing it. */
+  async function billingRoute(path: string, method: string, owner: User, json: (status: number, body: unknown) => Reply): Promise<Reply> {
+    const b = opts.billing;
+    const sub = control.subscriptionOf(owner.id);
+    const account = control.userById(owner.id)!;
+    if (path === "/_cloud/billing" && method === "GET") {
+      return json(200, {
+        available: !!b,
+        paid: paying(sub?.status),
+        status: sub?.status ?? null,
+        periodEnd: sub?.periodEnd ?? null,
+        cancelAt: sub?.cancelAt ?? null,
+        aiDaily: account.aiDaily,
+        aiUsedToday: control.aiUsedToday(owner.id),
+        proAiDaily: b?.proAiDaily ?? 0,
+      });
+    }
+    if (!b) return json(404, { error: "payments aren't set up on this server" });
+    if (!limits.allow(`billing:${owner.id}`, 20)) return json(429, { error: "too many tries; wait a while" });
+    try {
+      if (path === "/_cloud/billing/checkout" && method === "POST") {
+        if (paying(sub?.status)) return json(409, { error: "already subscribed" });
+        let customer = control.customerOf(owner.id, "paddle");
+        if (!customer) {
+          customer = await b.paddle.customerFor(account.email);
+          control.setCustomer(owner.id, "paddle", customer);
+        }
+        return json(200, { url: await b.paddle.checkout({ userId: owner.id, customerId: customer, payUrl: `${apex}/pay` }) });
+      }
+      if (path === "/_cloud/billing/portal" && method === "POST") {
+        const customer = sub?.customerId || control.customerOf(owner.id, "paddle");
+        if (!customer) return json(404, { error: "no subscription yet" });
+        return json(200, { url: await b.paddle.portal(customer, sub?.subscriptionId ?? null) });
+      }
+    } catch (err) {
+      console.error("[cloud] billing:", (err as Error).message);
+      return json(502, { error: "the payment service didn't answer; try again" });
+    }
     return json(404, { error: "not found" });
   }
 

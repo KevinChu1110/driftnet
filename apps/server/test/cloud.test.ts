@@ -12,6 +12,8 @@ import { COOKIE, addressKey, blockedInCloud, createFront, safeNext } from "../sr
 import type { Mailer } from "../src/cloud/mail.ts";
 import { startCloudTelegram } from "../src/cloud/telegram.ts";
 import { challengeOf, socialProviders, type SocialProvider } from "../src/cloud/social.ts";
+import { Paddle } from "../src/cloud/billing.ts";
+import { createHmac } from "node:crypto";
 import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
 
 const DOMAIN = "cloud.test";
@@ -31,7 +33,7 @@ const call = (port: number, method: string, host: string, path: string, headers:
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 const FORM = { "content-type": "application/x-www-form-urlencoded", origin: APEX };
 
-async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined }; social?: SocialProvider[] } = {}) {
+async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined }; social?: SocialProvider[]; billing?: NonNullable<Parameters<typeof createFront>[0]["billing"]> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "driftnet-cloud-"));
   const control = new ControlDb(":memory:");
   const platformEnv = opts.platformEnv ?? { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" };
@@ -49,7 +51,7 @@ async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; 
   const sent: { to: string; text: string }[] = [];
   const mailer: Mailer = { async send(to, _s, text) { sent.push({ to, text }); } };
   const onSignUp = (u: { id: string }) => { if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily); };
-  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}), ...(opts.social ? { social: opts.social } : {}) }));
+  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}), ...(opts.social ? { social: opts.social } : {}), ...(opts.billing ? { billing: opts.billing } : {}) }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
   const stop = () => new Promise<void>((ok) => { pool.closeAll(); shell.dn.store.close(); control.close(); server.close(() => ok()); });
@@ -850,6 +852,134 @@ test("cloud: Continue with Google or GitHub, by verified email, state bound to t
     } finally { await none.stop(); }
   } finally {
     fp.close();
+    await c.stop();
+  }
+});
+
+
+/** A fake Paddle API: customers (409 naming the existing one, like Paddle), transactions, portal sessions. */
+async function fakePaddle() {
+  const customers = new Map<string, string>();
+  const transactions: any[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    const json = (status: number, b: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(b)); };
+    if (req.headers.authorization !== "Bearer pdl_key") return json(403, { error: { code: "forbidden" } });
+    if (req.url === "/customers") {
+      const id = customers.get(body.email);
+      if (id) return json(409, { error: { code: "customer_already_exists", detail: `customer email conflicts with customer of id ${id}` } });
+      const made = `ctm_${customers.size + 1}abc`;
+      customers.set(body.email, made);
+      return json(201, { data: { id: made } });
+    }
+    if (req.url === "/transactions") {
+      transactions.push(body);
+      return json(201, { data: { id: `txn_${transactions.length}`, checkout: { url: `${body.checkout.url}?_ptxn=txn_${transactions.length}` } } });
+    }
+    const portal = /^\/customers\/([^/]+)\/portal-sessions$/.exec(req.url ?? "");
+    if (portal) return json(201, { data: { urls: { general: { overview: `https://customer-portal.paddle.com/${portal[1]}` } } } });
+    json(404, {});
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const paddle = new Paddle({ apiKey: "pdl_key", priceId: "pri_pro", apiBase: `http://127.0.0.1:${(server.address() as { port: number }).port}` });
+  return { paddle, customers, transactions, close: () => server.close() };
+}
+
+const WEBHOOK_SECRET = "pdl_ntfset_secret";
+const signed = (body: string, secret = WEBHOOK_SECRET, ts = Math.floor(Date.now() / 1000)) =>
+  `ts=${ts};h1=${createHmac("sha256", secret).update(`${ts}:${body}`).digest("hex")}`;
+
+test("cloud: Paddle checkout per account, signed webhooks turn AI on and off", async () => {
+  const fp = await fakePaddle();
+  const c = await start({ billing: { paddle: fp.paddle, webhookSecret: WEBHOOK_SECRET, clientToken: "test_tok", proAiDaily: 200 } });
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const bob = await signUp(c.port, c.sent, "b@x.io", "bob");
+    const A = `alice.${DOMAIN}`;
+    const aliceId = c.control.userByHandle("alice")!.id;
+    const bobId = c.control.userByHandle("bob")!.id;
+    const plan = async () => JSON.parse((await call(c.port, "GET", A, "/_cloud/billing", { cookie: alice })).body);
+    assert.deepEqual({ ...(await plan()), aiUsedToday: 0 }, { available: true, paid: false, status: null, periodEnd: null, cancelAt: null, aiDaily: 0, aiUsedToday: 0, proAiDaily: 200 });
+
+    // Checkout: from the owner's page only; one Paddle customer per account; the account goes in custom_data.
+    const checkout = (headers: Record<string, string>) => call(c.port, "POST", A, "/_cloud/billing/checkout", headers);
+    assert.equal((await checkout({ cookie: alice })).status, 403);
+    const first = await checkout({ cookie: alice, origin: `https://${A}` });
+    assert.equal(first.status, 200, first.body);
+    assert.equal(JSON.parse(first.body).url, `${APEX}/pay?_ptxn=txn_1`);
+    assert.equal((await checkout({ cookie: alice, origin: `https://${A}` })).status, 200);
+    assert.equal(fp.customers.size, 1, "the customer is made once");
+    assert.deepEqual(fp.transactions[0].custom_data, { user_id: aliceId });
+    assert.equal(fp.transactions[0].customer_id, fp.transactions[1].customer_id);
+    assert.deepEqual(fp.transactions[0].items, [{ price_id: "pri_pro", quantity: 1 }]);
+
+    // Webhooks: only Paddle's signature counts, and only a fresh one.
+    const hook = (event: unknown, sig?: string) => {
+      const body = JSON.stringify(event);
+      return call(c.port, "POST", DOMAIN, "/billing/paddle/webhook", { "content-type": "application/json", "paddle-signature": sig ?? signed(body) }, body);
+    };
+    const sub = (id: string, status: string, at: string, user = aliceId, extra: Record<string, unknown> = {}) => ({
+      event_id: `evt_${Math.random()}`, event_type: `subscription.${status === "active" ? "activated" : "updated"}`, occurred_at: at,
+      data: { id: "sub_1", status, customer_id: "ctm_1abc", custom_data: { user_id: user }, current_billing_period: { ends_at: "2027-01-09T00:00:00Z" }, ...extra },
+    });
+    const ev = sub("sub_1", "active", "2026-12-09T10:00:00Z");
+    assert.equal((await hook(ev, signed(JSON.stringify(ev), "wrong"))).status, 401, "wrong secret");
+    assert.equal((await hook(ev, signed(JSON.stringify(ev), WEBHOOK_SECRET, Math.floor(Date.now() / 1000) - 3600))).status, 401, "an hour old");
+    assert.equal(c.control.userById(aliceId)!.aiDaily, 0);
+    assert.equal((await hook(ev)).status, 200);
+    assert.equal(c.control.userById(aliceId)!.aiDaily, 200, "paid: AI on");
+    assert.equal(c.control.userById(bobId)!.aiDaily, 0);
+    const now = await plan();
+    assert.equal(now.paid, true);
+    assert.equal(now.periodEnd, "2027-01-09T00:00:00Z");
+    assert.equal((await checkout({ cookie: alice, origin: `https://${A}` })).status, 409, "no second subscription");
+
+    // Delivered twice, or out of order: the newest state stands.
+    assert.equal((await hook(ev)).status, 200);
+    await hook(sub("sub_1", "canceled", "2026-12-09T09:00:00Z"));
+    assert.equal(c.control.userById(aliceId)!.aiDaily, 200, "an older event doesn't undo a newer one");
+    // A later event naming another account in custom_data can't move alice's subscription to bob.
+    await hook(sub("sub_1", "active", "2026-12-09T11:00:00Z", bobId));
+    assert.equal(c.control.userById(bobId)!.aiDaily, 0);
+    assert.equal(c.control.subscriptionOwner("sub_1"), aliceId);
+
+    // Cancelled at period end: still paid until then; then cancelled: AI off.
+    await hook(sub("sub_1", "active", "2026-12-10T00:00:00Z", aliceId, { scheduled_change: { action: "cancel", effective_at: "2027-01-09T00:00:00Z" } }));
+    assert.equal((await plan()).cancelAt, "2027-01-09T00:00:00Z");
+    assert.equal(c.control.userById(aliceId)!.aiDaily, 200);
+    await hook(sub("sub_1", "canceled", "2027-01-09T00:00:01Z"));
+    assert.equal(c.control.userById(aliceId)!.aiDaily, 0, "cancelled: AI off");
+
+    // Managing it: Paddle's own page.
+    const portal = await call(c.port, "POST", A, "/_cloud/billing/portal", { cookie: alice, origin: `https://${A}` });
+    assert.equal(JSON.parse(portal.body).url, "https://customer-portal.paddle.com/ctm_1abc");
+    assert.equal((await call(c.port, "POST", `bob.${DOMAIN}`, "/_cloud/billing/portal", { cookie: bob, origin: `https://bob.${DOMAIN}` })).status, 404, "bob has none");
+
+    // The pay page loads Paddle.js, and only it.
+    const pay = await call(c.port, "GET", DOMAIN, "/pay?_ptxn=txn_1", { cookie: alice });
+    assert.equal(pay.status, 200);
+    assert.match(String(pay.headers["content-security-policy"]), /script-src 'nonce-[^']+' https:\/\/cdn\.paddle\.com;/);
+    assert.match(pay.body, /"token":"test_tok"/);
+    assert.match(pay.body, /alice\.cloud\.test/);
+    assert.doesNotMatch(String((await call(c.port, "GET", A, "/", { cookie: alice })).headers["content-security-policy"] ?? ""), /paddle/);
+  } finally {
+    fp.close();
+    await c.stop();
+  }
+});
+
+test("cloud: without Paddle there's no checkout, no webhook, no pay page", async () => {
+  const c = await start();
+  try {
+    const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
+    const A = `alice.${DOMAIN}`;
+    assert.equal(JSON.parse((await call(c.port, "GET", A, "/_cloud/billing", { cookie: alice })).body).available, false);
+    assert.equal((await call(c.port, "POST", A, "/_cloud/billing/checkout", { cookie: alice, origin: `https://${A}` })).status, 404);
+    assert.equal((await call(c.port, "POST", DOMAIN, "/billing/paddle/webhook", {}, "{}")).status, 404);
+    assert.equal((await call(c.port, "GET", DOMAIN, "/pay")).status, 404);
+  } finally {
     await c.stop();
   }
 });
