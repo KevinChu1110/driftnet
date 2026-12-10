@@ -32,6 +32,7 @@ test("MCP App UI (SEP-1865): resource is served with mcp-app MIME and tools poin
   const html = (read.contents[0] as { text?: string; mimeType?: string })?.text ?? "";
   assert.equal((read.contents[0] as { mimeType?: string })?.mimeType, "text/html;profile=mcp-app");
   assert.ok(html.includes("ui/initialize") && html.includes("ui/notifications/tool-result"));
+  assert.ok(html.includes('data-act="suggested"') && html.includes("didYouMean"), "the app shows a did-you-mean prompt and re-searches on tap");
   assert.ok(html.length < 10 * 1024 * 1024, "within 10 MiB limit");
   assert.ok(!/\son[a-z]+\s*=/i.test(html.replace(/<script>[\s\S]*?<\/script>/g, "")), "no inline event handlers");
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];

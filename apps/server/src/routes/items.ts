@@ -23,7 +23,7 @@ export const routes: Route[] = [
       const semantic = p.get("q") && !["newest", "shared"].includes(p.get("sort") ?? "") ? await dn.semantic.queryVec(p.get("q")!) : null;
       const minWorth = p.get("minWorth");
       const healthFilter = (p.get("health") ?? "").split(",").filter((h): h is Health => (HEALTH as readonly string[]).includes(h));
-      const counted: { total?: number; corrected?: string } = {};
+      const counted: { total?: number; corrected?: string; suggested?: string } = {};
       const list = dn.store.list({
         ...(semantic ? { semantic } : {}),
         ...(p.get("q") ? { q: p.get("q")! } : {}),
@@ -52,8 +52,9 @@ export const routes: Route[] = [
       // The Inbox offers each card its best folders (the stored picks, or keyword overlap when there are none).
       const choices = p.get("view") === "inbox" ? dn.categories : null;
       return send(200, list.map((i) => ({ ...publicItem(i), ...(choices ? { suggestions: suggestionsFor(i, choices) } : {}), found: found.get(i.id) ?? [], said: said.get(i.id) ?? [] })),
-        // A misspelt query that matched nothing was searched as X-Search-Corrected instead (URI-encoded: it may hold CJK).
-        undefined, { "X-Total-Count": String(counted.total ?? list.length), ...(counted.corrected ? { "X-Search-Corrected": encodeURIComponent(counted.corrected) } : {}) });
+        // A misspelt query that matched nothing was searched as X-Search-Corrected instead (URI-encoded: it may hold CJK);
+        // a query that did match still offers a "did you mean" spelling in X-Search-Suggested.
+        undefined, { "X-Total-Count": String(counted.total ?? list.length), ...(counted.corrected ? { "X-Search-Corrected": encodeURIComponent(counted.corrected) } : {}), ...(counted.suggested ? { "X-Search-Suggested": encodeURIComponent(counted.suggested) } : {}) });
     },
   },
   {

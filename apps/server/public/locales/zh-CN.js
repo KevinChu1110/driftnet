@@ -6,6 +6,7 @@ export default {
   empty: "这里还没有内容。", emptyStart: "还没有内容。在下方粘贴链接开始，或用 Chrome 扩展收录，也可以运行 npx driftnet add <链接>。",
   noMatch: (q, v) => `“${v}”里没有匹配“${q}”的卡片。`, searchAll: "搜索全部", clearSearch: "清除搜索", searchIn: (v) => `在“${v}”中搜索…`,
   showingFor: (c) => `显示“${c}”的搜索结果`, searchInstead: (q) => `改搜“${q}”`,
+  didYouMean: (c) => `你要找的是不是“${c}”？`, searchSuggested: (c) => `搜索“${c}”`,
   addTitle: "收录链接", addHelp: "工具、帖子或视频的链接（只输入 example.com 也可以）", addThis: (u) => `收录此链接：${u}`, kAdd: "收录链接",
   addedAlready: "已经收录过了，就是这张", addNothing: "里面找不到链接。", noSuggestion: "这张卡片没有推荐文件夹，按 m 手动选择", emptyFav: "还没有收藏，向右滑动卡片或点击星标。",
   pageMore: (n) => `显示更多（剩余 ${n} 张）`, emptyTrash: "回收站是空的。", hint: "向右滑加入收藏，向左滑移到回收站。", hintTrash: "向右滑还原。",

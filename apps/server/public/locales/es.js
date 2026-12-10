@@ -6,6 +6,7 @@ export default {
   empty: "Nada por aquí todavía.", emptyStart: "Nada por aquí todavía. Pega un enlace abajo para empezar, usa la extensión de Chrome o ejecuta npx driftnet add <enlace>.",
   noMatch: (q, v) => `Ninguna tarjeta coincide con “${q}” en ${v}.`, searchAll: "Buscar en todo", clearSearch: "Borrar búsqueda", searchIn: (v) => `Buscar en ${v}…`,
   showingFor: (c) => `Mostrando resultados para “${c}”`, searchInstead: (q) => `buscar “${q}” en su lugar`,
+  didYouMean: (c) => `¿Quisiste decir “${c}”?`, searchSuggested: (c) => `buscar “${c}”`,
   addTitle: "Añadir enlace", addHelp: "Enlace a una herramienta, publicación o vídeo (example.com también sirve)", addThis: (u) => `Añadir este enlace: ${u}`, kAdd: "Añadir enlace",
   addedAlready: "Ya estaba guardado — aquí está", addNothing: "No se encontró ningún enlace.", noSuggestion: "Sin sugerencia para esta tarjeta — pulsa m para elegir carpeta", emptyFav: "Aún no hay favoritos — desliza a la derecha o toca la estrella.",
   pageMore: (n) => `Mostrar más (quedan ${n})`, emptyTrash: "La papelera está vacía.", hint: "Desliza a la derecha para favoritos, a la izquierda para eliminar.", hintTrash: "Desliza a la derecha para restaurar.",
