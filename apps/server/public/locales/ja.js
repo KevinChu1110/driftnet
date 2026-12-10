@@ -6,6 +6,7 @@ export default {
   empty: "まだ何もありません。", emptyStart: "まだ何もありません。下にリンクを貼り付けるか、Chrome 拡張機能または npx driftnet add <リンク> で保存してください。",
   noMatch: (q, v) => `「${v}」に「${q}」と一致するカードはありません。`, searchAll: "すべてを検索", clearSearch: "検索をクリア", searchIn: (v) => `「${v}」内を検索…`,
   showingFor: (c) => `「${c}」の検索結果を表示中`, searchInstead: (q) => `代わりに「${q}」を検索`,
+  didYouMean: (c) => `「${c}」のことですか？`, searchSuggested: (c) => `「${c}」を検索`,
   addTitle: "リンクを追加", addHelp: "ツール、投稿、動画のリンク（example.com でも可）", addThis: (u) => `このリンクを追加：${u}`, kAdd: "リンクを追加",
   addedAlready: "すでに保存されています", addNothing: "リンクが見つかりませんでした。", noSuggestion: "このカードの候補フォルダはありません。m キーで選択してください", emptyFav: "お気に入りはまだありません。カードを右にスワイプするか星印をタップしてください。",
   pageMore: (n) => `さらに表示（残り ${n} 件）`, emptyTrash: "ゴミ箱は空です。", hint: "右スワイプでお気に入り、左スワイプで削除。", hintTrash: "右スワイプで復元。",

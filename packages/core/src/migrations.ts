@@ -12,7 +12,7 @@
  */
 import { existsSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { FTS_COLUMNS, reindexAll, WORDS_DDL } from "./search-index.ts";
+import { CJK_DDL, FTS_COLUMNS, reindexAll, WORDS_DDL } from "./search-index.ts";
 
 export interface Migration {
   version: number;
@@ -211,6 +211,23 @@ export const MIGRATIONS: Migration[] = [
         client_id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL,
         created_at TEXT NOT NULL, last_used_at TEXT NOT NULL
       )`);
+    },
+  },
+  {
+    version: 8,
+    description: "CJK substring vocabulary for typo correction and suggestion",
+    up(db) {
+      for (const sql of CJK_DDL) db.exec(sql);
+      reindexAll(db);
+    },
+  },
+  {
+    version: 9,
+    description: "CJK vocabulary keeps substrings up to 12 characters, so longer phrases correct too",
+    up(db) {
+      // The longer cap only changes what reindexAll writes into item_cjk; rebuild it the
+      // way migration 8 built it. (A database created after this change never runs this.)
+      reindexAll(db);
     },
   },
 ];

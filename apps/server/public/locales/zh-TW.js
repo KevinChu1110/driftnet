@@ -6,6 +6,7 @@ export default {
   empty: "這裡還沒有內容。", emptyStart: "還沒有內容。在下面貼一個連結開始，或用 Chrome 擴充功能收錄，也可以執行 npx driftnet add <連結>。",
   noMatch: (q, v) => `「${v}」裡沒有符合「${q}」的卡片。`, searchAll: "搜尋全部", clearSearch: "清除搜尋", searchIn: (v) => `在「${v}」裡搜尋…`,
   showingFor: (c) => `顯示「${c}」的搜尋結果`, searchInstead: (q) => `改搜尋「${q}」`,
+  didYouMean: (c) => `你要找的是不是「${c}」？`, searchSuggested: (c) => `搜尋「${c}」`,
   addTitle: "收錄連結", addHelp: "工具、貼文或影片的連結（只打 example.com 也可以）", addThis: (u) => `收錄這個連結：${u}`, kAdd: "收錄連結",
   addedAlready: "已經收過了，就是這張", addNothing: "裡面找不到連結。", noSuggestion: "這張卡片沒有建議的資料夾，按 m 自己選", emptyFav: "還沒有最愛，把卡片往右滑或按星號。",
   pageMore: (n) => `再顯示 ${n} 張`, emptyTrash: "垃圾桶是空的。", hint: "往右滑加入最愛，往左滑移到垃圾桶。", hintTrash: "往右滑還原。",

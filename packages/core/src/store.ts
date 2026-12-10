@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { normalizeMedia } from "./media.ts";
 import type { Health, Item, Judgement, Kind, MediaRef, ShareContext, Suggestion, Summary, Worth } from "./types.ts";
 import { migrate } from "./migrations.ts";
-import { correctTerm, folderNames, ftsMatchQuery, FTS_WEIGHTS, refreshFolderText, refreshItemFolders, reindexItem, unindexItem } from "./search-index.ts";
+import { correctCjkTerm, correctMixedTerm, correctTerm, cjkDocs, folderNames, ftsMatchQuery, FTS_WEIGHTS, isCjkTerm, isMixedTerm, refreshFolderText, refreshItemFolders, reindexItem, suggestCjkTerm, suggestMixedTerm, suggestTerm, unindexItem } from "./search-index.ts";
 import { VectorIndex, type Hit } from "./vectors.ts";
 import { categoryLabel, LOCALES } from "./i18n.ts";
 import { guard } from "./guard.ts";
@@ -114,9 +114,10 @@ export interface ListQuery {
    */
   semantic?: { vec: Float32Array; floor?: number };
   /**
-   * When a text search matches nothing, retry once with each misspelt word (4+ Latin letters, matching
-   * nothing on its own) replaced by the closest word in the catalogue; `out.corrected` then says what was
-   * searched instead. Default true. CJK terms are never changed.
+   * When a text search matches nothing, retry once with each misspelt word (4+ Latin letters, a
+   * 2–12 character term made only of CJK-script characters, or a mixed Latin + CJK word, matching
+   * nothing on its own) replaced by the closest word in the catalogue; `out.corrected` then says
+   * what was searched instead. Default true.
    */
   fuzzy?: boolean;
 }
@@ -1085,11 +1086,25 @@ export class Store {
 
   /**
    * `out.total` receives how many rows match, ignoring limit/offset (for paging); `out.corrected` the
-   * query actually searched when the typed one matched nothing and a spelling correction did.
+   * query actually searched when the typed one matched nothing and a spelling correction did;
+   * `out.suggested` a "did you mean" spelling of the typed query, set only when the typed query
+   * DID match cards but a far more common near-word exists and searching the suggested query
+   * returns cards too — the typed results are returned unchanged, the suggestion is only offered.
    */
-  list(query: ListQuery = {}, out?: { total?: number; corrected?: string }): Item[] {
+  list(query: ListQuery = {}, out?: { total?: number; corrected?: string; suggested?: string }): Item[] {
     const items = this.listOnce(query, out);
-    if (items.length || query.fuzzy === false || !query.q?.trim()) return items;
+    if (items.length) {
+      if (out && query.fuzzy !== false && query.q?.trim()) {
+        const suggested = this.suggestQuery(query.q);
+        if (suggested) {
+          const counted: { total?: number } = {};
+          this.listOnce({ ...query, q: suggested }, counted);
+          if (counted.total) out.suggested = suggested;
+        }
+      }
+      return items;
+    }
+    if (query.fuzzy === false || !query.q?.trim()) return items;
     // An empty page past the end is not "nothing matched".
     if (out ? out.total : query.offset && this.listOnce({ ...query, offset: 0, limit: 1 }).length) return items;
     const corrected = this.correctQuery(query.q);
@@ -1102,8 +1117,47 @@ export class Store {
   }
 
   /**
+   * `q` with every word that is probably a misspelling of a far more common catalogue word swapped
+   * for that word, or null when nothing changed. Only words that match cards on their own are
+   * considered — a word matching nothing is correctQuery's job, and only runs when nothing matched.
+   * Latin words need 4+ letters; CJK words need 2–12 characters, all CJK script, and are looked up
+   * in the CJK substring vocabulary (a 2-character term cannot be looked up in the trigram index);
+   * mixed words (Latin + CJK, e.g. "PDF轉換") are corrected run by run in each vocabulary.
+   */
+  private suggestQuery(q: string): string | null {
+    if (/^\s*#\d{1,9}\s*$/.test(q)) return null;
+    const terms = q.slice(0, 200).split(/\s+/).map((t) => t.replace(/"/g, "")).filter(Boolean).slice(0, 8);
+    const hits = this.db.prepare("SELECT 1 FROM item_fts WHERE item_fts MATCH ? LIMIT 1");
+    let folderWords: string[] | undefined;
+    let changed = false;
+    const out = terms.map((t) => {
+      if (isCjkTerm(t)) {
+        if (!cjkDocs(this.db, t)) return t;
+        const s = suggestCjkTerm(this.db, t);
+        if (s) changed = true;
+        return s ?? t;
+      }
+      if (isMixedTerm(t)) {
+        if (!hits.get(ftsMatchQuery([t]))) return t;
+        folderWords ??= this.folderWords();
+        const s = suggestMixedTerm(this.db, t, folderWords);
+        if (s) changed = true;
+        return s ?? t;
+      }
+      if ([...t].length < 4 || !hits.get(ftsMatchQuery([t]))) return t;
+      folderWords ??= this.folderWords();
+      const s = suggestTerm(this.db, t, folderWords);
+      if (s) changed = true;
+      return s ?? t;
+    });
+    return changed ? out.join(" ") : null;
+  }
+
+  /**
    * `q` with every misspelt word swapped for its closest catalogue word, or null when nothing changed.
-   * A word is misspelt when it matches no card on its own; short, CJK and non-Latin words are left alone.
+   * A word is misspelt when it matches no card on its own; Latin words need 4+ letters, CJK words
+   * 2–12 characters, all CJK script (looked up in the CJK substring vocabulary, not the trigram index),
+   * and mixed words are corrected run by run in each vocabulary.
    */
   private correctQuery(q: string): string | null {
     if (/^\s*#\d{1,9}\s*$/.test(q)) return null;
@@ -1112,6 +1166,19 @@ export class Store {
     let folderWords: string[] | undefined;
     let changed = false;
     const out = terms.map((t) => {
+      if (isCjkTerm(t)) {
+        if (cjkDocs(this.db, t)) return t;
+        const c = correctCjkTerm(this.db, t);
+        if (c) changed = true;
+        return c ?? t;
+      }
+      if (isMixedTerm(t)) {
+        if (hits.get(ftsMatchQuery([t]))) return t;
+        folderWords ??= this.folderWords();
+        const c = correctMixedTerm(this.db, t, folderWords);
+        if (c) changed = true;
+        return c ?? t;
+      }
       if ([...t].length < 4 || hits.get(ftsMatchQuery([t]))) return t;
       folderWords ??= this.folderWords();
       const c = correctTerm(this.db, t, folderWords);

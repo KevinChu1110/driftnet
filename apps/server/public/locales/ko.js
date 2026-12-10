@@ -6,6 +6,7 @@ export default {
   empty: "아직 항목이 없습니다.", emptyStart: "아직 항목이 없습니다. 아래에 링크를 붙여넣거나 Chrome 확장 프로그램 또는 npx driftnet add <링크>로 저장해 보세요.",
   noMatch: (q, v) => `“${v}”에서 “${q}”와 일치하는 카드가 없습니다.`, searchAll: "전체 검색", clearSearch: "검색 지우기", searchIn: (v) => `“${v}”에서 검색…`,
   showingFor: (c) => `“${c}” 검색 결과 표시 중`, searchInstead: (q) => `대신 “${q}” 검색`,
+  didYouMean: (c) => `“${c}”을(를) 찾으셨나요?`, searchSuggested: (c) => `“${c}” 검색`,
   addTitle: "링크 추가", addHelp: "도구, 게시물 또는 동영상 링크 (example.com도 가능)", addThis: (u) => `이 링크 추가: ${u}`, kAdd: "링크 추가",
   addedAlready: "이미 저장되어 있습니다", addNothing: "링크를 찾을 수 없습니다.", noSuggestion: "추천 폴더가 없습니다 — m 키를 눌러 폴더를 선택하세요", emptyFav: "즐겨찾기가 아직 없습니다. 카드를 오른쪽으로 스와이프하거나 별표를 탭하세요.",
   pageMore: (n) => `더 보기 (${n}개 남음)`, emptyTrash: "휴지통이 비어 있습니다.", hint: "오른쪽 스와이프로 즐겨찾기, 왼쪽 스와이프로 삭제.", hintTrash: "오른쪽 스와이프로 복원.",

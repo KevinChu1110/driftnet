@@ -230,7 +230,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
   let nextId = 1;
   const pending = new Map();
   let hostCaps = {};
-  let state = { mode: "loading", query: "", corrected: "", items: [], item: null, prevItems: null, error: "" };
+  let state = { mode: "loading", query: "", corrected: "", suggested: "", items: [], item: null, prevItems: null, error: "" };
 
   const STRINGS = {
     en: {
@@ -239,7 +239,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
       whyHere: "Why it's here", highlights: "Highlights", useCases: "Use cases", tryIt: "Try it", note: "Note",
       shared: "shared {n}×", openLink: "Open link ↗", openInApp: "Open in driftnet", searchLabel: "Search catalogue",
       searchPh: "Search catalogue…", search: "Search", searching: "Searching…", retry: "Retry",
-      showingFor: "Showing results for “{q}”", noMatch: "No matching items.",
+      showingFor: "Showing results for “{q}”", didYouMean: "Did you mean “{q}”?", searchSuggested: "Search for “{q}”", noMatch: "No matching items.",
     },
     "zh-TW": {
       loading: "載入 driftnet 中…", toolError: "工具發生錯誤", wrong: "發生錯誤", searchFailed: "搜尋失敗",
@@ -247,7 +247,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
       whyHere: "為何收錄", highlights: "亮點", useCases: "使用情境", tryIt: "試試看", note: "備註",
       shared: "被分享 {n} 次", openLink: "開啟連結 ↗", openInApp: "在 driftnet 開啟", searchLabel: "搜尋收藏",
       searchPh: "搜尋收藏…", search: "搜尋", searching: "搜尋中…", retry: "重試",
-      showingFor: "顯示「{q}」的結果", noMatch: "找不到符合的項目。",
+      showingFor: "顯示「{q}」的結果", didYouMean: "你要找的是不是「{q}」？", searchSuggested: "搜尋「{q}」", noMatch: "找不到符合的項目。",
     },
   };
   let locale = "en";
@@ -330,7 +330,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
     const sc = result.structuredContent;
     if (sc && Array.isArray(sc.items)) {
       const wasList = state.mode === "list";
-      state = { ...state, mode: "list", items: sc.items, corrected: sc.corrected || "", item: null, prevItems: null, error: "" };
+      state = { ...state, mode: "list", items: sc.items, corrected: sc.corrected || "", suggested: sc.suggested || "", item: null, prevItems: null, error: "" };
       if (wasList && document.getElementById("results")) renderResults(); else render();
       return;
     }
@@ -354,6 +354,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
     if (!hostCaps.serverTools) return;
     state.query = query;
     state.error = "";
+    state.suggested = "";
     state.busy = true;
     renderResults();
     try {
@@ -452,6 +453,7 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
     const header =
       (state.busy ? '<div class="status">' + esc(t("searching")) + "</div>" : "") +
       (state.corrected ? '<div class="status">' + esc(t("showingFor", { q: state.corrected })) + "</div>" : "") +
+      (state.suggested ? '<div class="status">' + esc(t("didYouMean", { q: state.suggested })) + ' <button type="button" class="btn" data-act="suggested">' + esc(t("searchSuggested", { q: state.suggested })) + "</button></div>" : "") +
       (state.error ? '<div class="status err" role="alert">' + esc(state.error) + ' <button type="button" class="btn" data-act="retry">' + esc(t("retry")) + '</button></div>' : "");
 
     if (!items.length) {
@@ -496,6 +498,12 @@ export function renderMcpAppHtml(version: string = defaultVersion()): string {
     }
     if (e.target.closest('[data-act="retry"]')) {
       void runSearch(state.query);
+      return;
+    }
+    if (e.target.closest('[data-act="suggested"]')) {
+      const q = document.getElementById("q");
+      if (q) q.value = state.suggested;
+      void runSearch(state.suggested);
       return;
     }
     if (e.target.id === "go") {
