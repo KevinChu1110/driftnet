@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — driftnet</title>
+<meta name="description" content="driftnet's website privacy policy: the site collects nothing, sets no tracking cookies, and keeps only a language preference in your browser.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5.2.8/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5.2.8/index.css">
+<style>
+/* Same tokens as site/index.html: sea ink on cool chalk, buoy-orange accent. */
+:root {
+  --bg: #f3f6f6;
+  --surface: #ffffff;
+  --ink: #0f1d26;
+  --ink-2: #44535d;
+  --ink-3: #6b7a84;
+  --line: #d9e1e3;
+  --sea: #123444;
+  --accent: #d9572b;
+  --accent-ink: #ffffff;
+  --r-ctl: 10px;
+  --r-media: 14px;
+  --display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, "PingFang TC", "Noto Sans TC", sans-serif;
+  --body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b151b;
+    --surface: #10202a;
+    --ink: #e7eef1;
+    --ink-2: #b2c0c7;
+    --ink-3: #8a9aa3;
+    --line: #20343f;
+    --sea: #0f2a37;
+    --accent: #ef7346;
+    --accent-ink: #1a0d07;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--body); }
+:lang(zh) h1, :lang(zh) h2 { word-break: keep-all; overflow-wrap: anywhere; }
+a { color: inherit; }
+.wrap { width: min(860px, 100% - 40px); margin-inline: auto; }
+.skip { position: absolute; left: 16px; top: -48px; z-index: 10; background: var(--accent); color: var(--accent-ink); padding: 8px 14px; border-radius: var(--r-ctl); text-decoration: none; font-weight: 600; transition: top .15s; }
+.skip:focus { top: 12px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nav { height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 650 19px/1 var(--display); text-decoration: none; letter-spacing: -.01em; }
+.brand img { width: 28px; height: 28px; }
+.nav-links { display: flex; align-items: center; gap: 22px; font-size: 15px; }
+.nav-links a { text-decoration: none; color: var(--ink-2); }
+.nav-links a:hover { color: var(--ink); }
+.lang { border: 1px solid var(--line); background: transparent; color: var(--ink-2); font: 500 13px/1 var(--body); padding: 8px 11px; border-radius: var(--r-ctl); cursor: pointer; }
+.lang:hover { color: var(--ink); border-color: var(--ink-3); }
+.doc { padding: 40px 0 96px; }
+.doc h1 { font: 700 clamp(32px, 4vw, 44px)/1.1 var(--display); letter-spacing: -.03em; margin: 0 0 8px; }
+.doc .updated { color: var(--ink-3); font-size: 14px; margin: 0 0 32px; }
+.doc h2 { font: 650 22px/1.3 var(--display); letter-spacing: -.015em; margin: 36px 0 8px; }
+.doc p, .doc li { color: var(--ink-2); }
+.doc p { margin: 0 0 14px; max-width: 62ch; }
+.doc ul { margin: 0 0 14px; padding-left: 22px; }
+.doc li { margin-bottom: 6px; }
+.doc code { font: 450 14px/1.6 var(--mono); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--ink-3); font-size: 14px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer a { color: var(--ink-2); }
+footer .links { display: flex; gap: 16px; flex-wrap: wrap; }
+@media (max-width: 560px) { .wrap { width: calc(100% - 32px); } .nav-links { gap: 14px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="wrap nav">
+  <a class="brand" href="./"><img src="assets/logo.svg" alt="" width="28" height="28">driftnet</a>
+  <nav class="nav-links">
+    <a href="demo/" data-i18n="navDemo">Demo</a>
+    <a href="https://github.com/KevinChu1110/driftnet">GitHub</a>
+    <button class="lang" type="button" id="lang" aria-label="Switch language">中文</button>
+  </nav>
+</header>
+
+<main class="wrap doc" id="main">
+  <h1 data-i18n="title">Privacy Policy</h1>
+  <p class="updated" data-i18n="updated">Last updated: 2026-12-10</p>
+
+  <p data-i18n="intro">driftnet is a free, open-source project by Kevin Chu, an individual — there is no company behind it. This policy covers this website (kevinchu1110.github.io/driftnet) and its in-browser demo. It does not cover the driftnet software you run on your own computer; that is covered below in “When you run driftnet locally”.</p>
+
+  <h2 data-i18n="h1">What this website collects</h2>
+  <p data-i18n="p1">Nothing. This website has no account, no sign-up form and no newsletter. It runs no analytics, no advertising and no tracking. Visiting it does not send your name, email address or any other personal data to the author.</p>
+
+  <h2 data-i18n="h2">Cookies and local storage</h2>
+  <p data-i18n="p2">This website sets no tracking cookies, so there is no cookie-consent banner. The only thing it stores in your browser is your language preference, under the localStorage key <code>driftnet-site-lang</code> (“en” or “zh”). It stays on your computer and is never sent anywhere. Clear your browser's site data to remove it.</p>
+  <p data-i18n="p2b">The pages load their fonts from the jsDelivr CDN, as any site loading a web font does; that request goes to jsDelivr, not to the author.</p>
+
+  <h2 data-i18n="h3">The demo</h2>
+  <p data-i18n="p3">The demo on this site runs entirely in your browser, with a stand-in for the driftnet server. Nothing you type or paste into the demo is sent to a driftnet server — there is no driftnet server behind this website. Demo data lives only in your browser; reload or clear the site's data to remove it.</p>
+
+  <h2 data-i18n="h4">When you run driftnet locally</h2>
+  <p data-i18n="p4">driftnet runs on your own computer and keeps its catalogue in a single local file (<code>~/.driftnet/driftnet.db</code>). It has no account and sends nothing to the author. A short digest of a link (title, outline and the chat text it was shared with) is sent to TypeSafe only if the optional Jev judge is on, and to your model provider only if you configured one. With a local model (Ollama) and <code>DRIFTNET_JUDGE=off</code>, nothing leaves your machine. See “Where your data goes” in the <a href="https://github.com/KevinChu1110/driftnet#where-your-data-goes">README</a> and <a href="https://github.com/KevinChu1110/driftnet/blob/main/docs/security.md">docs/security.md</a>. The Chrome extension has its own policy at <a href="https://github.com/KevinChu1110/driftnet/blob/main/apps/chrome-extension/store/PRIVACY.md">apps/chrome-extension/store/PRIVACY.md</a>: it sends a page only to your own driftnet server, and the developer runs no server that receives your data.</p>
+
+  <h2 data-i18n="h5">Third-party links</h2>
+  <p data-i18n="p5">This site links out to GitHub, the Chrome Web Store, npm and other services. Those sites have their own privacy policies, which apply once you leave this site.</p>
+
+  <h2 data-i18n="h6">Deleting your data</h2>
+  <p data-i18n="p6">For this website and the demo, clear this site's data in your browser. For a local driftnet install, delete the catalogue file (<code>~/.driftnet/driftnet.db</code>) and any backups you made — Settings › General › Backup can export one first. For the Chrome extension, remove the extension to remove its stored settings; items already sent to your own server are managed in your driftnet catalogue.</p>
+
+  <h2 data-i18n="h7">Changes to this policy</h2>
+  <p data-i18n="p7">This policy may change; the “Last updated” date above will change with it.</p>
+
+  <h2 data-i18n="h8">Contact</h2>
+  <p data-i18n="p8">There is no contact email address. Questions or concerns: open an issue at <a href="https://github.com/KevinChu1110/driftnet/issues">github.com/KevinChu1110/driftnet/issues</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-i18n="footer">MIT licensed. Built by Kevin Chu.</span>
+    <span class="links">
+      <a href="privacy.html" data-i18n="footerPrivacy">Privacy</a>
+      <a href="terms.html" data-i18n="footerTerms">Terms</a>
+      <a href="https://github.com/KevinChu1110/driftnet/issues" data-i18n="footerContact">Contact via GitHub</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+const T = {
+  zh: {
+    skip: "跳到主要內容", navDemo: "試玩", lang: "EN",
+    title: "隱私權政策", updated: "最後更新：2026-12-10",
+    intro: "driftnet 是 Kevin Chu 個人開發的免費開放原始碼專案，背後沒有公司。本政策適用於本網站（kevinchu1110.github.io/driftnet）及其瀏覽器內試玩版。至於你在自己電腦上執行的 driftnet 軟體，請見下方「在自己電腦上執行 driftnet」。\n",
+    h1: "本網站會收集什麼", p1: "什麼都不收集。本網站沒有帳號、沒有註冊表單、沒有電子報，不跑分析、不放廣告、不追蹤。瀏覽本網站不會把你的姓名、電子郵件或其他個人資料傳給作者。",
+    h2: "Cookie 與本機儲存", p2: "本網站不設定追蹤 Cookie，因此沒有 Cookie 同意視窗。唯一存在你瀏覽器裡的，是語言偏好，存在 localStorage 的 driftnet-site-lang（「en」或「zh」）。它只留在你的電腦上，不會傳到任何地方。清除瀏覽器的網站資料即可移除。",
+    p2b: "頁面字型是從 jsDelivr CDN 載入的，和一般載入網頁字型的網站一樣；這個請求是連到 jsDelivr，不是連到作者。",
+    h3: "試玩版", p3: "本網站的試玩版完全在你的瀏覽器裡執行，用一個本機替身代替 driftnet 伺服器。你在試玩版裡輸入或貼上的內容，不會傳到任何 driftnet 伺服器——本網站背後沒有 driftnet 伺服器。試玩資料只存在你的瀏覽器裡，重新載入或清除網站資料即可移除。",
+    h4: "在自己電腦上執行 driftnet", p4: "driftnet 在你自己的電腦上執行，目錄存在單一本機檔案（~/.driftnet/driftnet.db）。它沒有帳號，也不會把資料傳給作者。只有在你開啟選用的 Jev 評判時，才會把連結的摘要（標題、大綱與分享時的對話文字）傳給 TypeSafe；只有在你設定了模型供應商時，才會傳給該供應商。用本機模型（Ollama）加上 DRIFTNET_JUDGE=off，就什麼都不會離開你的電腦。詳見 README 的「Where your data goes」與 docs/security.md。Chrome 擴充功能另有自己的政策：它只把頁面傳到你自己的 driftnet 伺服器，開發者沒有任何接收你資料的伺服器。",
+    h5: "第三方連結", p5: "本網站會連到 GitHub、Chrome 線上應用程式商店、npm 等服務，離開本網站後適用對方的隱私權政策。",
+    h6: "刪除你的資料", p6: "本網站與試玩版：在瀏覽器裡清除本站資料即可。本機安裝的 driftnet：刪除目錄檔案（~/.driftnet/driftnet.db）與你做過的備份——可以先用「設定 › 一般 › 備份」匯出一份。Chrome 擴充功能：移除擴充功能即可移除它存的設定；已經傳到你自己伺服器的項目，在你的 driftnet 目錄裡管理。",
+    h7: "政策變更", p7: "本政策可能變更，變更時上方的「最後更新」日期也會跟著改。",
+    h8: "聯絡方式", p8: "沒有聯絡用的電子郵件。如有問題或疑慮，請到 github.com/KevinChu1110/driftnet/issues 開一個 issue。",
+    footer: "MIT 授權。Kevin Chu 製作。", footerPrivacy: "隱私權政策", footerTerms: "使用條款", footerContact: "透過 GitHub 聯絡"
+  }
+};
+const EN = {};
+document.querySelectorAll("[data-i18n]").forEach((el) => { EN[el.dataset.i18n] = el.textContent; });
+Object.assign(EN, { lang: "中文" });
+let lang;
+try { lang = localStorage.getItem("driftnet-site-lang") || ""; } catch { lang = ""; }
+if (lang !== "en" && lang !== "zh") lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+function apply(next) {
+  lang = next;
+  const dict = lang === "zh" ? T.zh : EN;
+  document.documentElement.lang = lang === "zh" ? "zh-Hant-TW" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((el) => { const v = dict[el.dataset.i18n]; if (v) el.textContent = v; });
+  document.getElementById("lang").textContent = dict.lang;
+  try { localStorage.setItem("driftnet-site-lang", lang); } catch {}
+}
+if (lang === "zh") apply("zh");
+document.getElementById("lang").addEventListener("click", () => apply(lang === "zh" ? "en" : "zh"));
+</script>
+</body>
+</html>

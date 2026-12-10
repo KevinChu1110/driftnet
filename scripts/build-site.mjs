@@ -13,6 +13,10 @@ execFileSync(process.execPath, [join(ROOT, "scripts/build-demo.mjs")], { stdio: 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "assets"), { recursive: true });
 cpSync(join(ROOT, "site/index.html"), join(OUT, "index.html"));
+// Compliance pages live at the site root too (privacy.html, terms.html).
+for (const page of ["privacy.html", "terms.html"]) {
+  cpSync(join(ROOT, "site", page), join(OUT, page));
+}
 // Only what the landing page shows.
 for (const f of ["logo.svg", "demo-en.gif", "demo-zh-TW.gif", "card-modal-en.jpg", "card-modal-zh-TW.jpg", "map-en.jpg", "map-zh-TW.jpg", "cards-en.jpg", "cards-zh-TW.jpg"]) {
   cpSync(join(ROOT, "assets", f), join(OUT, "assets", f));
