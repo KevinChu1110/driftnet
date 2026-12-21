@@ -18,6 +18,7 @@ import { routes as packs } from "./routes/packs.ts";
 import { routes as push } from "./routes/push.ts";
 import { routes as settingsRoutes } from "./routes/settings.ts";
 import { routes as system } from "./routes/system.ts";
+import { beginRequest, finishRequest } from "./metrics.ts";
 
 /**
  * Every route, in match order (first match wins, so specific patterns come before
@@ -179,6 +180,12 @@ export function createHandler(opts: AppOptions): RequestHandler {
   };
 
   return async (req, res) => {
+    const endRequest = beginRequest();
+    res.once("finish", () => {
+      finishRequest(res.statusCode, typeof res.getHeader("content-length") === "number" ? Number(res.getHeader("content-length")) : 0);
+      endRequest();
+    });
+    res.once("close", endRequest);
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const path = url.pathname;
     const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);

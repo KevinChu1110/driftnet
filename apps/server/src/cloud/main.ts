@@ -10,6 +10,8 @@ import { startDigestSweep } from "./digests.ts";
 import { socialProviders } from "./social.ts";
 import { startCloudTelegram } from "./telegram.ts";
 import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./tenants.ts";
+import { validateCloudConfig, ConfigError } from "../config.ts";
+import { logger } from "../logger.ts";
 
 /**
  * driftnet cloud: many accounts, one catalogue each.
@@ -40,6 +42,16 @@ import { checkPlatformEnv, createShell, takePlatformEnv, TenantPool } from "./te
 // Checked before anything reads it, then taken out of the process (see takePlatformEnv).
 checkPlatformEnv(process.env);
 const env = takePlatformEnv(process.env);
+try {
+  validateCloudConfig(env);
+} catch (err) {
+  if (err instanceof ConfigError) {
+    logger.error("configuration_invalid", { error: err.message });
+  } else {
+    throw err;
+  }
+  process.exit(1);
+}
 env.DRIFTNET_MEDIA_CACHE_MB ||= env.DRIFTNET_CLOUD_MEDIA_MB || "100";
 const domain = env.DRIFTNET_CLOUD_DOMAIN;
 const dataDir = env.DRIFTNET_CLOUD_DATA;

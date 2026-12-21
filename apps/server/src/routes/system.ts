@@ -13,6 +13,7 @@ import { createMcpServer } from "../mcp.ts";
 import { oauthEnabled, oauthOrigin } from "../oauth.ts";
 import { updateNotice } from "../update.ts";
 import { BadRequest, type Route } from "../route.ts";
+import { snapshotMetrics } from "../metrics.ts";
 
 const pageHeaders = (nonce: string) => ({
   "content-security-policy": `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
@@ -24,6 +25,14 @@ const pageHeaders = (nonce: string) => ({
 
 /** The page, its icons, the machine-readable descriptions, export, chat webhooks and MCP. */
 export const routes: Route[] = [
+  {
+    method: "GET", pattern: "/api/health", access: "public", early: true,
+    handler: ({ send }) => send(200, { state: "ok", ...snapshotMetrics() }),
+  },
+  {
+    method: "GET", pattern: "/api/metrics", access: "read",
+    handler: ({ send }) => send(200, snapshotMetrics()),
+  },
   // The page itself holds no data; in private mode it asks for the token.
   {
     method: "GET", pattern: "/", access: "public", early: true,
