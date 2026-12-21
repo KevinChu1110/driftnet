@@ -183,7 +183,7 @@ export const routes: Route[] = [
         return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);
       }
       const agent = (req.headers["x-driftnet-agent"] as string | undefined)?.slice(0, 40) ?? "agent";
-      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store), env });
+      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store) });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => { void transport.close(); void mcp.close(); });
       await mcp.connect(transport);
