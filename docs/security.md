@@ -32,6 +32,16 @@ Wrong passwords are counted per address (20, then a 15-minute wait). Set `DRIFTN
 (see [Putting it online](online.md)). Tokens are stored as sha256 only. A pairing code or OAuth sign-in
 creates an ordinary token you can revoke in Settings.
 
+## Local files
+
+The default `~/.driftnet` directory is restricted to the current user
+(mode `0700`). The `.env` and SQLite database files are restricted to
+the current user (mode `0600`); existing files are tightened when driftnet
+loads them. SQLite WAL/SHM sidecars are protected by the private home
+directory. This is operating-system access control, not encryption at rest.
+If you set `DRIFTNET_HOME` or `DRIFTNET_DB` to a custom location, keep its
+parent directories private too.
+
 ## Remote MCP sign-in (OAuth)
 
 Off unless `DRIFTNET_OAUTH=1`. Anyone can register a client under any name, so the consent page shows the full

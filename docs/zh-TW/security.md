@@ -28,6 +28,14 @@ driftnet 保護什麼、不保護什麼，以及你可以再收緊哪些。回�
 輸錯密碼依來源位址計次（20 次後等 15 分鐘）。請依你的代理設定 `DRIFTNET_TRUST_PROXY`
 （見[放到網路上](online.md)）。token 只存 sha256。配對碼或 OAuth 登入會建立一般 token，可在設定中撤銷。
 
+## 本機檔案
+
+預設的 `~/.driftnet` 資料夾只允許目前使用者存取（權限 `0700`）。
+`.env` 與 SQLite 資料庫檔案也會限制為目前使用者（權限 `0600`）；driftnet
+載入既有檔案時也會收緊權限。SQLite 的 WAL／SHM 暫存檔由私有資料夾保護。
+這是作業系統存取控制，不是靜態資料加密。若將 `DRIFTNET_HOME` 或
+`DRIFTNET_DB` 設到自訂位置，也請確保上層資料夾為私有。
+
 ## 遠端 MCP 登入（OAuth）
 
 除非設 `DRIFTNET_OAUTH=1` 否則關閉。任何人都能用任何名字註冊 client，所以授權頁顯示完整跳轉位址，
