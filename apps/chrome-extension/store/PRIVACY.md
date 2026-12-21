@@ -1,9 +1,9 @@
 # driftnet Chrome extension: privacy policy
 
-_Last updated: 2026-10-29_
+_Last updated: 2026-12-21_
 
-The driftnet extension sends the page you are looking at to **your own driftnet server**, and
-nowhere else. The developer of the extension does not run any server that receives your data.
+The driftnet extension sends the page you select to the **driftnet server you configure**.
+That server may be local or operated by someone else, depending on your settings.
 
 ## What the extension reads
 
@@ -21,17 +21,17 @@ read pages you did not ask it to send.
 
 What was read is sent, in one request, to the server address you entered in the extension's
 settings (by default `http://localhost:8787`, a driftnet server running on your own computer).
-That server is software you install and control; what it does with the data (summarising it,
-optionally with the language-model provider you configured) is described in the
+What that server does with the data (including optional model processing) depends on its
+configuration and operator. The self-hosted software's behavior is described in the
 [driftnet README](https://github.com/KevinChu1110/driftnet#readme).
 
-Servers other than localhost require an `https://` address, and the extension asks your
-permission for that one address before connecting.
+Servers other than loopback require an `https://` address. The extension asks your permission
+for an address not already granted before connecting.
 
 ## What we do not do
 
 - No analytics, telemetry, crash reporting or advertising.
-- No accounts. The developer receives nothing from the extension.
+- The extension itself has no account; a configured server may have its own access controls.
 - No selling or sharing of data, no use of data for purposes unrelated to the extension's single
   purpose, no creditworthiness or lending use.
 - No remote code: every script runs from the package you installed.

@@ -205,11 +205,11 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 > [!IMPORTANT]
 > The catalogue stays on your machine. To judge and summarise a link, driftnet sends a **digest**
 > (title, outline, the chat text it was shared with) to **TypeSafe** if Jev is on and to **your
-> model provider** if one is set. Chat messages without a link are never processed or stored. With
-> Ollama and `DRIFTNET_JUDGE=off`, nothing leaves your machine. Take it all with you any time: export
-> to Markdown or an Obsidian / Notion vault from the sidebar, or `GET /api/export`. If you turn it on
-> (`DRIFTNET_UPDATE_CHECK=1`), the only other call driftnet makes on its own is the once-a-day check for
-> a new version (a plain request to the npm registry); it is off unless turned on.
+> model provider** if one is set. Chat messages without a link are never processed or stored.
+> Ollama with `DRIFTNET_JUDGE=off` keeps model processing local, but driftnet may still request saved
+> URLs and contact services such as GitHub or configured chat platforms to perform its features.
+> Optional update checks (`DRIFTNET_UPDATE_CHECK=1`) contact the npm registry. Export your catalogue
+> to Markdown or an Obsidian / Notion vault from the sidebar, or use `GET /api/export`.
 
 ### Backup and restore
 
