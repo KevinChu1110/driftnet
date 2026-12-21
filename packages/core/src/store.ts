@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -181,6 +181,12 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL");
+    if (path !== ":memory:") {
+      chmodSync(path, 0o600);
+      for (const sidecar of [`${path}-wal`, `${path}-shm`]) {
+        if (existsSync(sidecar)) chmodSync(sidecar, 0o600);
+      }
+    }
     this.db.exec("PRAGMA trusted_schema = OFF"); // a trigger or view in a foreign file may not call risky functions
     migrate(this.db, { path });
     // Once per start: forget what is older than the retention (per-card pruning keeps the rest short).

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -17,8 +17,12 @@ export function driftnetHome(env: NodeJS.ProcessEnv = process.env): string {
  * export or a service's EnvironmentFile can override the file.
  */
 export function loadHomeEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const file = join(driftnetHome(env), ".env");
+  const home = driftnetHome(env);
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  chmodSync(home, 0o700);
+  const file = join(home, ".env");
   if (!existsSync(file)) return undefined;
+  chmodSync(file, 0o600);
   for (const [key, value] of Object.entries(parseEnv(readFileSync(file, "utf8")))) {
     if (env[key] === undefined && value !== undefined) env[key] = value;
   }
@@ -27,6 +31,7 @@ export function loadHomeEnv(env: NodeJS.ProcessEnv = process.env): string | unde
 
 export function defaultDbPath(env: NodeJS.ProcessEnv = process.env): string {
   const home = driftnetHome(env);
-  mkdirSync(home, { recursive: true });
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  chmodSync(home, 0o700);
   return join(home, "driftnet.db");
 }
