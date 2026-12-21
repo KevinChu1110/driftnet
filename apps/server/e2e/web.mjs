@@ -390,6 +390,12 @@ try {
     console.log("✓ history: listed in the modal, restore and its Undo both work");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="shares"]').click()`);
     await waitFor(s, `document.querySelector('#md-scroll')?.textContent.includes("Share timeline")`, "share timeline");
+    const sourceId = id === 1 ? 2 : 1;
+    await evaluate(s, `window.__originalConfirm = window.confirm; window.confirm = () => true; document.getElementById("source-card-id").value = ${sourceId}; document.querySelector('#item-dlg [data-md="source-link"]').click()`);
+    await waitFor(s, `!!document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]')`, "source link added");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]').click()`);
+    await waitFor(s, `!document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]')`, "source link removed");
+    await evaluate(s, `window.confirm = window.__originalConfirm; delete window.__originalConfirm`);
     console.log("✓ share timeline: owner can open it in the card");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="fact"]').click()`);
     await waitFor(s, `document.getElementById("fact-dlg").open`, "claim check dialog");
@@ -397,6 +403,13 @@ try {
     await waitFor(s, `document.getElementById("fact-error").textContent.length > 0`, "claim check reports a missing model");
     await evaluate(s, `document.getElementById("fact-close").click()`);
     console.log("✓ claim check: on-demand request reports a missing model");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="releases"]').click()`);
+    await waitFor(s, `!!document.querySelector('#item-dlg [data-md="release-toggle"]')`, "release tracking controls");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="release-toggle"]').click()`);
+    await waitFor(s, `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "停止追蹤" : "Stop tracking")})`, "release tracking enabled");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="release-toggle"]').click()`);
+    await waitFor(s, `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "開始追蹤" : "Track releases")})`, "release tracking disabled");
+    console.log("✓ GitHub releases: owner can enable and disable tracking");
     await evaluate(s, `document.getElementById("item-dlg").close()`);
     await evaluate(s, `document.getElementById("toolkit-btn").click()`);
     await waitFor(s, `document.getElementById("toolkit-dlg").open`, "toolkit dialog");

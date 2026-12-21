@@ -41,7 +41,7 @@ export { HealthChecker, healthFor, isPrivateTarget } from "./health.ts";
 export { cardLink, linkTo, type CardLinker } from "./render.ts";
 export { cardSig, cardSigOk, linkSigOk, signLink } from "./sign.ts";
 export { loadPlugins, type PluginApi, type PluginExports } from "./plugins.ts";
-export { FolderError, HistoryError, HISTORY_KEEP, HISTORY_DAYS, ItemError, Store, type HistoryEntry, hashToken, type AgentToken, type Folder, type FolderRow, type Note, type ListQuery, type Reputation, type RepoFacts } from "./store.ts";
+export { FolderError, HistoryError, HISTORY_KEEP, HISTORY_DAYS, ItemError, Store, type HistoryEntry, hashToken, type AgentToken, type Folder, type FolderRow, type Note, type ListQuery, type Reputation, type RepoFacts, type ReleaseEvent, type ReleaseWatch } from "./store.ts";
 export { createProvider, registerProvider, IncompleteOutput, parseStructured, type LlmProvider, type ProviderFactory, type StructuredRequest } from "./llm/index.ts";
 export { registerJudge, type JudgeFactory } from "./judge/index.ts";
 export { parseRules, RulesJudge } from "./judge/rules.ts";

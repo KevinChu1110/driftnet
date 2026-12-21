@@ -70,6 +70,29 @@ of tokens or spend, whichever provider you pick.
 Whatever the provider, replies are validated against the schema; truncated or refused answers are
 retried once, and a link the model gives is kept only if it appears in what was fetched.
 
+## Apple on-device model with apfel
+
+On Apple Silicon with macOS 26 or later, enable Apple Intelligence and let its model download.
+Install [apfel](https://github.com/Arthur-Ficial/apfel), run `apfel --model-info` to check availability,
+then start it with `apfel --serve --port 19143`. Configure driftnet:
+
+```bash
+DRIFTNET_LLM_PROVIDER=openai
+DRIFTNET_LLM_BASE_URL=http://127.0.0.1:19143/v1
+DRIFTNET_LLM_MODEL=apple-foundationmodel
+```
+
+Port 19143 avoids apfel's default 11434, which Ollama also uses. The model's context window and
+capabilities vary by Mac and macOS version. apfel does not provide embeddings; semantic search
+needs a separate embedding provider. Test summaries before relying on them: the model can invent
+details or answer in the wrong language, especially for short posts.
+Tested with apfel 1.20.0 on an M4 Mac running macOS 27.2.1 (8,192-token model); macOS 26's
+4,096-token model has not been tested here.
+
+For short text posts ending in a question, without links, media or a share note, driftnet displays
+the source's final question in its original language instead of model-generated features or answers.
+Classification is still model-generated when no separate judge is configured.
+
 <details>
 <summary><b>How the CLI providers are locked down</b></summary>
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { extractWeb } from "../src/extractors/web.ts";
+import { extractWeb, hackerNewsComment } from "../src/extractors/web.ts";
 
 test("web pages ask for Markdown first and use it when the server sends it", async () => {
   const seen: string[] = [];
@@ -38,4 +38,19 @@ test("a loopback address is still refused without the private-URL override (safe
   try {
     await assert.rejects(() => extractWeb(`http://127.0.0.1:${port}/`));
   } finally { server.close(); }
+});
+
+test("Hacker News comments exclude navigation and other comments but retain links in the requested comment", () => {
+  const html = `<a href="https://ycombinator.com/apply">Apply</a>
+    <tr id="123" class="athing"><td><div class="comment"><div class="commtext c00">
+      Is <a href="https://example.org/tool">this tool</a> useful? <div>More &amp; details.</div>
+    </div></div></td></tr>
+    <tr id="456"><td><div class="commtext">Unrelated <a href="https://other.example/">reply</a></div></td></tr>`;
+  assert.deepEqual(hackerNewsComment(html, "https://news.ycombinator.com/item?id=123"), {
+    text: "Is this tool useful? More & details.",
+    links: ["https://example.org/tool"],
+  });
+  assert.equal(hackerNewsComment(html, "https://news.ycombinator.com/item?id=789"), null);
+  assert.equal(hackerNewsComment(html, "https://example.com/item?id=123"), null);
+  assert.equal(hackerNewsComment(`<tr id="123"><td>Story</td></tr>${html}`, "https://news.ycombinator.com/item?id=123"), null);
 });

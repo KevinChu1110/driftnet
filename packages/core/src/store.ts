@@ -70,6 +70,29 @@ export interface ShareEvent {
   sourceUrl: string | null;
 }
 
+export interface ReleaseWatch {
+  itemId: number;
+  repo: string;
+  initialized: number;
+  latestId: string | null;
+  latestPublishedAt: string | null;
+  latestIds: string;
+  nextCheck: number;
+  checkedAt: string | null;
+  lastError: string | null;
+  leaseId: string | null;
+  leaseUntil: number;
+}
+
+export interface ReleaseEvent {
+  releaseId: string;
+  tag: string;
+  name: string;
+  url: string;
+  publishedAt: string;
+  body: string;
+}
+
 /** A named key for one agent. Only its sha256 is stored; the token itself is shown once, at creation. */
 export interface AgentToken {
   id: string;
@@ -408,6 +431,83 @@ export class Store {
       `SELECT platform, chat_id AS chatId, user_id AS userId, note, at, source_url AS sourceUrl
        FROM shares WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?`,
     ).all(itemId, clampInt(limit, 1, 100, 100)) as unknown as ShareEvent[];
+  }
+
+  /** Direct, owner-confirmed card links; both cards and their metadata stay independent. */
+  sourceLinks(itemId: number): Item[] {
+    return (this.db.prepare(`SELECT i.* FROM source_links s JOIN items i
+      ON i.id = CASE WHEN s.item_a = ? THEN s.item_b ELSE s.item_a END
+      WHERE s.item_a = ? OR s.item_b = ? ORDER BY i.id`).all(itemId, itemId, itemId) as unknown as ItemRow[]).map(toItem);
+  }
+
+  sourceGroupIds(itemId: number): number[] {
+    return (this.db.prepare(`WITH RECURSIVE linked(id) AS (
+      SELECT ? UNION SELECT CASE WHEN s.item_a = linked.id THEN s.item_b ELSE s.item_a END
+      FROM source_links s JOIN linked ON s.item_a = linked.id OR s.item_b = linked.id
+    ) SELECT id FROM linked ORDER BY id`).all(itemId) as { id: number }[]).map((row) => row.id);
+  }
+
+  linkSources(first: number, second: number): void {
+    if (first === second) throw new ItemError("a card cannot be linked to itself");
+    this.transaction(() => {
+      const a = this.get(first), b = this.get(second);
+      if (!a || !b || a.trashedAt || b.trashedAt || a.flags.includes("injection") || b.flags.includes("injection")) throw new ItemError("card not found");
+      const combined = new Set([...this.sourceGroupIds(first), ...this.sourceGroupIds(second)]);
+      if (combined.size > 50) throw new ItemError("a source group cannot contain more than 50 cards");
+      this.db.prepare("INSERT OR IGNORE INTO source_links (item_a, item_b) VALUES (?, ?)").run(Math.min(first, second), Math.max(first, second));
+    });
+  }
+
+  unlinkSources(first: number, second: number): boolean {
+    return Number(this.db.prepare("DELETE FROM source_links WHERE item_a = ? AND item_b = ?").run(Math.min(first, second), Math.max(first, second)).changes) > 0;
+  }
+
+  releaseWatch(itemId: number): ReleaseWatch | null {
+    return (this.db.prepare(`SELECT item_id AS itemId, repo, initialized, latest_id AS latestId, latest_published_at AS latestPublishedAt, latest_ids AS latestIds, next_check AS nextCheck,
+      checked_at AS checkedAt, last_error AS lastError, lease_id AS leaseId, lease_until AS leaseUntil
+      FROM release_watches WHERE item_id = ?`).get(itemId) as ReleaseWatch | undefined) ?? null;
+  }
+
+  setReleaseWatch(itemId: number, repo: string | null): void {
+    if (repo === null) this.db.prepare("DELETE FROM release_watches WHERE item_id = ?").run(itemId);
+    else this.db.prepare("INSERT INTO release_watches (item_id, repo) VALUES (?, ?) ON CONFLICT(item_id) DO NOTHING").run(itemId, repo);
+  }
+
+  releaseEvents(itemId: number): ReleaseEvent[] {
+    return this.db.prepare(`SELECT release_id AS releaseId, tag, name, url, published_at AS publishedAt, body
+      FROM release_events WHERE item_id = ? ORDER BY published_at DESC, release_id DESC LIMIT 50`).all(itemId) as unknown as ReleaseEvent[];
+  }
+
+  /** Claim one due watch atomically across server processes. */
+  claimReleaseWatch(now: number, leaseMs: number): ReleaseWatch | null {
+    const leaseId = randomUUID();
+    const row = this.db.prepare(`UPDATE release_watches SET lease_id = ?, lease_until = ?
+      WHERE item_id = (SELECT w.item_id FROM release_watches w JOIN items i ON i.id = w.item_id
+        WHERE w.next_check <= ? AND w.lease_until <= ? AND i.trashed_at IS NULL
+        ORDER BY w.next_check, w.item_id LIMIT 1)
+      RETURNING item_id AS itemId`).get(leaseId, now + leaseMs, now, now) as { itemId: number } | undefined;
+    return row ? this.releaseWatch(row.itemId) : null;
+  }
+
+  finishReleaseWatch(watch: ReleaseWatch, update: { now: number; nextCheck: number; latestId?: string | null; latestPublishedAt?: string | null; latestIds?: string[]; events?: ReleaseEvent[]; error?: string | null }): boolean {
+    return this.transaction(() => {
+      const current = this.releaseWatch(watch.itemId);
+      if (!current || !watch.leaseId || current.leaseId !== watch.leaseId) return false;
+      if (update.events?.length) {
+        const insert = this.db.prepare(`INSERT OR IGNORE INTO release_events
+          (item_id, release_id, tag, name, url, published_at, body) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+        for (const e of update.events) insert.run(watch.itemId, e.releaseId, e.tag, e.name, e.url, e.publishedAt, e.body);
+      }
+      this.db.prepare(`UPDATE release_watches SET initialized = ?, latest_id = ?, latest_published_at = ?, latest_ids = ?, checked_at = ?, next_check = ?,
+        last_error = ?, lease_id = NULL, lease_until = 0 WHERE item_id = ?`).run(
+        update.latestId === undefined ? current.initialized : 1,
+        update.latestId === undefined ? current.latestId : update.latestId,
+        update.latestPublishedAt === undefined ? current.latestPublishedAt : update.latestPublishedAt,
+        update.latestIds === undefined ? current.latestIds : JSON.stringify(update.latestIds),
+        new Date(update.now).toISOString(), update.nextCheck, update.error ?? null, watch.itemId,
+      );
+      return true;
+    });
   }
 
   // ── Folders ──────────────────────────────────────────────────────────────

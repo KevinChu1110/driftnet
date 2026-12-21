@@ -871,6 +871,8 @@
       sharesBtn: "Shares", sharesTitle: "Share timeline", sharesNone: "No shares recorded.", sharesErr: "Could not load share timeline. The owner password is required.",
       toolkitTitle: "Task toolkit", toolkitHelp: "Propose a toolkit from up to 200 recent cards. Your task and card summaries are sent to your configured model; nothing is installed or run. Check its suggestions.", toolkitTask: "What do you want to do?", toolkitBuild: "Suggest tools", toolkitEmpty: "No matching tools were suggested.", toolkitFailed: "Could not build a toolkit. Check your model settings.", toolkitLimit: "Limitations",
       factTitle: "Check a claim", factHelp: "Choose a source yourself and verify it is official. The claim and a limited excerpt are sent to your configured model. Its interpretation may be wrong; check the source.", factClaim: "Claim", factSource: "Source URL", factRun: "Compare", factFailed: "Could not check the source. Check the URL and model settings.", factVerdicts: { supported: "Possibly supported", contradicted: "Possibly contradicted", unknown: "Not established" },
+      releaseTitle: "GitHub releases", releaseOn: "Track releases", releaseOff: "Stop tracking", releaseHelp: "Checks stable releases periodically. The first check establishes a baseline; later updates appear here and can notify subscribed devices.", releaseUnsupported: "This card has no GitHub repository.", releasePending: "Waiting for the first check.", releaseNone: "No new releases since tracking began.", releaseError: "Last check failed", releaseChecked: "Last checked", releaseFailed: "Could not update release tracking.",
+      sourceHelp: "Link cards about the same thing by card number to view their shares together. The original cards and their data stay separate; links can be removed.", sourceNumber: "Other card number", sourceAdd: "Link card", sourceRemove: "Unlink", sourceConfirm: "Link card #{id} as another source for this card?", sourceFailed: "Could not change source links. Check the card number and group size.",
       histField: { note: "Note", summary: "Summary", title: "Title", folder: "Folder", favorite: "Star", trashed: "Trash" }, histEmptyVal: "(empty)", histStarOn: "starred", histStarOff: "not starred", histInTrash: "in the trash", histOutTrash: "not in the trash",
       histActor: (a) => a === "admin" ? "You" : a === "system:refresh" ? "Refresh" : a === "system" ? "System" : a.replace(/^agent:/, "agent "),
       notes: "Notes", note: "Note", addNote: "Add a note", editNote: "Edit note", noteFor: (n) => `Note on “${n}”`,
@@ -3128,7 +3130,8 @@
   // ── The detail modal (one implementation for the list and the map) ───────
   const mdlDlg = $("item-dlg");
   let modalId = null, modalFrom = "list", keepHash = false;
-  let sharesFor = null, shareRows = null;
+  let sharesFor = null, shareRows = null, sourceLinks = null;
+  let releasesFor = null, releaseState = null;
   /** Cards ←/→ step through: what the list shows now (nothing when opened from the map). */
   const mdIds = () => modalFrom === "list" ? [...$("list").querySelectorAll(".swipe")].map((e) => Number(e.dataset.id)) : [];
   const mediaOf = (i) => (Array.isArray(i.media) ? i.media : []).filter((m) => m && typeof m.src === "string" && m.src.startsWith("/"));
@@ -3202,21 +3205,44 @@
           btn("health", "check", t.checkLink) + btn("fact", "eye", t.factTitle) + btn("note", "note", i.note ? t.editNote : t.addNote) + (s ? btn("tags", "tag", t.tagsEdit) : "") + `<span class="spacer"></span>` + btn("trash", "trash", t.remove, "danger")) : "") +
       btn("history", "clock", t.histBtn, histFor === i.id ? "on" : "", t.histTitle) +
       (admin ? btn("shares", "chat", t.sharesBtn, sharesFor === i.id ? "on" : "", t.sharesTitle) : "") +
+      (admin && !inTrash ? btn("releases", "clock", t.releaseTitle, releasesFor === i.id ? "on" : "") : "") +
       (modalFrom === "map" ? btn("list", "list", t.showInList) : "");
     if (histFor === i.id) paintHistory(i);
     if (admin && sharesFor === i.id) paintShares();
+    if (admin && releasesFor === i.id) paintReleases();
+  }
+  function paintReleases() {
+    const t = T(), sec = document.createElement("section");
+    sec.className = "md-sec";
+    if (!releaseState) sec.innerHTML = `<h4>${esc(t.releaseTitle)}</h4><p>…</p>`;
+    else {
+      const r = releaseState;
+      const rows = r.events.length ? `<ul>${r.events.map((e) => `<li><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${esc(e.name)} (${esc(e.tag)})</a> · ${when(e.publishedAt)}${e.body ? `<p>${esc(e.body)}</p>` : ""}</li>`).join("")}</ul>` : `<p>${esc(r.initialized ? t.releaseNone : t.releasePending)}</p>`;
+      sec.innerHTML = `<h4>${esc(t.releaseTitle)}</h4><p>${esc(t.releaseHelp)}</p>${r.repo ? `<p>${esc(r.repo)}</p>` : ""}
+        ${r.supported || r.enabled ? `<button class="btn" type="button" data-md="release-toggle">${esc(r.enabled ? t.releaseOff : t.releaseOn)}</button>` : `<p>${esc(t.releaseUnsupported)}</p>`}
+        ${r.enabled ? `${r.checkedAt ? `<p>${esc(t.releaseChecked)}: ${when(r.checkedAt)}</p>` : ""}${r.error ? `<p class="dlg-error">${esc(t.releaseError)}: ${esc(r.error)}</p>` : ""}${rows}` : ""}`;
+    }
+    $("md-scroll").appendChild(sec);
+  }
+  async function loadReleases(id) {
+    try { const r = await api(`/api/items/${id}/releases`); if (releasesFor === id) releaseState = r; }
+    catch { if (releasesFor === id) { releasesFor = null; releaseState = null; toast(T().releaseFailed); } }
+    if (modalId === id && mdlDlg.open) paintModal();
   }
   function paintShares() {
     const t = T(), sec = document.createElement("section");
     sec.className = "md-sec";
     const body = shareRows == null ? "…" : !shareRows.length ? `<p>${esc(t.sharesNone)}</p>` :
-      `<ul>${shareRows.map((r) => `<li><div><small>${when(r.at)} · ${esc(r.platform)} · ${esc(r.chatId)}${r.userId ? ` · ${esc(r.userId)}` : ""}</small>${r.sourceUrl ? `<p><a href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${esc(r.sourceUrl)}</a></p>` : ""}${r.note ? `<p>${esc(r.note)}</p>` : ""}</div></li>`).join("")}</ul>`;
-    sec.innerHTML = `<h4>${esc(t.sharesTitle)}</h4>${body}`;
+      `<ul>${shareRows.map((r) => `<li><div><small>${when(r.at)} · ${esc(r.platform)} · ${esc(r.chatId)}${r.userId ? ` · ${esc(r.userId)}` : ""}${r.cardId !== modalId ? ` · <a href="#item-${r.cardId}" data-open="${r.cardId}">#${r.cardId} ${esc(r.cardTitle)}</a>` : ""}</small>${r.sourceUrl ? `<p><a href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${esc(r.sourceUrl)}</a></p>` : ""}${r.note ? `<p>${esc(r.note)}</p>` : ""}</div></li>`).join("")}</ul>`;
+    const links = (sourceLinks ?? []).map((r) => `<li><a href="#item-${r.id}" data-open="${r.id}">#${r.id} ${esc(r.title)}</a> <button class="btn" type="button" data-md="source-unlink" data-id="${r.id}">${esc(t.sourceRemove)}</button></li>`).join("");
+    sec.innerHTML = `<h4>${esc(t.sharesTitle)}</h4>${body}<p>${esc(t.sourceHelp)}</p>${links ? `<ul>${links}</ul>` : ""}
+      <label>${esc(t.sourceNumber)} <input id="source-card-id" type="number" min="1" step="1"></label>
+      <button class="btn" type="button" data-md="source-link">${esc(t.sourceAdd)}</button>`;
     $("md-scroll").appendChild(sec);
   }
   async function loadShares(id) {
-    try { const rows = await api(`/api/items/${id}/shares`); if (sharesFor === id) shareRows = rows; }
-    catch { if (sharesFor === id) { sharesFor = null; shareRows = null; toast(T().sharesErr); } }
+    try { const [rows, links] = await Promise.all([api(`/api/items/${id}/shares`), api(`/api/items/${id}/source-links`)]); if (sharesFor === id) { shareRows = rows; sourceLinks = links; } }
+    catch { if (sharesFor === id) { sharesFor = null; shareRows = null; sourceLinks = null; toast(T().sharesErr); } }
     if (modalId === id && mdlDlg.open) paintModal();
   }
   // ── Change history (read: anyone who can read the card; restore: admin) ──
@@ -3368,9 +3394,34 @@
       return paintModal();
     }
     if (act1 === "shares") {
-      sharesFor = sharesFor === id ? null : id; shareRows = null;
+      sharesFor = sharesFor === id ? null : id; shareRows = null; sourceLinks = null;
       if (sharesFor) void loadShares(id);
       return paintModal();
+    }
+    if (act1 === "source-link" || act1 === "source-unlink") {
+      const other = Number(act1 === "source-link" ? $("source-card-id")?.value : b.dataset.id);
+      if (!Number.isSafeInteger(other) || other <= 0 || other === id) return toast(T().sourceFailed);
+      if (act1 === "source-link" && !confirm(T().sourceConfirm.replace("{id}", String(other)))) return;
+      b.disabled = true;
+      try {
+        await api(`/api/items/${id}/source-links`, { method: act1 === "source-link" ? "POST" : "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId: other }) });
+        if (sharesFor === id) await loadShares(id);
+      } catch { b.disabled = false; toast(T().sourceFailed); }
+      return;
+    }
+    if (act1 === "releases") {
+      releasesFor = releasesFor === id ? null : id; releaseState = null;
+      if (releasesFor) void loadReleases(id);
+      return paintModal();
+    }
+    if (act1 === "release-toggle" && releaseState) {
+      b.disabled = true;
+      try {
+        const r = await api(`/api/items/${id}/releases`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: !releaseState.enabled }) });
+        if (releasesFor === id) releaseState = r;
+      } catch { toast(T().releaseFailed); }
+      if (modalId === id && mdlDlg.open) paintModal();
+      return;
     }
     if (act1 === "hist-restore") return restoreVersion(id, Number(b.dataset.v));
     if (act1 === "hist-forget") return forgetHistory(id);

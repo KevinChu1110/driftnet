@@ -86,6 +86,48 @@ test("claim check validates access and input before requiring a model", async ()
   assert.equal((await call("POST", "/api/items/99999/check-claim", PASSWORD, { claim: "free", sourceUrl: "https://example.com" })).status, 404);
 });
 
+test("release tracking is opt-in and limited to the owner", async () => {
+  const card = dn.store.upsert({ url: "https://github.com/acme/project", aliases: [], title: "repo", judgement, summary: null, flags: [], source: "s" });
+  const path = `/api/items/${card.id}/releases`;
+  const agent = dn.store.createAgentToken({ name: "release writer", scope: "write" }).token;
+  assert.equal((await call("GET", path, READ_KEY)).status, 403);
+  assert.equal((await call("PUT", path, agent, { enabled: true })).status, 403);
+  const before = await call("GET", path, PASSWORD);
+  assert.equal(before.body.enabled, false);
+  assert.equal(before.body.repo, "acme/project");
+  assert.equal((await call("PUT", path, PASSWORD, { enabled: "yes" })).status, 400);
+  const enabled = await call("PUT", path, PASSWORD, { enabled: true });
+  assert.equal(enabled.status, 200);
+  assert.equal(enabled.body.enabled, true);
+  assert.equal(enabled.body.initialized, false);
+  assert.equal((await call("PUT", path, PASSWORD, { enabled: false })).body.enabled, false);
+  assert.equal((await call("PUT", `/api/items/${item.id}/releases`, PASSWORD, { enabled: true })).status, 400);
+});
+
+test("owner-confirmed source links combine timelines without changing cards", async () => {
+  const cards = ["social-a", "social-b", "social-c"].map((name) =>
+    dn.store.upsert({ url: `https://hist.test/${name}`, aliases: [], title: name, judgement, summary: null, flags: [], source: "s" }));
+  const [a, b, c] = cards;
+  assert.ok(a && b && c);
+  for (const card of cards) dn.store.recordShare(card.id, { platform: "discord", chatId: "room", note: `from ${card.title}` });
+  dn.store.setFavorite(b.id, true);
+  const path = `/api/items/${a.id}/source-links`;
+  assert.equal((await call("POST", path, READ_KEY, { itemId: b.id })).status, 403);
+  assert.equal((await call("POST", path, PASSWORD, { itemId: a.id })).status, 400);
+  assert.equal((await call("POST", path, PASSWORD, { itemId: 99999 })).status, 404);
+  assert.equal((await call("POST", path, PASSWORD, { itemId: b.id })).status, 200);
+  assert.equal((await call("POST", `/api/items/${b.id}/source-links`, PASSWORD, { itemId: c.id })).status, 200);
+  const timeline = await call("GET", `/api/items/${a.id}/shares`, PASSWORD);
+  assert.deepEqual(new Set(timeline.body.map((s: { cardId: number }) => s.cardId)), new Set(cards.map((card) => card.id)));
+  assert.equal(dn.store.get(b.id)?.favorite, true);
+  assert.equal(dn.store.get(b.id)?.title, "social-b");
+  assert.equal((await call("GET", path, READ_KEY)).status, 403);
+  assert.equal((await call("DELETE", path, PASSWORD, { itemId: b.id })).status, 200);
+  const separated = await call("GET", `/api/items/${a.id}/shares`, PASSWORD);
+  assert.deepEqual(separated.body.map((s: { cardId: number }) => s.cardId), [a.id]);
+  assert.equal(dn.store.get(b.id)?.favorite, true);
+});
+
 test("share notes are not returned or searchable by share keys and agent tokens", async () => {
   const card = dn.store.upsert({ url: "https://hist.test/private-share", aliases: [], title: "privacy example", judgement, summary: null, flags: [], source: "s" });
   dn.store.recordShare(card.id, { platform: "telegram", chatId: "private", note: "quizzicalword 私密" });
