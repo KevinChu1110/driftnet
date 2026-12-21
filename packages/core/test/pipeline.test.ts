@@ -87,6 +87,77 @@ test("a repo seen only by the browser is catalogued even when the post is alread
   assert.equal(again.related?.[0]?.item.url, "https://github.com/acme/skills");
 });
 
+test("different posts about a known repo keep each source and preserve the reader's card", async () => {
+  registerExtractor({
+    name: "cross-platform-post",
+    matches: (u) => u.startsWith("https://social-fixture.test/"),
+    extract: async (url) => ({
+      url, kind: "post", title: "post", text: "A useful tool", meta: {},
+      outlinks: ["https://github.com/acme/skills"],
+    }),
+  });
+  registerExtractor({
+    name: "cross-platform-repo",
+    matches: (u) => u === "https://github.com/acme/skills",
+    extract: async (url) => ({ url, kind: "repo", title: "acme/skills", text: "Skills", outlinks: [], meta: {} }),
+  });
+  const store = new Store(":memory:");
+  store.seedFolders(DEFAULT_CATEGORIES);
+  const original = store.upsert({
+    url: "https://github.com/acme/skills", aliases: [], title: "My edited title",
+    judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "must-see", engine: "rules", confidence: 1 },
+    summary: null, flags: [], source: "acme",
+  });
+  store.setFavorite(original.id, true);
+  const pipeline = new Pipeline({ store, categories: DEFAULT_CATEGORIES });
+  for (const [platform, url] of [["telegram", "https://social-fixture.test/one"], ["discord", "https://social-fixture.test/two"]] as const) {
+    const result = await pipeline.ingest(url, { platform, chatId: "room", note: `from ${platform}` });
+    assert.equal(result.item.id, original.id);
+    assert.equal(store.findByUrl(url)?.id, original.id);
+  }
+  assert.equal(store.get(original.id)?.title, "My edited title");
+  assert.equal(store.get(original.id)?.worth, "must-see");
+  assert.equal(store.get(original.id)?.favorite, true);
+  assert.deepEqual(store.shareTimeline(original.id).map((s) => s.sourceUrl), [
+    "https://social-fixture.test/two", "https://social-fixture.test/one",
+  ]);
+  store.close();
+});
+
+test("concurrent posts about the same repo retain both shares without replacing the first summary", async () => {
+  registerExtractor({
+    name: "concurrent-post",
+    matches: (u) => u.startsWith("https://concurrent-fixture.test/"),
+    extract: async (url) => ({ url, kind: "post", title: "post", text: "A useful tool", meta: {}, outlinks: ["https://github.com/acme/concurrent"] }),
+  });
+  registerExtractor({
+    name: "concurrent-repo",
+    matches: (u) => u === "https://github.com/acme/concurrent",
+    extract: async (url) => ({ url, kind: "repo", title: "repo", text: "A useful tool", meta: {}, outlinks: [] }),
+  });
+  let arrived = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const llm: LlmProvider = {
+    label: "fixture",
+    async complete() {
+      const number = ++arrived;
+      if (number === 2) release();
+      await gate;
+      return { name: `summary ${number}`, one_liner: "x", highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [], ai_tool: true, category: "other", kind: "repo", worth: "normal" } as any;
+    },
+  };
+  const store = new Store(":memory:");
+  store.seedFolders(DEFAULT_CATEGORIES);
+  const pipeline = new Pipeline({ store, categories: DEFAULT_CATEGORIES, summarizer: new Summarizer(llm, "English") });
+  const urls = ["https://concurrent-fixture.test/one", "https://concurrent-fixture.test/two"];
+  const results = await Promise.all(urls.map((url) => pipeline.ingest(url, { platform: "test", chatId: "room" })));
+  assert.equal(results[0]!.item.id, results[1]!.item.id);
+  assert.equal(results[0]!.item.summary?.name, results[1]!.item.summary?.name);
+  assert.deepEqual(new Set(store.shareTimeline(results[0]!.item.id).map((s) => s.sourceUrl)), new Set(urls));
+  store.close();
+});
+
 test("blocked domains are refused, and rules reach the model's instructions", async () => {
   const { createDriftnet, BlockedUrl } = await import("../src/index.ts");
   const { mkdtempSync } = await import("node:fs");

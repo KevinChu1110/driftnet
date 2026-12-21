@@ -1,8 +1,8 @@
 import { join } from "node:path";
-import { BlockedUrl, HistoryError, ItemError, RefreshBusy, RefreshTooSoon, canonicalize, extractUrls, FolderError, HEALTH, healthFor, type Health, suggestionsFor, driftnetHome, WORTH, publicItem, type Kind, type IngestResult, type PageContent, type Worth } from "@driftnet/core";
+import { BlockedUrl, FactCheckError, checkClaim, HistoryError, ItemError, RefreshBusy, RefreshTooSoon, canonicalize, extractUrls, FolderError, HEALTH, healthFor, type Health, suggestionsFor, driftnetHome, WORTH, publicItem, type Kind, type IngestResult, type PageContent, type Worth } from "@driftnet/core";
 import { bulkAction, bulkUndo } from "../bulk.ts";
 import { agentBrief, leaseRow } from "../brief.ts";
-import { actorOf, canRead, isAdmin, isTrustedLocal, token } from "../access.ts";
+import { actorOf, canRead, isAdmin, isShareOwner, isTrustedLocal, token } from "../access.ts";
 import { loadMedia, mediaCacheBytes, MediaError } from "../media.ts";
 import { BadRequest, type Route } from "../route.ts";
 
@@ -17,14 +17,16 @@ const NEEDS_PASSWORD = "unauthorized (set an admin password)";
 export const routes: Route[] = [
   {
     method: "GET", pattern: "/api/items", access: "read",
-    handler: async ({ url, send, app: { dn } }) => {
+    handler: async ({ req, url, send, app: { dn, env } }) => {
       const p = url.searchParams;
+      const owner = isShareOwner(req, env, dn.store);
       // Time-boxed (1.5 s) and cached; null (off, slow, down) means exactly the keyword search of before.
       const semantic = p.get("q") && !["newest", "shared"].includes(p.get("sort") ?? "") ? await dn.semantic.queryVec(p.get("q")!) : null;
       const minWorth = p.get("minWorth");
       const healthFilter = (p.get("health") ?? "").split(",").filter((h): h is Health => (HEALTH as readonly string[]).includes(h));
       const counted: { total?: number; corrected?: string; suggested?: string } = {};
       const list = dn.store.list({
+        excludeShareNotes: !owner,
         ...(semantic ? { semantic } : {}),
         ...(p.get("q") ? { q: p.get("q")! } : {}),
         ...(p.get("category") ? { category: p.get("category")! } : {}),
@@ -48,7 +50,7 @@ export const routes: Route[] = [
         if (name && !dn.store.get(child)?.trashedAt) found.set(parent, [...(found.get(parent) ?? []), { id: child, name }]);
       }
       // What people wrote around the link when they shared it.
-      const said = dn.store.chatNotes(list.map((i) => i.id));
+      const said = owner ? dn.store.chatNotes(list.map((i) => i.id)) : new Map<number, string[]>();
       // The Inbox offers each card its best folders (the stored picks, or keyword overlap when there are none).
       const choices = p.get("view") === "inbox" ? dn.categories : null;
       return send(200, list.map((i) => ({ ...publicItem(i), ...(choices ? { suggestions: suggestionsFor(i, choices) } : {}), found: found.get(i.id) ?? [], said: said.get(i.id) ?? [] })),
@@ -72,6 +74,36 @@ export const routes: Route[] = [
         return send(200, { ...open, related: [] });
       }
       return send(200, { ...publicItem(item), related: item.flags.includes("injection") ? [] : dn.semantic.related(item.id, 5) });
+    },
+  },
+  {
+    method: "GET", pattern: /^\/api\/items\/(\d+)\/shares$/, example: "/api/items/1/shares", access: "password",
+    handler: ({ req, m, send, app: { dn, env } }) => {
+      if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
+      const id = Number(m[1]);
+      return dn.store.get(id) ? send(200, dn.store.shareTimeline(id), undefined, { "cache-control": "no-store" }) : send(404, { error: "not found" });
+    },
+  },
+  {
+    method: "POST", pattern: /^\/api\/items\/(\d+)\/check-claim$/, example: "/api/items/1/check-claim", access: "write",
+    handler: async ({ m, json, send, app: { dn, env } }) => {
+      const item = dn.store.get(Number(m[1]));
+      if (!item || item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
+      const body = await json<{ claim?: unknown; sourceUrl?: unknown }>();
+      const claim = typeof body.claim === "string" ? body.claim.trim() : "";
+      const source = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+      if (!claim || claim.length > 500 || !source || source.length > 2000) throw new BadRequest("claim and sourceUrl are required");
+      let url: URL;
+      try { url = new URL(source); } catch { throw new BadRequest("sourceUrl must be an http(s) URL"); }
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new BadRequest("sourceUrl must be an http(s) URL without credentials");
+      if (!dn.llm) return send(409, { error: "needs an AI model (Settings → AI)" });
+      try {
+        return send(200, await checkClaim(dn.llm, claim, url.href, env.DRIFTNET_LANGUAGE || "English"));
+      } catch (err) {
+        if (err instanceof BlockedUrl || err instanceof FactCheckError) return send(422, { error: err.message });
+        console.warn("[driftnet] claim check failed:", err);
+        return send(502, { error: "could not check the source" });
+      }
     },
   },
   // A card's picture, through the proxy (same read rule as the card itself). The stored URL never reaches the page.
@@ -319,7 +351,7 @@ export const routes: Route[] = [
         categories: Object.keys(dn.categories),
         folders: dn.categories,
         ...(env.DRIFTNET_SUMMARY_RULES?.trim() ? { rules: env.DRIFTNET_SUMMARY_RULES.trim() } : {}),
-        items: items.map((i) => leaseRow(dn, i)),
+        items: items.map((i) => leaseRow(dn, i, isShareOwner(req, env, dn.store))),
       });
     },
   },

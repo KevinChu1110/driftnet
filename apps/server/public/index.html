@@ -663,6 +663,7 @@
   <input id="q" class="search" type="search" enterkeyhint="search">
   <button id="lock" class="lock" type="button" hidden></button>
   <button id="add-btn" class="lang hbtn" type="button" aria-haspopup="dialog"></button>
+  <button id="toolkit-btn" class="lang hbtn" type="button" aria-haspopup="dialog"></button>
   <button id="palette-btn" class="lang" type="button" aria-haspopup="dialog"></button>
   <button id="settings-btn" class="lang hbtn" type="button" aria-haspopup="dialog"></button>
   <select id="lang" class="lang" aria-label="Language"><option value="en">EN</option><option value="zh-TW">繁中</option><option value="zh-CN">简中</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="es">ES</option></select>
@@ -719,6 +720,25 @@
     <div class="set-scroll" id="st-body"></div>
     <div class="dlg-actions"><span class="spacer"></span>
       <button class="btn" id="st-cancel" type="button"></button><button class="btn primary" id="st-save" type="submit"></button></div>
+  </form>
+</dialog>
+<dialog id="toolkit-dlg" aria-labelledby="toolkit-title" class="wide">
+  <form id="toolkit-form">
+    <h3 id="toolkit-title"></h3>
+    <p id="toolkit-help" class="hint"></p>
+    <label><span id="toolkit-task-label"></span><textarea id="toolkit-task" rows="3" maxlength="500" required></textarea></label>
+    <p id="toolkit-error" class="dlg-error" role="alert"></p>
+    <div id="toolkit-result" aria-live="polite"></div>
+    <div class="dlg-actions"><span class="spacer"></span><button class="btn" type="button" id="toolkit-close"></button><button class="btn primary" type="submit" id="toolkit-submit"></button></div>
+  </form>
+</dialog>
+<dialog id="fact-dlg" aria-labelledby="fact-title" class="wide">
+  <form id="fact-form">
+    <h3 id="fact-title"></h3><p id="fact-help" class="hint"></p>
+    <label><span id="fact-claim-label"></span><textarea id="fact-claim" rows="3" maxlength="500" required></textarea></label>
+    <label><span id="fact-url-label"></span><input id="fact-url" type="url" maxlength="2000" required></label>
+    <p id="fact-error" class="dlg-error" role="alert"></p><div id="fact-result" aria-live="polite"></div>
+    <div class="dlg-actions"><span class="spacer"></span><button class="btn" type="button" id="fact-close"></button><button class="btn primary" type="submit" id="fact-submit"></button></div>
   </form>
 </dialog>
 <dialog id="item-dlg" class="mdl" aria-labelledby="md-title">
@@ -848,6 +868,9 @@
       zoom: "Zoom", gotIt: "Got it", more: (n) => `+${n} more`, mapSearch: (q) => `Highlighting “${q}”`, openLink: "Open link", mdDemo: "What you'll see", mdWhy: "Why it's here", mdHighlights: "Highlights", mdUse: "Good for", mdTry: "Try it", mdCopy: "Copy", mdCopied: "Copied", mdPrev: "Previous card", mdNext: "Next card", mdPos: (n, m) => `${n} of ${m}`, mdSlide: (n, m) => `Picture ${n} of ${m}`, mdPlay: "Play the video", mdPictures: "Pictures", mdTags: "Tags", mdHasNote: "Has your note", showInList: "Show in the list", close: "Close",
       needPassword: "Changing things needs the admin password.",
       histBtn: "History", histTitle: "Change history", histNone: "No changes recorded yet.", histRestore: "Restore", histRestored: "Restored an earlier version.", histErr: "Could not load the history.", histForget: "Forget history", histForgot: "History for this card was erased.",
+      sharesBtn: "Shares", sharesTitle: "Share timeline", sharesNone: "No shares recorded.", sharesErr: "Could not load share timeline. The owner password is required.",
+      toolkitTitle: "Task toolkit", toolkitHelp: "Propose a toolkit from up to 200 recent cards. Your task and card summaries are sent to your configured model; nothing is installed or run. Check its suggestions.", toolkitTask: "What do you want to do?", toolkitBuild: "Suggest tools", toolkitEmpty: "No matching tools were suggested.", toolkitFailed: "Could not build a toolkit. Check your model settings.", toolkitLimit: "Limitations",
+      factTitle: "Check a claim", factHelp: "Choose a source yourself and verify it is official. The claim and a limited excerpt are sent to your configured model. Its interpretation may be wrong; check the source.", factClaim: "Claim", factSource: "Source URL", factRun: "Compare", factFailed: "Could not check the source. Check the URL and model settings.", factVerdicts: { supported: "Possibly supported", contradicted: "Possibly contradicted", unknown: "Not established" },
       histField: { note: "Note", summary: "Summary", title: "Title", folder: "Folder", favorite: "Star", trashed: "Trash" }, histEmptyVal: "(empty)", histStarOn: "starred", histStarOff: "not starred", histInTrash: "in the trash", histOutTrash: "not in the trash",
       histActor: (a) => a === "admin" ? "You" : a === "system:refresh" ? "Refresh" : a === "system" ? "System" : a.replace(/^agent:/, "agent "),
       notes: "Notes", note: "Note", addNote: "Add a note", editNote: "Edit note", noteFor: (n) => `Note on “${n}”`,
@@ -1236,6 +1259,7 @@
     $("palette-btn").title = $("palette-btn").ariaLabel = T().palette;
     $("add-btn").innerHTML = ic("plus"); $("add-btn").title = $("add-btn").ariaLabel = `${T().addTitle} (a)`;
     $("settings-btn").innerHTML = ic("gear"); $("settings-btn").title = $("settings-btn").ariaLabel = T().settings;
+    $("toolkit-btn").innerHTML = ic("sparkle"); $("toolkit-btn").title = $("toolkit-btn").ariaLabel = T().toolkitTitle;
     $("nav").setAttribute("aria-label", T().nav);
     $("menu").setAttribute("aria-label", T().menu);
   }
@@ -2506,7 +2530,7 @@
     let serverSaved = false, values = null;
     if (serverSettings) {
       values = {};
-      for (const el of body.querySelectorAll("[data-key]:not([disabled])")) {
+      for (const el of body.querySelectorAll("input[data-key]:not([disabled]), select[data-key]:not([disabled]), textarea[data-key]:not([disabled])")) {
         const s = serverSettings.settings.find((x) => x.key === el.dataset.key);
         if (s.secret ? el.value.trim() : el.value.trim() !== (s.value ?? "").trim()) values[s.key] = el.value.trim() === "" ? null : el.value;
       }
@@ -3104,6 +3128,7 @@
   // ── The detail modal (one implementation for the list and the map) ───────
   const mdlDlg = $("item-dlg");
   let modalId = null, modalFrom = "list", keepHash = false;
+  let sharesFor = null, shareRows = null;
   /** Cards ←/→ step through: what the list shows now (nothing when opened from the map). */
   const mdIds = () => modalFrom === "list" ? [...$("list").querySelectorAll(".swipe")].map((e) => Number(e.dataset.id)) : [];
   const mediaOf = (i) => (Array.isArray(i.media) ? i.media : []).filter((m) => m && typeof m.src === "string" && m.src.startsWith("/"));
@@ -3174,10 +3199,25 @@
       (admin ? (inTrash ? btn("restore", "undo", t.restore) + btn("purge", "trash", t.purge, "danger")
         : btn("favorite", "star", i.favorite ? t.unfavorite : t.favorite, i.favorite ? "on" : "") + btn("move", "move", t.moveTo) +
           `<button class="btn ${busy ? "spin" : ""}" type="button" data-md="refresh" title="${esc(t.refresh)}" ${busy ? "disabled" : ""}>${ic("refresh")} ${esc(t.refreshShort)}</button>` +
-          btn("health", "check", t.checkLink) + btn("note", "note", i.note ? t.editNote : t.addNote) + (s ? btn("tags", "tag", t.tagsEdit) : "") + `<span class="spacer"></span>` + btn("trash", "trash", t.remove, "danger")) : "") +
+          btn("health", "check", t.checkLink) + btn("fact", "eye", t.factTitle) + btn("note", "note", i.note ? t.editNote : t.addNote) + (s ? btn("tags", "tag", t.tagsEdit) : "") + `<span class="spacer"></span>` + btn("trash", "trash", t.remove, "danger")) : "") +
       btn("history", "clock", t.histBtn, histFor === i.id ? "on" : "", t.histTitle) +
+      (admin ? btn("shares", "chat", t.sharesBtn, sharesFor === i.id ? "on" : "", t.sharesTitle) : "") +
       (modalFrom === "map" ? btn("list", "list", t.showInList) : "");
     if (histFor === i.id) paintHistory(i);
+    if (admin && sharesFor === i.id) paintShares();
+  }
+  function paintShares() {
+    const t = T(), sec = document.createElement("section");
+    sec.className = "md-sec";
+    const body = shareRows == null ? "…" : !shareRows.length ? `<p>${esc(t.sharesNone)}</p>` :
+      `<ul>${shareRows.map((r) => `<li><div><small>${when(r.at)} · ${esc(r.platform)} · ${esc(r.chatId)}${r.userId ? ` · ${esc(r.userId)}` : ""}</small>${r.sourceUrl ? `<p><a href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${esc(r.sourceUrl)}</a></p>` : ""}${r.note ? `<p>${esc(r.note)}</p>` : ""}</div></li>`).join("")}</ul>`;
+    sec.innerHTML = `<h4>${esc(t.sharesTitle)}</h4>${body}`;
+    $("md-scroll").appendChild(sec);
+  }
+  async function loadShares(id) {
+    try { const rows = await api(`/api/items/${id}/shares`); if (sharesFor === id) shareRows = rows; }
+    catch { if (sharesFor === id) { sharesFor = null; shareRows = null; toast(T().sharesErr); } }
+    if (modalId === id && mdlDlg.open) paintModal();
   }
   // ── Change history (read: anyone who can read the card; restore: admin) ──
   let histFor = null, histRows = null;
@@ -3232,7 +3272,7 @@
   function openModal(id, from = "list") {
     if (!find(id)) return;
     const wasOpen = mdlDlg.open;
-    if (modalId !== id) { histFor = null; histRows = null; }
+    if (modalId !== id) { histFor = null; histRows = null; sharesFor = null; shareRows = null; }
     modalId = id; modalFrom = from;
     paintModal();
     if (!wasOpen) mdlDlg.showModal();
@@ -3327,11 +3367,26 @@
       if (histFor) loadHistory(id);
       return paintModal();
     }
+    if (act1 === "shares") {
+      sharesFor = sharesFor === id ? null : id; shareRows = null;
+      if (sharesFor) void loadShares(id);
+      return paintModal();
+    }
     if (act1 === "hist-restore") return restoreVersion(id, Number(b.dataset.v));
     if (act1 === "hist-forget") return forgetHistory(id);
     if (act1 === "move") { mdlDlg.close(); return openMovePicker(id); }
     if (act1 === "refresh") return refreshItem(id);
     if (act1 === "health") return checkLink(id);
+    if (act1 === "fact") {
+      const t = T();
+      $("fact-title").textContent = t.factTitle; $("fact-help").textContent = t.factHelp;
+      $("fact-claim-label").textContent = t.factClaim; $("fact-url-label").textContent = t.factSource;
+      $("fact-close").textContent = t.close; $("fact-submit").textContent = t.factRun;
+      $("fact-claim").value = ""; $("fact-url").value = item.summary?.primaryUrl || item.url;
+      $("fact-error").textContent = ""; $("fact-result").innerHTML = "";
+      $("fact-form").dataset.item = String(id);
+      return $("fact-dlg").showModal();
+    }
     if (act1 === "note") return openItemNote(id);
     if (act1 === "tags") { tagsFor = id; paintModal(); return $("md-tags-in")?.focus(); }
     if (act1 === "tags-cancel") { tagsFor = null; return paintModal(); }
@@ -3774,6 +3829,43 @@
   }
   $("add-btn").onclick = () => openAdd();
   $("settings-btn").onclick = () => openSettings();
+  $("toolkit-btn").onclick = () => {
+    if (role !== "admin") return needAdmin();
+    const t = T();
+    $("toolkit-title").textContent = t.toolkitTitle;
+    $("toolkit-help").textContent = t.toolkitHelp;
+    $("toolkit-task-label").textContent = t.toolkitTask;
+    $("toolkit-close").textContent = t.close;
+    $("toolkit-submit").textContent = t.toolkitBuild;
+    $("toolkit-error").textContent = "";
+    $("toolkit-result").innerHTML = "";
+    $("toolkit-dlg").showModal();
+  };
+  $("toolkit-close").onclick = () => $("toolkit-dlg").close();
+  $("fact-close").onclick = () => $("fact-dlg").close();
+  $("fact-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const button = $("fact-submit"), error = $("fact-error"), result = $("fact-result");
+    button.disabled = true; error.textContent = ""; result.innerHTML = "";
+    try {
+      const data = await api(`/api/items/${Number(e.currentTarget.dataset.item)}/check-claim`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claim: $("fact-claim").value, sourceUrl: $("fact-url").value }),
+      });
+      result.innerHTML = `<p><strong>${esc(T().factVerdicts[data.verdict])}</strong> · ${when(data.checkedAt)}</p><p>${esc(data.explanation)}</p>${data.quote ? `<blockquote>${esc(data.quote)}</blockquote>` : ""}<a href="${esc(safeUrl(data.sourceUrl))}" target="_blank" rel="noopener noreferrer">${esc(data.sourceUrl)}</a>`;
+    } catch { error.textContent = T().factFailed; }
+    finally { button.disabled = false; }
+  };
+  $("toolkit-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const button = $("toolkit-submit"), error = $("toolkit-error"), result = $("toolkit-result");
+    button.disabled = true; error.textContent = ""; result.innerHTML = "";
+    try {
+      const data = await api("/api/toolkit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: $("toolkit-task").value }) });
+      result.innerHTML = data.steps.length ? `<ol>${data.steps.map((s) => `<li><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a> — ${esc(s.role)}<p>${esc(s.reason)}</p><p>${esc(T().toolkitLimit)}: ${esc(s.limitation)}</p></li>`).join("")}</ol>` : `<p>${esc(T().toolkitEmpty)}</p>`;
+    } catch { error.textContent = T().toolkitFailed; }
+    finally { button.disabled = false; }
+  };
   $("ad-cancel").onclick = () => $("add-dlg").close();
   $("add-dlg").addEventListener("click", (e) => { if (e.target === $("add-dlg")) $("add-dlg").close(); });
   $("add-dlg-form").onsubmit = async (e) => {

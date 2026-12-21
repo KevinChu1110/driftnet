@@ -9,4 +9,4 @@ loadHomeEnv();
 await loadPlugins();
 const dn = createDriftnet();
 for (const w of dn.warnings) console.error(`⚠️  ${w}`);
-await createMcpServer(dn, process.env.DRIFTNET_AGENT ?? "local").connect(new StdioServerTransport());
+await createMcpServer(dn, process.env.DRIFTNET_AGENT ?? "local", { includeShareNotes: true }).connect(new StdioServerTransport());

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { LOCALES, resolveLocale, type Locale } from "@driftnet/core";
-import { actorOf, canRead, isLocal, role, shareBase, shareLinks, token } from "../access.ts";
+import { actorOf, canRead, isLocal, isShareOwner, role, shareBase, shareLinks, token } from "../access.ts";
 import { handleChatText } from "../adapters/handle.ts";
 import { handleLine } from "../adapters/line.ts";
 import { handleSlack } from "../adapters/slack.ts";
@@ -13,6 +13,7 @@ import { createMcpServer } from "../mcp.ts";
 import { oauthEnabled, oauthOrigin } from "../oauth.ts";
 import { updateNotice } from "../update.ts";
 import { BadRequest, type Route } from "../route.ts";
+import { buildToolkit } from "../toolkit.ts";
 import { snapshotMetrics } from "../metrics.ts";
 
 const pageHeaders = (nonce: string) => ({
@@ -25,6 +26,21 @@ const pageHeaders = (nonce: string) => ({
 
 /** The page, its icons, the machine-readable descriptions, export, chat webhooks and MCP. */
 export const routes: Route[] = [
+  {
+    method: "POST", pattern: "/api/toolkit", access: "write",
+    handler: async ({ json, send, app: { dn, env } }) => {
+      const body = await json<{ task?: unknown }>();
+      const task = typeof body.task === "string" ? body.task.trim() : "";
+      if (!task || task.length > 500) throw new BadRequest("task must be 1–500 characters");
+      if (!dn.llm) return send(409, { error: "needs an AI model (Settings → AI)" });
+      try {
+        return send(200, await buildToolkit(dn, task, env.DRIFTNET_LANGUAGE || "English"));
+      } catch (err) {
+        console.warn("[driftnet] toolkit:", err);
+        return send(502, { error: "could not build a toolkit" });
+      }
+    },
+  },
   {
     method: "GET", pattern: "/api/health", access: "public", early: true,
     handler: ({ send }) => send(200, { state: "ok", ...snapshotMetrics() }),
@@ -117,9 +133,9 @@ export const routes: Route[] = [
   // Export: one Markdown file, or a zip vault for Obsidian / Notion.
   {
     method: "GET", pattern: "/api/export", access: "read",
-    handler: ({ url, res, app: { dn, env } }) => {
+    handler: ({ req, url, res, app: { dn, env } }) => {
       const lang = url.searchParams.get("lang");
-      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env));
+      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env), isShareOwner(req, env, dn.store));
       const day = new Date().toISOString().slice(0, 10);
       if (url.searchParams.get("format") === "vault") {
         res.writeHead(200, {
@@ -183,7 +199,7 @@ export const routes: Route[] = [
         return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);
       }
       const agent = (req.headers["x-driftnet-agent"] as string | undefined)?.slice(0, 40) ?? "agent";
-      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store) });
+      const mcp = createMcpServer(dn, agent, { readOnly: !admin, actor: actorOf(req, env, dn.store), includeShareNotes: isShareOwner(req, env, dn.store) });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => { void transport.close(); void mcp.close(); });
       await mcp.connect(transport);

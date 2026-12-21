@@ -40,7 +40,7 @@ export function agentBrief(dn: Driftnet, leased: number, env: NodeJS.ProcessEnv 
 }
 
 /** One leased item as an agent sees it. `hint` is set only when driftnet already tried (the video, or a login-walled post) and found nothing to read. */
-export function leaseRow(dn: Driftnet, i: Item) {
+export function leaseRow(dn: Driftnet, i: Item, includeShareNotes = true) {
   return {
     id: i.id,
     url: i.url,
@@ -48,6 +48,6 @@ export function leaseRow(dn: Driftnet, i: Item) {
     kind: i.kind,
     category_guess: i.category,
     ...(i.flags.includes("needs-transcript") ? { hint: "video: needs a transcript" } : i.flags.includes("needs-page") ? { hint: "post: needs the page (open it logged in)" } : {}),
-    shared_with: dn.store.notes(i.id),
+    shared_with: includeShareNotes ? dn.store.notes(i.id) : [],
   };
 }

@@ -32,7 +32,7 @@ const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0
 const home = mkdtempSync(join(tmpdir(), "driftnet-web-e2e-"));
 const port = await freePort();
 // Not for README pictures: an "update available" notice (a pretend old version and a saved "9.9.9 is out") would sit in the header.
-writeFileSync(join(home, ".env"), `PORT=${port}\nDRIFTNET_JUDGE=off\nDRIFTNET_LANGUAGE=${LANG === "zh-TW" ? "Traditional Chinese (Taiwan)" : "English"}\n${SHOTS ? "" : "DRIFTNET_VERSION=0.0.1\nDRIFTNET_UPDATE_CHECK=1\n"}`);
+writeFileSync(join(home, ".env"), `PORT=${port}\nDRIFTNET_JUDGE=off\nDRIFTNET_ALLOWED_HOSTS=remote.test:${port}\nDRIFTNET_LANGUAGE=${LANG === "zh-TW" ? "Traditional Chinese (Taiwan)" : "English"}\n${SHOTS ? "" : "DRIFTNET_VERSION=0.0.1\nDRIFTNET_UPDATE_CHECK=1\n"}`);
 const seed = `
   import { loadCategories, Store } from "@driftnet/core";
   const items = JSON.parse(process.env.DEMO_ITEMS);
@@ -388,7 +388,22 @@ try {
     await evaluate(s, `document.getElementById("toast-undo").click()`);
     await waitFor(s, `document.querySelector('#item-dlg .mynote')?.textContent.includes("check the license")`, "Undo brings the note back");
     console.log("✓ history: listed in the modal, restore and its Undo both work");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="shares"]').click()`);
+    await waitFor(s, `document.querySelector('#md-scroll')?.textContent.includes("Share timeline")`, "share timeline");
+    console.log("✓ share timeline: owner can open it in the card");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="fact"]').click()`);
+    await waitFor(s, `document.getElementById("fact-dlg").open`, "claim check dialog");
+    await evaluate(s, `document.getElementById("fact-claim").value = "It is free"; document.getElementById("fact-submit").click()`);
+    await waitFor(s, `document.getElementById("fact-error").textContent.length > 0`, "claim check reports a missing model");
+    await evaluate(s, `document.getElementById("fact-close").click()`);
+    console.log("✓ claim check: on-demand request reports a missing model");
     await evaluate(s, `document.getElementById("item-dlg").close()`);
+    await evaluate(s, `document.getElementById("toolkit-btn").click()`);
+    await waitFor(s, `document.getElementById("toolkit-dlg").open`, "toolkit dialog");
+    await evaluate(s, `document.getElementById("toolkit-task").value = "build a knowledge base"; document.getElementById("toolkit-submit").click()`);
+    await waitFor(s, `document.getElementById("toolkit-error").textContent.length > 0`, "toolkit reports a missing model");
+    await evaluate(s, `document.getElementById("toolkit-close").click()`);
+    console.log("✓ toolkit: on-demand request reports a missing model");
     assert.equal((await api(`/api/items/${id}`)).note, "remember: check the license");
     assert.ok((await api("/api/items?q=license")).some((i) => i.id === id), "notes are searchable");
     assert.ok((await api("/api/items")).find((i) => i.id === 1).said.length, "chat text comes with the item");

@@ -147,7 +147,7 @@ export class Pipeline {
       // Same link shared while it is being processed: wait, then count this share.
       const first = await running.catch(() => null);
       if (first) {
-        this.opts.store.recordShare(first.item.id, ctx);
+        this.opts.store.recordShare(first.item.id, ctx, url);
         return { item: this.opts.store.get(first.item.id)!, cached: true };
       }
     }
@@ -168,7 +168,7 @@ export class Pipeline {
     // unless the item was blocked on purpose or the judge found it not worth reading.
     if (hit && !hit.summary && !page?.text && this.opts.summarizer && hit.worth !== "skip"
       && !hit.flags.some((f) => f === "injection" || f === "low-reputation")) {
-      store.recordShare(hit.id, ctx);
+      store.recordShare(hit.id, ctx, url);
       try {
         await this.refresh(hit.id);
       } catch (err) {
@@ -179,7 +179,7 @@ export class Pipeline {
     // Page content from a logged-in browser can rescue an item that was stored
     // without a summary (login wall); otherwise a repeat link costs nothing.
     if (hit && (!page?.text || hit.summary)) {
-      store.recordShare(hit.id, ctx);
+      store.recordShare(hit.id, ctx, url);
       // The browser may see what the first pass could not, e.g. a repo linked
       // in the comments: catalogue that alongside.
       const related = depth === 0 ? await this.newReposFrom(page, hit.url, ctx) : [];
@@ -191,26 +191,29 @@ export class Pipeline {
     digest = await this.followToTool(digest);
 
     // A post that points at a repo we already have: just link them up.
-    const known = digest.url !== url ? store.findByUrl(digest.url) : null;
+    const known = digest.url !== url ? (!hit ? store.findByUrl(url) : null) ?? store.findByUrl(digest.url) : null;
     if (known) {
-      const item = store.upsert({
-        url: known.url, aliases: [url], title: known.title,
-        judgement: { ...known, engine: known.judgeEngine, confidence: 1 },
-        summary: known.summary, flags: known.flags, source: known.source,
-      });
-      store.recordShare(item.id, ctx);
-      return { item: store.get(item.id)!, cached: true };
+      store.addAlias(known.id, url);
+      store.recordShare(known.id, ctx, url);
+      return { item: store.get(known.id)!, cached: true };
     }
 
     const a = await this.analyze(digest, ctx.note);
     digest = a.digest;
+    // Another post may have finished analysing the same repo while this one awaited the model.
+    const concurrent = digest.url !== url ? store.findByUrl(url) ?? store.findByUrl(digest.url) : null;
+    if (concurrent && (!hit || concurrent.id !== hit.id)) {
+      store.addAlias(concurrent.id, url);
+      store.recordShare(concurrent.id, ctx, url);
+      return { item: store.get(concurrent.id)!, cached: true };
+    }
     const { summary } = a;
     const item = store.upsert({
       url: digest.url, aliases: [url], title: summary?.name ?? digest.title, judgement: a.judgement, summary,
       flags: a.flags, source: a.source, suggestions: a.suggestions,
       media: normalizeMedia(digest.media), repo: repoFacts(digest),
     });
-    store.recordShare(item.id, ctx);
+    store.recordShare(item.id, ctx, url);
     // Stored without a model counts too (an agent's later summary is announced as item.updated by enrich()).
     this.done(store.get(item.id)!, hit ? "item.updated" : "item.added");
     const related = await this.resolveMentions(summary?.mentions ?? [], digest, ctx, depth);

@@ -1,4 +1,7 @@
 export default {
+  sharesBtn: "分享紀錄", sharesTitle: "分享時間線", sharesNone: "尚無分享紀錄。", sharesErr: "無法載入分享時間線；需要擁有者密碼。",
+  toolkitTitle: "任務工具包", toolkitHelp: "從最近最多 200 張卡片提出工具組合。任務和卡片摘要會送給你設定的模型；不會安裝或執行任何程式，請自行核對建議。", toolkitTask: "你想完成什麼？", toolkitBuild: "推薦工具", toolkitEmpty: "沒有合適的推薦。", toolkitFailed: "無法產生工具包，請檢查模型設定。", toolkitLimit: "限制",
+  factTitle: "查核主張", factHelp: "請自行選擇來源並確認是否為官方資料。主張及部分來源內容會送給已設定的模型；模型判讀可能有誤，請自行核對原文。", factClaim: "主張", factSource: "來源網址", factRun: "比較", factFailed: "無法查核來源，請檢查網址與模型設定。", factVerdicts: { supported: "可能支持", contradicted: "可能矛盾", unknown: "無法判定" },
   skip: "跳到卡片", lgLabel: "密碼", lgForgot: "忘記密碼？",
   search: "搜尋工具、標籤、連結…", all: "全部", favorites: "最愛", trash: "垃圾桶", any: "不限",
   kind: "類型", switchTo: "EN", nav: "檢視與分類",

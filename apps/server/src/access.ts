@@ -167,6 +167,12 @@ export function isTrustedLocal(req: IncomingMessage): boolean {
   return !origin || origin === `http://${host}` || origin === `https://${host}`;
 }
 
+/** Sharing metadata belongs to the owner, not to named agent tokens or public readers. */
+export function isShareOwner(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store): boolean {
+  if (agentOf(req, store) || same(bearer(req), readKey(env)) || same(queryKey(req), readKey(env))) return false;
+  return (Boolean(token(env)) && isPassword(req, env)) || isTrustedLocal(req);
+}
+
 /**
  * A request another website's page made the browser send. Browsers always add
  * Origin to cross-site POSTs; the page itself sends its own origin, the Chrome

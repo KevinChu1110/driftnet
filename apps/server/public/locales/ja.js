@@ -1,4 +1,7 @@
 export default {
+  sharesBtn: "共有履歴", sharesTitle: "共有タイムライン", sharesNone: "共有履歴はありません。", sharesErr: "共有履歴を読み込めません。所有者のパスワードが必要です。",
+  toolkitTitle: "タスク用ツール", toolkitHelp: "最新のカード最大200件から提案します。タスクと要約を設定済みモデルに送信します。インストールや実行はしません。提案を確認してください。", toolkitTask: "何をしたいですか？", toolkitBuild: "ツールを提案", toolkitEmpty: "適切な提案はありません。", toolkitFailed: "提案できませんでした。モデル設定を確認してください。", toolkitLimit: "制限",
+  factTitle: "主張を確認", factHelp: "出典を選び、公式資料か確認してください。主張と抜粋を設定したモデルに送信します。モデルの判断は誤る場合があるため、原文を確認してください。", factClaim: "主張", factSource: "出典 URL", factRun: "比較", factFailed: "確認できませんでした。URLとモデル設定を確認してください。", factVerdicts: { supported: "支持される可能性", contradicted: "矛盾する可能性", unknown: "判断できません" },
   skip: "カードへ移動", lgLabel: "パスワード", lgForgot: "パスワードを忘れましたか？",
   search: "ツール、タグ、リンクを検索…", all: "すべて", favorites: "お気に入り", trash: "ゴミ箱", any: "すべて",
   kind: "種類", switchTo: "EN", nav: "ビューとカテゴリ",

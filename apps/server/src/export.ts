@@ -13,7 +13,7 @@ export interface ExportData {
   path: (folder: string) => string[];
 }
 
-export function collect(dn: Driftnet, locale: Locale): ExportData {
+export function collect(dn: Driftnet, locale: Locale, includeShareNotes = true): ExportData {
   const folders = new Map(dn.store.folders().map((f) => [f.id, f]));
   const labelOf = dn.folderLabeler(locale);
   const path = (id: string): string[] => {
@@ -22,7 +22,7 @@ export function collect(dn: Driftnet, locale: Locale): ExportData {
     return f?.parent ? [...path(f.parent), label] : [label];
   };
   const items = dn.store.exportable();
-  return { items, chat: dn.store.chatNotes(items.map((i) => i.id)), notes: dn.store.listNotes(), path };
+  return { items, chat: includeShareNotes ? dn.store.chatNotes(items.map((i) => i.id)) : new Map(), notes: dn.store.listNotes(), path };
 }
 
 const name = (i: Item) => i.summary?.name ?? i.title;
