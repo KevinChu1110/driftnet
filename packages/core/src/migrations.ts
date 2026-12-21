@@ -237,6 +237,41 @@ export const MIGRATIONS: Migration[] = [
       if (!hasColumn(db, "shares", "source_url")) db.exec("ALTER TABLE shares ADD COLUMN source_url TEXT");
     },
   },
+  {
+    version: 11,
+    description: "opt-in GitHub release tracking",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS release_watches (
+          item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+          repo TEXT NOT NULL, initialized INTEGER NOT NULL DEFAULT 0,
+          latest_id TEXT, latest_published_at TEXT, latest_ids TEXT NOT NULL DEFAULT '[]', next_check INTEGER NOT NULL DEFAULT 0,
+          checked_at TEXT, last_error TEXT, lease_id TEXT, lease_until INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS release_watches_due ON release_watches(next_check, lease_until);
+        CREATE TABLE IF NOT EXISTS release_events (
+          item_id INTEGER NOT NULL REFERENCES release_watches(item_id) ON DELETE CASCADE,
+          release_id TEXT NOT NULL, tag TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+          published_at TEXT NOT NULL, body TEXT NOT NULL,
+          PRIMARY KEY (item_id, release_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 12,
+    description: "owner-confirmed links between source cards",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS source_links (
+          item_a INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          item_b INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+          CHECK (item_a < item_b), PRIMARY KEY (item_a, item_b)
+        );
+        CREATE INDEX IF NOT EXISTS source_links_b ON source_links(item_b);
+      `);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

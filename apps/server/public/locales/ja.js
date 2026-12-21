@@ -2,6 +2,8 @@ export default {
   sharesBtn: "共有履歴", sharesTitle: "共有タイムライン", sharesNone: "共有履歴はありません。", sharesErr: "共有履歴を読み込めません。所有者のパスワードが必要です。",
   toolkitTitle: "タスク用ツール", toolkitHelp: "最新のカード最大200件から提案します。タスクと要約を設定済みモデルに送信します。インストールや実行はしません。提案を確認してください。", toolkitTask: "何をしたいですか？", toolkitBuild: "ツールを提案", toolkitEmpty: "適切な提案はありません。", toolkitFailed: "提案できませんでした。モデル設定を確認してください。", toolkitLimit: "制限",
   factTitle: "主張を確認", factHelp: "出典を選び、公式資料か確認してください。主張と抜粋を設定したモデルに送信します。モデルの判断は誤る場合があるため、原文を確認してください。", factClaim: "主張", factSource: "出典 URL", factRun: "比較", factFailed: "確認できませんでした。URLとモデル設定を確認してください。", factVerdicts: { supported: "支持される可能性", contradicted: "矛盾する可能性", unknown: "判断できません" },
+  releaseTitle: "GitHub リリース", releaseOn: "追跡する", releaseOff: "追跡を停止", releaseHelp: "正式リリースを定期的に確認します。初回は基準を記録し、以後の更新を表示して通知を登録した端末に知らせます。", releaseUnsupported: "このカードには GitHub リポジトリがありません。", releasePending: "初回確認を待っています。", releaseNone: "追跡開始後の新しいリリースはありません。", releaseError: "前回の確認に失敗", releaseChecked: "最終確認", releaseFailed: "リリース追跡を更新できませんでした。",
+  sourceHelp: "同じ対象のカード番号を指定すると、共有履歴をまとめて表示します。元のカードとデータは別々に残り、関連付けは解除できます。", sourceNumber: "別のカード番号", sourceAdd: "カードを関連付け", sourceRemove: "関連付けを解除", sourceConfirm: "カード #{id} を別の出典として関連付けますか？", sourceFailed: "関連付けを変更できません。カード番号とグループの大きさを確認してください。",
   skip: "カードへ移動", lgLabel: "パスワード", lgForgot: "パスワードを忘れましたか？",
   search: "ツール、タグ、リンクを検索…", all: "すべて", favorites: "お気に入り", trash: "ゴミ箱", any: "すべて",
   kind: "種類", switchTo: "EN", nav: "ビューとカテゴリ",

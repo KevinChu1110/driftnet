@@ -3,7 +3,7 @@ import { decodeEntities, fetchText, metaTags } from "./http.ts";
 import { mediaKindOf, normalizeMedia } from "../media.ts";
 import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../digest.ts";
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
-import { attrs, bodyBlock, firstBlock, stripBlocks, Tags } from "../html.ts";
+import { attrs, bodyBlock, firstBlock, stripBlocks, stripTags, Tags } from "../html.ts";
 
 
 /** Sites that hide the post behind a login wall for anonymous fetches. */
@@ -39,6 +39,17 @@ export async function extractWeb(url: string): Promise<Digest | null> {
   }
   if (page.contentType === "text/markdown") return markdownDigest(url, page.url, page.body);
   const meta = metaTags(page.body);
+  const comment = hackerNewsComment(page.body, page.url);
+  if (comment) {
+    return {
+      url: canonicalize(page.url) ?? url,
+      kind: "post",
+      title: firstLine(meta["og:title"] ?? meta["title"] ?? "") || hostOf(url),
+      text: clipTokens(comment.text, digestBudget()),
+      outlinks: comment.links.filter((u) => hostOf(u) !== hostOf(url)).slice(0, 10),
+      meta: { site: hostOf(url) },
+    };
+  }
   const social = isSocial(url);
   // Facebook/Instagram put the full caption in og:title (prefixed with view counts)
   // and a truncated copy in og:description.
@@ -70,6 +81,36 @@ export async function extractWeb(url: string): Promise<Digest | null> {
     meta: { site: meta["og:site_name"] ?? hostOf(url) },
     media: pageImages(page.body, page.url, meta, kind === "video", social),
   };
+}
+
+/** Isolate the requested comment from Hacker News navigation and unrelated links. */
+export function hackerNewsComment(html: string, url: string): { text: string; links: string[] } | null {
+  const page = new URL(url);
+  const id = page.searchParams.get("id");
+  if (page.hostname !== "news.ycombinator.com" || page.pathname !== "/item" || !id || !/^\d+$/.test(id)) return null;
+  const scan = new Tags(html);
+  let inRow = false;
+  for (let tag = scan.next(0); tag; tag = scan.next(tag.end)) {
+    if (!inRow) {
+      if (!tag.closing && tag.name === "tr" && attrs(tag.raw)["id"] === id) inRow = true;
+      continue;
+    }
+    if (tag.closing && tag.name === "tr") break;
+    if (tag.closing || tag.name !== "div" || !(attrs(tag.raw)["class"] ?? "").split(/\s+/).includes("commtext")) continue;
+    const start = tag.start;
+    let depth = 1;
+    for (let next = scan.next(tag.end); next; next = scan.next(next.end)) {
+      if (next.name !== "div") continue;
+      depth += next.closing ? -1 : 1;
+      if (depth !== 0) continue;
+      const body = html.slice(start, next.end);
+      const text = decodeEntities(stripTags(stripBlocks(body, ["script", "style"]).replace(/<br\s*\/?>|<\/p>/gi, " ")))
+        .replace(/\s+/g, " ").trim();
+      return { text, links: contentLinks(body, url) };
+    }
+    break;
+  }
+  return null;
 }
 
 /** A page the server already sent as Markdown: the first `# ` heading is the title, the body goes through the usual token budget. */

@@ -64,6 +64,27 @@ GOOGLE_CLOUD_PROJECT=my-project          # 金鑰檔裡有寫專案就可以不�
 
 不論哪家模型，回覆都會照 schema 驗證；被截斷或拒答時重試一次；模型給的連結，只有真的出現在抓到的內容裡才會保留。
 
+## 透過 apfel 使用 Apple 本機模型
+
+在 Apple Silicon、macOS 26 以上的 Mac 啟用 Apple Intelligence，等模型下載完成。
+安裝 [apfel](https://github.com/Arthur-Ficial/apfel)，用 `apfel --model-info` 確認模型可用，
+再執行 `apfel --serve --port 19143`。driftnet 設定如下：
+
+```bash
+DRIFTNET_LLM_PROVIDER=openai
+DRIFTNET_LLM_BASE_URL=http://127.0.0.1:19143/v1
+DRIFTNET_LLM_MODEL=apple-foundationmodel
+```
+
+使用 19143 是為了避開 apfel 預設的 11434；Ollama 也使用該連接埠。模型的上下文長度與能力依 Mac 和
+macOS 版本而異。apfel 不提供 embedding，語意搜尋需要另外設定 embedding 供應商。
+使用前請核對摘要：模型可能捏造細節或使用錯誤語言，尤其是簡短貼文。
+已在 M4、macOS 27.2.1，以 apfel 1.20.0 和 8,192-token 模型實測；macOS 26 的
+4,096-token 模型尚未在此測試。
+
+對於以問句結尾、沒有連結、媒體和分享附註的簡短文字貼文，driftnet 會顯示原文最後一個問句，而不是讓模型推測功能或答案；
+問句保留原文語言。沒有另外設定判斷器時，分類仍由模型產生。
+
 <details>
 <summary><b>CLI 供應商怎麼隔離</b></summary>
 

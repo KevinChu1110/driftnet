@@ -98,6 +98,69 @@ test("OpenAI-compatible provider sends a closed JSON schema and validates the re
   }
 });
 
+test("summaries accept omitted nullable fields without relaxing the requested schema", async () => {
+  let required: string[] = [];
+  let demo: unknown = undefined;
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const c of req) raw += c;
+    required = JSON.parse(raw).response_format.json_schema.schema.required;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+      ...good, primary_url: "", repo_guess: "", ...(demo === undefined ? {} : { demo }),
+    }) } }] }));
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const llm = new OpenAICompatibleProvider({ baseUrl: `http://127.0.0.1:${port}/v1`, model: "m" });
+    const result = await new Summarizer(llm, "English").summarize(digest, undefined);
+    assert.ok(required.includes("demo") && required.includes("why"));
+    assert.equal(result.summary?.demo, null);
+    assert.equal(result.summary?.why, null);
+
+    const detailed = await new Summarizer(llm, "English", "", "detailed").summarize(digest, undefined);
+    assert.ok(required.includes("try_it"));
+    assert.equal(detailed.summary?.tryIt, null);
+
+    demo = 42;
+    const invalid = await new Summarizer(llm, "English").summarize(digest, undefined);
+    assert.equal(invalid.summary, null);
+    assert.match(invalid.error!, /output does not match the schema/);
+  } finally {
+    server.close();
+  }
+});
+
+test("short unlinked post questions retain the source question, not inferred answers or links", async () => {
+  const post: Digest = {
+    url: "https://example.test/post", kind: "post", title: "FlightAware question",
+    text: "I use FlightAware. What billing information do they have?", outlinks: [], meta: {},
+  };
+  const answer = { ...good, name: "FlightAware", primary_url: "https://unrelated.test", repo_guess: "flightaware", demo: "Invented", why: "Invented" };
+  const result = await scripted([answer]).s.summarize(post, undefined);
+  assert.equal(result.extractive, true);
+  assert.equal(result.repoGuess, undefined);
+  assert.deepEqual(result.summary, {
+    name: "FlightAware", oneLiner: "What billing information do they have?",
+    highlights: [], useCases: [], tags: [], demo: null, why: null,
+  });
+
+  const linked = await scripted([answer]).s.summarize({ ...post, outlinks: ["https://example.org"] }, undefined);
+  assert.equal(linked.extractive, undefined);
+  assert.equal(linked.summary?.demo, "Invented");
+  const notQuestion = await scripted([answer]).s.summarize({ ...post, text: "FlightAware has a free plan." }, undefined);
+  assert.equal(notQuestion.extractive, undefined);
+  const noted = await scripted([answer]).s.summarize(post, "Please compare this with another service.");
+  assert.equal(noted.extractive, undefined);
+  const pictured = await scripted([answer]).s.summarize({ ...post, media: [{ url: "https://example.org/pic.jpg", kind: "image", alt: "" }] }, undefined);
+  assert.equal(pictured.extractive, undefined);
+  const long = await scripted([answer]).s.summarize({ ...post, text: "A".repeat(501) + "?" }, undefined);
+  assert.equal(long.extractive, undefined);
+  const chinese = await scripted([answer]).s.summarize({ ...post, text: "我使用 FlightAware。它儲存什麼資料？" }, undefined);
+  assert.equal(chinese.summary?.oneLiner, "它儲存什麼資料？");
+});
+
 test("cleanList drops non-strings, blanks, long entries and duplicates", () => {
   assert.deepEqual(cleanList(["a", 1, "", "a", "x".repeat(50), "b", "c"], 2, 10), ["a", "b"]);
   assert.deepEqual(cleanList("nope", 3, 10), []);

@@ -5,6 +5,7 @@ import { agentBrief, leaseRow } from "../brief.ts";
 import { actorOf, canRead, isAdmin, isShareOwner, isTrustedLocal, token } from "../access.ts";
 import { loadMedia, mediaCacheBytes, MediaError } from "../media.ts";
 import { BadRequest, type Route } from "../route.ts";
+import { releaseRepo } from "../releases.ts";
 
 /** An ingest result as served: pictures become proxy paths, also for the repos found inside. */
 export function pubResult(r: IngestResult): unknown {
@@ -81,7 +82,33 @@ export const routes: Route[] = [
     handler: ({ req, m, send, app: { dn, env } }) => {
       if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
       const id = Number(m[1]);
-      return dn.store.get(id) ? send(200, dn.store.shareTimeline(id), undefined, { "cache-control": "no-store" }) : send(404, { error: "not found" });
+      if (!dn.store.get(id)) return send(404, { error: "not found" });
+      const entries = dn.store.sourceGroupIds(id).flatMap((cardId) => {
+        const card = dn.store.get(cardId);
+        if (!card || card.trashedAt || card.flags.includes("injection")) return [];
+        return dn.store.shareTimeline(cardId).map((event) => ({ ...event, cardId, cardTitle: card.summary?.name ?? card.title }));
+      }).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
+      return send(200, entries, undefined, { "cache-control": "no-store" });
+    },
+  },
+  {
+    method: ["GET", "POST", "DELETE"], pattern: /^\/api\/items\/(\d+)\/source-links$/, example: "/api/items/1/source-links", access: "password",
+    handler: async ({ req, m, json, send, app: { dn, env } }) => {
+      if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
+      const id = Number(m[1]), item = dn.store.get(id);
+      if (!item || item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
+      if (req.method !== "GET") {
+        const body = await json<{ itemId?: unknown }>();
+        if (!Number.isSafeInteger(body.itemId) || typeof body.itemId !== "number" || body.itemId <= 0) throw new BadRequest("itemId must be a positive integer");
+        const other = dn.store.get(body.itemId);
+        if (!other || other.trashedAt || other.flags.includes("injection")) return send(404, { error: "not found" });
+        if (req.method === "POST") {
+          try { dn.store.linkSources(id, body.itemId); }
+          catch (err) { if (err instanceof ItemError) throw new BadRequest(err.message); throw err; }
+        } else if (!dn.store.unlinkSources(id, body.itemId)) return send(404, { error: "link not found" });
+      }
+      return send(200, dn.store.sourceLinks(id).filter((card) => !card.trashedAt && !card.flags.includes("injection"))
+        .map((card) => ({ id: card.id, title: card.summary?.name ?? card.title })), undefined, { "cache-control": "no-store" });
     },
   },
   {
@@ -104,6 +131,27 @@ export const routes: Route[] = [
         console.warn("[driftnet] claim check failed:", err);
         return send(502, { error: "could not check the source" });
       }
+    },
+  },
+  {
+    method: ["GET", "PUT"], pattern: /^\/api\/items\/(\d+)\/releases$/, example: "/api/items/1/releases", access: "password",
+    handler: async ({ req, m, json, send, app: { dn, env } }) => {
+      if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
+      const item = dn.store.get(Number(m[1]));
+      if (!item || item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
+      const repo = releaseRepo(item);
+      if (req.method === "PUT") {
+        const body = await json<{ enabled?: unknown }>();
+        if (typeof body.enabled !== "boolean") throw new BadRequest("enabled must be a boolean");
+        if (body.enabled && !repo) throw new BadRequest("this card has no GitHub repository");
+        dn.store.setReleaseWatch(item.id, body.enabled ? repo : null);
+      }
+      const watch = dn.store.releaseWatch(item.id);
+      return send(200, {
+        supported: !!repo, enabled: !!watch, repo: watch?.repo ?? repo,
+        initialized: !!watch?.initialized, checkedAt: watch?.checkedAt ?? null, error: watch?.lastError ?? null,
+        events: watch ? dn.store.releaseEvents(item.id) : [],
+      }, undefined, { "cache-control": "no-store" });
     },
   },
   // A card's picture, through the proxy (same read rule as the card itself). The stored URL never reaches the page.

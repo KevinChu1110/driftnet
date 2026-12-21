@@ -15,6 +15,7 @@ import { challengeOf, socialProviders, type SocialProvider } from "../src/cloud/
 import { Paddle } from "../src/cloud/billing.ts";
 import { createHmac } from "node:crypto";
 import { checkPlatformEnv, CLOUD_SETTINGS, createShell, PoolFull, takePlatformEnv, tenantEnv, TenantPool } from "../src/cloud/tenants.ts";
+import { startReleaseSweep } from "../src/cloud/releases.ts";
 
 const DOMAIN = "cloud.test";
 const APEX = `https://${DOMAIN}`;
@@ -154,6 +155,36 @@ test("cloud: each catalogue is its owner's alone", async () => {
     assert.equal(out.status, 303);
     assert.equal((await call(c.port, "GET", A, "/api/folders", { cookie: alice })).status, 401);
   } finally {
+    await c.stop();
+  }
+});
+
+test("cloud release sweep opens only opted-in idle catalogues", async () => {
+  const c = await start();
+  let stopSweep: (() => void) | undefined;
+  try {
+    const cookie = await signUp(c.port, c.sent, "release-a@x.io", "releasea");
+    await signUp(c.port, c.sent, "release-b@x.io", "releaseb");
+    const a = c.control.userByHandle("releasea")!;
+    const b = c.control.userByHandle("releaseb")!;
+    const tenant = c.pool.get(a.id, c.control.tenantSecret(a.id)!, `https://releasea.${DOMAIN}`);
+    const item = tenant.dn.store.upsert({
+      url: "https://github.com/acme/project", aliases: [], title: "repo", summary: null, flags: [], source: "s",
+      judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "normal", engine: "rules", confidence: 1 },
+    });
+    tenant.dn.store.setReleaseWatch(item.id, "acme/project");
+    assert.equal((await call(c.port, "GET", `releasea.${DOMAIN}`, `/api/items/${item.id}/releases`, { cookie })).status, 200);
+    assert.equal((await call(c.port, "GET", `releasea.${DOMAIN}`, `/api/items/${item.id}/releases`)).status, 401);
+    const now = Date.now(), watch = tenant.dn.store.claimReleaseWatch(now, 60_000)!;
+    tenant.dn.store.finishReleaseWatch(watch, { now, nextCheck: now + 86_400_000, latestId: null });
+    c.pool.close(a.id);
+    c.pool.close(b.id);
+    stopSweep = startReleaseSweep(c.control, c.pool, (handle) => `https://${handle}.${DOMAIN}`, 60_000);
+    await new Promise((ok) => setTimeout(ok, 30));
+    assert.equal(c.pool.isOpen(a.id), true);
+    assert.equal(c.pool.isOpen(b.id), false);
+  } finally {
+    stopSweep?.();
     await c.stop();
   }
 });

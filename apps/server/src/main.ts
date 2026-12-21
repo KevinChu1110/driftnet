@@ -9,6 +9,7 @@ import { applyPendingRestore, dbPathOf } from "./backup.ts";
 import { checkForUpdate } from "./update.ts";
 import { validateLocalConfig, ConfigError } from "./config.ts";
 import { logger } from "./logger.ts";
+import { startReleaseScheduler } from "./releases.ts";
 
 const env = process.env;
 try {
@@ -82,6 +83,7 @@ server.listen(PORT, HOST, () => {
   // Reads its settings every tick, so turning the digest on in ⚙ Settings needs no restart.
   const stopDigest = startDigestScheduler(dn, env);
   process.on("exit", stopDigest);
+  process.on("exit", startReleaseScheduler(dn, env));
 });
 
 function openBrowser(url: string): void {

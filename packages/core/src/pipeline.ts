@@ -281,7 +281,7 @@ export class Pipeline {
       const r = await this.opts.summarizer.summarize(
         digest, cleanedNote.text, judgement ? undefined : this.opts.categories, video.attachments,
       );
-      summary = r.summary ? await this.verifyPrimaryUrl(r.summary, digest, r.repoGuess) : null;
+      summary = r.summary ? (r.extractive ? r.summary : await this.verifyPrimaryUrl(r.summary, digest, r.repoGuess)) : null;
       // A page the input guard let through can still talk the model into writing instructions into its summary,
       // and that summary is what agents are later handed as trusted-looking text: guard the output too.
       if (summary && guard(summaryText(summary)).flags.includes("injection")) {

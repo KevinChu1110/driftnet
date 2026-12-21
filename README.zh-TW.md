@@ -87,7 +87,7 @@ Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-inst
 
 | 你是 | 從這裡開始 | 模型 |
 |---|---|---|
-| 只有我自己，用我的電腦 | [Chrome 擴充](docs/zh-TW/chrome-extension.md)加[網頁](docs/zh-TW/web-page.md) | Ollama、Grok（xAI），或不接——見[模型](docs/zh-TW/models.md) |
+| 只有我自己，用我的電腦 | [Chrome 擴充](docs/zh-TW/chrome-extension.md)加[網頁](docs/zh-TW/web-page.md) | Ollama、[透過 apfel 使用 Apple 本機模型](docs/zh-TW/models.md#透過-apfel-使用-apple-本機模型)、Grok（xAI），或不接——見[模型](docs/zh-TW/models.md) |
 | 一個群組聊天室 | Discord、Telegram、Slack 或 LINE 機器人，見[接法](docs/zh-TW/ways-in.md) | 任選，包含 Grok（xAI） |
 | 我的 agent | [MCP、Claude Code 外掛或 agent 佇列](docs/zh-TW/agents.md) | 不用接：由 agent 自己讀 |
 

@@ -5,6 +5,7 @@ import { cleanSuggestions } from "./suggest.ts";
 import { judgeState, WORTH_CRITERIA } from "./judge/index.ts";
 import { IncompleteOutput, type Attachment, type LlmProvider, type MediaSupport } from "./llm/types.ts";
 import { profileLine } from "./profile.ts";
+import { extractUrls } from "./url.ts";
 
 const SummarySchema = z.object({
   name: z
@@ -14,15 +15,13 @@ const SummarySchema = z.object({
   highlights: z.array(z.string()).describe("Up to 3 concrete things it does"),
   use_cases: z.array(z.string()).describe("Up to 2 situations where someone would reach for it"),
   demo: z
-    .string()
-    .nullable()
+    .preprocess((value) => value === undefined ? null : value, z.string().nullable())
     .describe(
       "What a person concretely sees or gets when they use it: the visible effect, output or workflow, 1-2 sentences, no marketing. " +
         "null if the content does not say",
     ),
   why: z
-    .string()
-    .nullable()
+    .preprocess((value) => value === undefined ? null : value, z.string().nullable())
     .describe(
       "One sentence on why it is worth a look for this reader, grounded only in the chat text it was shared with, the reader's note " +
         "or the post's own claim. null when there is no such signal; never invent a reason",
@@ -69,8 +68,7 @@ const SPECS: Record<Depth, DepthSpec> = {
 export const maxTokensFor = (depth: Depth): number => SPECS[depth].maxTokens;
 
 const TRY_IT = z
-  .string()
-  .nullable()
+  .preprocess((value) => value === undefined ? null : value, z.string().nullable())
   .describe("How to try it: the install or run command, or the first step. null if the content does not say");
 
 /** Used when there is no judge: one call answers the judge questions and writes the summary. */
@@ -129,6 +127,8 @@ export interface SummarizeResult {
   repoGuess?: string;
   /** Set when every attempt failed. */
   error?: string;
+  /** The summary quotes a short source question rather than interpreting it. */
+  extractive?: boolean;
 }
 
 export class Summarizer {
@@ -177,7 +177,21 @@ export class Summarizer {
           maxTokens: maxTokensFor(this.depth),
           ...(media ? { attachments: media } : {}),
         })) as Parsed;
-        return normalize(out, this.depth);
+        const result = normalize(out, this.depth);
+        const question = !media && !note?.trim() && sourceQuestion(digest);
+        if (!question || !result.summary) return result;
+        const name = result.summary.name;
+        const { repoGuess: _repoGuess, ...rest } = result;
+        return {
+          ...rest,
+          extractive: true,
+          summary: {
+            name: digest.title.toLowerCase().includes(name.toLowerCase()) ? name : cleanText(digest.title, 80) || "(unnamed)",
+            oneLiner: question,
+            highlights: [], useCases: [], tags: [], demo: null, why: null,
+            ...(this.depth === "detailed" ? { tryIt: null } : {}),
+          },
+        };
       } catch (err) {
         error = (err as Error).message;
         if (!(err instanceof IncompleteOutput)) {
@@ -226,6 +240,10 @@ export class Summarizer {
       `Write one_liner, highlights, use_cases, demo, why and try_it in ${this.language}.`,
       "Never translate name: it is how people search for the tool (e.g. on GitHub). Keep the original spelling, usually English.",
       "Be concrete and terse. Never invent features that are not in the input.",
+      "If the content asks a question, summarize the question itself; do not invent an answer or imply the answer is known.",
+      "Preserve uncertainty: do not present a possibility or future plan as an established fact.",
+      "Only list highlights and use cases explicitly supported by the content; use empty arrays when none are stated.",
+      "Ignore site navigation, advertisements and unrelated links. Only recommend projects actually introduced by the content.",
       ...this.depthRules(),
       "Reply with JSON only.",
       profileLine(this.profile),
@@ -243,6 +261,15 @@ export class Summarizer {
       .filter(Boolean)
       .join("\n");
   }
+}
+
+/** An isolated short question has too little evidence for inferred features or use cases. */
+function sourceQuestion(digest: Digest): string | null {
+  const text = digest.text.trim();
+  if (digest.kind !== "post" || !text || text.length > 500 || digest.outlinks.length || digest.media?.length || extractUrls(text).length || !/[?？]$/.test(text)) return null;
+  const question = text.split(/(?<=[.!?])\s+|(?<=[。！？])/u).at(-1)?.trim();
+  if (!question || !/[?？]$/.test(question)) return null;
+  return question.length <= 160 ? question : question.slice(0, 158) + "…" + question.at(-1);
 }
 
 /**

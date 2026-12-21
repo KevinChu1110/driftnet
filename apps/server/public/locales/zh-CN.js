@@ -2,6 +2,8 @@ export default {
   sharesBtn: "分享记录", sharesTitle: "分享时间线", sharesNone: "暂无分享记录。", sharesErr: "无法加载分享时间线；需要拥有者密码。",
   toolkitTitle: "任务工具包", toolkitHelp: "从最近最多 200 张卡片推荐工具。任务和摘要将发送给配置的模型；不会安装或执行程序，请自行核对建议。", toolkitTask: "你想完成什么？", toolkitBuild: "推荐工具", toolkitEmpty: "没有合适的推荐。", toolkitFailed: "无法生成工具包，请检查模型设置。", toolkitLimit: "限制",
   factTitle: "核查主张", factHelp: "请自行选择来源并确认是否为官方资料。主张和部分来源内容会发送给配置的模型；模型可能出错，请核对原文。", factClaim: "主张", factSource: "来源网址", factRun: "比较", factFailed: "无法核查来源，请检查网址和模型设置。", factVerdicts: { supported: "可能支持", contradicted: "可能矛盾", unknown: "无法判定" },
+  releaseTitle: "GitHub 版本更新", releaseOn: "开始跟踪", releaseOff: "停止跟踪", releaseHelp: "定期检查正式版本。首次检查建立基准；后续更新显示在这里，并通知已订阅的设备。", releaseUnsupported: "此卡片没有 GitHub 项目。", releasePending: "等待首次检查。", releaseNone: "开始跟踪后暂无新版本。", releaseError: "上次检查失败", releaseChecked: "上次检查", releaseFailed: "无法更新版本跟踪。",
+  sourceHelp: "输入卡片编号，关联讨论同一项目的其他卡片，以便一起查看分享记录。原卡片和数据各自保留，可随时解除关联。", sourceNumber: "其他卡片编号", sourceAdd: "关联卡片", sourceRemove: "解除关联", sourceConfirm: "将卡片 #{id} 关联为此卡片的另一个来源？", sourceFailed: "无法更改来源关联，请检查卡片编号和分组大小。",
   skip: "跳到卡片", lgLabel: "密码", lgForgot: "忘记密码？",
   search: "搜索工具、标签、链接…", all: "全部", favorites: "收藏", trash: "回收站", any: "不限",
   kind: "类型", switchTo: "EN", nav: "视图与分类",
