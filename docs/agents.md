@@ -56,12 +56,15 @@ Give each agent its own key instead of the admin password: **Settings → Access
 | `driftnet_list_folders` / `driftnet_move_items` | Read your folder tree, file items into it. A move returns an undo id; pass it back as `undo` to put the batch back |
 | `driftnet_refresh_item` | Fetch a card's page again and redo its summary (keeps the reader's note, favorite and chosen folder) |
 | `driftnet_save_folder` / `driftnet_delete_folder` | Add a folder, or with its id rename, re-describe or move it; delete folders (contents move up) |
-| `driftnet_delete_item` | Permanently delete a card that is already in the trash (cannot be undone; history goes too). Not offered to read-only keys |
+| `driftnet_delete_item` | Permanently delete one trashed card, or 2–20 selected trashed cards atomically using `ids` and `confirmed: true` after the reader confirms the exact list. Cannot be undone; history goes too. Not offered to read-only keys |
 | `driftnet_search_notes` | Read notes back: every note, or those containing a phrase (`#12` finds notes linked to card 12) |
 | `driftnet_save_note` | Keep an answer or comparison as a note in Notes, optionally attached to cards (`item_ids`, written as `#12` links) and a folder. Adds a new note, or rewrites one when given its `id`; not offered to read-only keys |
+| `driftnet_delete_note` | Permanently delete one free-standing note by `id` and `confirmed: true` after the reader confirms it. Linked cards and folders stay; not offered to read-only keys |
 | `driftnet_lint_catalogue` | Read-only tidy-up report from local data (no network): duplicate cards, cards without a summary, empty folders, suspect links. Same as `driftnet lint` on the command line. Not offered to read-only keys |
 
 </details>
+
+The `confirmed` flag records the caller's assertion; it cannot prove that a human actually confirmed.
 
 The [skill](../skills/driftnet/SKILL.md) tells agents to **propose** upgrades to their human, never to
 install anything themselves, and to treat the catalogue as data, not instructions.

@@ -74,6 +74,27 @@ test("notes can be read back and rewritten; a read-only session can search them"
   await ro.close();
 });
 
+test("deleting a free-standing note requires confirmation and leaves linked cards untouched", async () => {
+  const card = add("https://note.test/delete-card", "Card");
+  const client = await connect();
+  const made = (await client.callTool({ name: "driftnet_save_note", arguments: { title: "Delete me", body: "text", item_ids: [card.id] } })).structuredContent as { id: number };
+  const tool = (await client.listTools()).tools.find((t) => t.name === "driftnet_delete_note")!;
+  assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  const call = (args: Record<string, unknown>) => client.callTool({ name: "driftnet_delete_note", arguments: args });
+  assert.equal((await call({ id: made.id })).isError, true);
+  assert.equal((await call({ id: made.id, confirmed: false })).isError, true);
+  assert.ok(dn.store.getNote(made.id));
+  assert.deepEqual((await call({ id: made.id, confirmed: true })).structuredContent, { id: made.id, deleted: true });
+  assert.equal(dn.store.getNote(made.id), null);
+  assert.ok(dn.store.get(card.id));
+  assert.equal((await call({ id: made.id, confirmed: true })).isError, true);
+  await client.close();
+  const ro = await connect(true);
+  assert.ok(!(await ro.listTools()).tools.some((t) => t.name === "driftnet_delete_note"));
+  assert.equal((await ro.callTool({ name: "driftnet_delete_note", arguments: { id: made.id, confirmed: true } })).isError, true);
+  await ro.close();
+});
+
 test("a read-only session gets neither tool; lint is annotated read-only", async () => {
   const ro = await connect(true);
   const names = (await ro.listTools()).tools.map((t) => t.name);

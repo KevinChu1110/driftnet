@@ -9,7 +9,7 @@
 
 **[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
 
-🆕 **2.0 版：**MCP 工具重整為 15 支，每支只做一件事並回傳結構化結果；agent 可以把筆記讀回來並改寫，模型供應商新增 Grok（xAI）。**從 1.x 升級？**部分工具改了名字，請先看升級對照表。[更新內容與升級方式](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
+🆕 **2.0 版：**MCP 工具職責清楚並回傳結構化結果；agent 可以把筆記讀回來並改寫，模型供應商新增 Grok（xAI）。**從 1.x 升級？**部分工具改了名字，請先看升級對照表。[更新內容與升級方式](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
