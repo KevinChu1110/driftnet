@@ -96,7 +96,7 @@ test("agents can read the folder tree, add a folder and file an item into it", a
 test("every tool explains itself: descriptions, a description on every parameter, annotations", async () => {
   const client = await connect();
   const { tools } = await client.listTools();
-  assert.ok(tools.length <= 15, `${tools.length} tools; keep it within 15`);
+  assert.ok(tools.length <= 16, `${tools.length} tools; keep it within 16`);
   for (const t of tools) assert.match(t.name, /^driftnet_[a-z]+(_[a-z_]+)?$/, `${t.name}: verb_noun (or a single verb)`);
   for (const t of tools) {
     assert.ok((t.description ?? "").length > 150, `${t.name}: description too thin`);
@@ -201,10 +201,10 @@ test("the inbox filter and suggested folders show up for agents", async () => {
   await client.close();
 });
 
-test("driftnet_update_item records each change under the agent's name; the tool list is the 15 of 2.0", async () => {
+test("driftnet_update_item records each change under the agent's name; the tool list preserves the 2.0 tools", async () => {
   const client = await connect();
   assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
-    "driftnet_delete_folder", "driftnet_delete_item", "driftnet_enrich_item", "driftnet_get_item", "driftnet_lease_items",
+    "driftnet_delete_folder", "driftnet_delete_item", "driftnet_delete_note", "driftnet_enrich_item", "driftnet_get_item", "driftnet_lease_items",
     "driftnet_lint_catalogue", "driftnet_list_folders", "driftnet_move_items", "driftnet_refresh_item", "driftnet_save_folder",
     "driftnet_save_link", "driftnet_save_note", "driftnet_search_items", "driftnet_search_notes", "driftnet_update_item",
   ]);
@@ -240,7 +240,7 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   assert.deepEqual(dn.store.get(it.id)!.summary!.tags, ["alpha", "beta"]);
   assert.equal((await client.callTool({ name: "driftnet_update_item", arguments: { id: item.id, tags: ["x"] } })).isError, true, "no summary yet");
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 16);
   const del = tools.find((t) => t.name === "driftnet_delete_item")!;
   assert.deepEqual(del.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   const refused = await client.callTool({ name: "driftnet_delete_item", arguments: { id: it.id } });
@@ -259,4 +259,29 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   await ro.connect(b);
   assert.ok(!(await ro.listTools()).tools.some((t) => t.name === "driftnet_delete_item"));
   await ro.close();
+});
+
+test("batch deletion requires confirmation and deletes only an entire valid batch", async () => {
+  const client = await connect();
+  const make = (name: string) => dn.store.upsert({
+    url: `https://mcp.test/delete-${name}`, aliases: [], title: name, judgement, summary: null, flags: [], source: "s",
+  });
+  const a = make("batch-a"), b = make("batch-b"), active = make("batch-active");
+  dn.store.setTrashed(a.id, true);
+  dn.store.setTrashed(b.id, true);
+  const call = (args: Record<string, unknown>) => client.callTool({ name: "driftnet_delete_item", arguments: args });
+  assert.equal((await call({ ids: [a.id, b.id] })).isError, true);
+  assert.equal((await call({ ids: [a.id, b.id], confirmed: false })).isError, true);
+  assert.equal((await call({ id: a.id, ids: [a.id, b.id], confirmed: true })).isError, true);
+  assert.equal((await call({ ids: [a.id, a.id], confirmed: true })).isError, true);
+  assert.equal((await call({ ids: [a.id, active.id], confirmed: true })).isError, true);
+  assert.equal((await call({ ids: [a.id, 999999], confirmed: true })).isError, true);
+  assert.equal((await call({ ids: Array.from({ length: 21 }, (_, i) => i + 1), confirmed: true })).isError, true);
+  assert.ok(dn.store.get(a.id) && dn.store.get(b.id) && dn.store.get(active.id), "failed batches leave every item untouched");
+  const deleted = await call({ ids: [a.id, b.id], confirmed: true });
+  assert.deepEqual(deleted.structuredContent, { id: a.id, ids: [a.id, b.id], deleted: true });
+  assert.equal(dn.store.get(a.id), null);
+  assert.equal(dn.store.get(b.id), null);
+  assert.ok(dn.store.get(active.id));
+  await client.close();
 });

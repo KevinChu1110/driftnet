@@ -53,9 +53,10 @@ if a step fails; do not guess.
 - driftnet_move_items: file one or more items into a folder; pass the undo id it returned to take the move back (valid 24 hours).
 - driftnet_save_folder: add a folder, or with an id change its name, description or parent.
 - driftnet_delete_folder: delete a folder; its items move up to the parent.
-- driftnet_delete_item: permanently delete a trashed item (irreversible; confirm first).
+- driftnet_delete_item: permanently delete a trashed item, or 2–20 selected items atomically after confirmation (irreversible).
 - driftnet_search_notes: read notes back, by phrase or all of them.
 - driftnet_save_note: keep an answer as a note, optionally attached to cards (#id) or a folder; with an id, rewrite that note.
+- driftnet_delete_note: permanently delete a free-standing note after reader confirmation.
 - driftnet_lint_catalogue: read-only report of duplicates, cards without a summary, empty folders and suspect links (local data only).
 
 ## When to use it

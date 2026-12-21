@@ -145,7 +145,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Add one link to the reader's catalogue. The call waits 5–30 s while driftnet fetches the page and follows a post to the tool it is about. " +
         "It then files the item into a folder, rates it and, when a model is configured, summarises it. " +
-        "Use it for a link that is new to you; to redo a card that already exists use driftnet_refresh_item, and to hand in your own summary for a queued card use driftnet_enrich_item. " +
+        "Use it to ingest a new URL; for an existing card, driftnet_refresh_item re-fetches its page and writes a new model summary, while driftnet_enrich_item saves an agent-written summary for a leased, unsummarised card. " +
         "url: tracking parameters are stripped and share-link variants are recognised, so a link already in the catalogue comes back as the existing item with one more share, not a duplicate. That makes a retry after a timeout safe. " +
         "Private, local and blocked addresses are refused and nothing is saved. " +
         "note: why it matters or the message it came with; it guides the folder choice and is shown as chat context, and links inside it are ignored. " +
@@ -204,7 +204,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       title: "Store a summary for a leased item",
       description:
         "Store the summary you wrote for an item you leased with driftnet_lease_items; this ends the lease and takes it off the queue. " +
-        "Only for leased items that have no summary yet; to redo an existing card use driftnet_refresh_item. " +
+        "Only for leased items that have no summary yet; it saves your text without re-fetching the item. For a new URL use driftnet_save_link; to re-fetch and redo an existing card with the configured model use driftnet_refresh_item. " +
         "Write every text field in the language and at the depth the lease brief gives; only name stays untranslated. " +
         "Report what the page says and leave out the rest: null for demo, why or try_it you could not find, and no primary_url you did not see. " +
         "category must be a folder id from the brief, and is ignored when the reader filed the item by hand. " +
@@ -250,10 +250,10 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Fetch an item's page again and redo its summary, tags and rating. " +
         "Use it when a card is empty or stale, e.g. saved behind a login wall or while the page was down. " +
-        "For a link not in the catalogue yet use driftnet_save_link; to hand in a summary you wrote yourself for a queued item use driftnet_enrich_item. " +
+        "For a new URL use driftnet_save_link; to save your own summary for a leased, unsummarised item without re-fetching it use driftnet_enrich_item. " +
         "id names one item outside the trash: restore a trashed one first with driftnet_update_item, and refresh several by calling once per id. " +
         "What the reader set is kept: note, favorite, share history and any folder they chose. The old summary stays too when no model is available or the model fails. " +
-        "It makes one page fetch and at most one model call, and each item can be refreshed once a minute. " +
+        "It fetches the page and may follow links or retry a model call; each item can be refreshed once a minute. " +
         "Fails if the item does not exist, is being refreshed, was refreshed within the last minute, or the page returns nothing. " +
         "Returns the new one-line summary, or pending: true when the card went back to the queue for an agent.",
       inputSchema: { id: itemId("Item id from driftnet_search_items") },
@@ -460,23 +460,35 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
   server.registerTool(
     "driftnet_delete_item",
     {
-      title: "Delete a trashed item for good",
+      title: "Permanently delete trashed items",
       description:
-        "Permanently delete one item that is already in the trash, with its shares, votes and version history. " +
+        "Permanently delete one or up to 20 selected items that are already in the trash, with their shares, votes and version history. " +
         "It cannot be undone and only works on trashed items; to hide something reversibly use driftnet_update_item with trashed=true. " +
-        "id is the number the item had before it was trashed; trashing does not change it, and driftnet_search_items with view='trash' lists the candidates. " +
-        "It takes one id, so there is no batch form: call once per item, after the reader confirmed each. " +
-        "Once deleted the id is gone, so a second call with it fails, and saving the same link again starts a new item. " +
-        "Fails if the item does not exist or is not in the trash.",
-      inputSchema: { id: itemId("Id of a trashed item (driftnet_search_items with view 'trash')") },
-      outputSchema: { id: z.number(), deleted: z.boolean() },
+        "Find ids with driftnet_search_items view='trash' and obtain the reader's confirmation for every item. Pass either id for one item or ids for a batch, never both. " +
+        "For a batch, set confirmed=true only after the reader confirms that exact list; confirmation is an assertion by the caller, not proof of consent. Duplicate ids are refused. " +
+        "The batch is atomic: a missing or untrashed item leaves every item untouched. Once deleted, an id is gone and saving the link again creates a new item. " +
+        "Returns id and deleted for one item; a batch additionally returns ids, with id equal to the first id.",
+      inputSchema: {
+        id: itemId("Id of one trashed item from driftnet_search_items view='trash'; omit when using ids").optional(),
+        ids: z.array(z.number().int().positive()).min(2).max(20).optional().describe("2–20 distinct trashed item ids; omit when using id"),
+        confirmed: z.boolean().optional().describe("For ids, set true only after the reader confirms the exact list for permanent deletion"),
+      },
+      outputSchema: { id: z.number(), deleted: z.boolean(), ids: z.array(z.number()).optional() },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ id }) => {
+    async ({ id, ids, confirmed }) => {
+      if ((id === undefined) === (ids === undefined)) return fail("Pass either id or ids, not both.");
+      if (ids && confirmed !== true) return fail("Confirm the exact list with the reader and set confirmed=true; nothing deleted.");
+      if (ids && new Set(ids).size !== ids.length) return fail("Duplicate ids are not allowed; nothing deleted.");
+      const targets = ids ?? [id!];
       try {
-        return dn.store.purgeItem(id, `agent:${agentName}`) ? { ...done(`Item ${id} deleted permanently.`), structuredContent: { id, deleted: true } } : fail(`No item ${id}.`);
+        dn.store.transaction(() => {
+          for (const target of targets) if (!dn.store.purgeItem(target, `agent:${agentName}`)) throw new ItemError(`no item ${target}`);
+        });
+        const out = { id: targets[0]!, deleted: true, ...(ids ? { ids: targets } : {}) };
+        return { ...done(ids ? `Items ${ids.join(", ")} deleted permanently.` : `Item ${id} deleted permanently.`), structuredContent: out };
       } catch (err) {
-        if (err instanceof ItemError) return fail(`Not deleted: ${err.message}.`);
+        if (err instanceof ItemError) return fail(`Not deleted: ${err.message}; nothing deleted.`);
         throw err;
       }
     },
@@ -488,7 +500,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       title: "Search the reader's notes",
       description:
         "Read back the notes kept in the reader's Notes: answers, comparisons and reading lists that the reader or an agent saved earlier. " +
-        "Call it before redoing work the reader may already have kept, and to get a note's id and current body before changing it with driftnet_save_note. " +
+        "Call it before redoing work the reader may already have kept, and to get a note's id and current body before changing it with driftnet_save_note or deleting it with driftnet_delete_note. " +
         "These are free-standing notes; the note on one card comes with driftnet_get_item, and cards themselves are found with driftnet_search_items. " +
         "query is matched as one phrase, case ignored, against titles and bodies, so 'pdf tools' finds a note containing exactly that; '#12' finds notes linked to card 12. Omit it to list every note. " +
         "Results come most recently edited first, each with its whole Markdown body; when total is larger than the list, raise limit or narrow query, since there is no paging. " +
@@ -514,7 +526,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       title: "Save an answer as a note",
       description:
         "Keep a piece of work (an answer, a comparison, a reading list) as a note in the reader's Notes, so it is there next time instead of lost with the chat. " +
-        "Write it only when the reader asked to keep something; to change one card's own note use driftnet_update_item, and to read notes back use driftnet_search_notes. " +
+        "Write it only when the reader asked to keep something; to change one card's own note use driftnet_update_item, to read notes use driftnet_search_notes, and to delete a free-standing note use driftnet_delete_note. " +
         "Without id every call adds a new note, so don't call again after a success. " +
         "With id it rewrites that note: title and body replace the old ones whole, so read the current body with driftnet_search_notes before adding to it. " +
         "body is Markdown. item_ids link the note to cards: a closing line 'Related: #12 #13' is added, which the web page turns into card links and note search matches. " +
@@ -545,6 +557,26 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       if (!note) return fail("The note could not be saved.");
       return { content: [{ type: "text" as const, text: `Note ${note.id} ${id !== undefined ? "updated" : "saved"}.` }], structuredContent: { id: note.id, created: id === undefined } };
     },
+  );
+
+  server.registerTool(
+    "driftnet_delete_note",
+    {
+      title: "Permanently delete a saved note",
+      description:
+        "Permanently delete one free-standing note from Notes; this cannot be undone. Find and read it first with driftnet_search_notes, then obtain the reader's confirmation for that exact note. " +
+        "Set confirmed=true only after that confirmation; the flag is the caller's assertion, not proof of consent. To clear a card's own note instead, use driftnet_update_item with note=''. " +
+        "Linked cards and folders are not changed. Returns id and deleted; an unknown id fails without deleting anything. Requires write access.",
+      inputSchema: {
+        id: itemId("Id of a free-standing note from driftnet_search_notes"),
+        confirmed: z.literal(true).describe("True only after the reader confirms permanent deletion of this note"),
+      },
+      outputSchema: { id: z.number(), deleted: z.boolean() },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ id }) => dn.store.deleteNote(id)
+      ? { ...done(`Note ${id} deleted permanently.`), structuredContent: { id, deleted: true } }
+      : fail(`No note ${id}; nothing deleted.`),
   );
 
   server.registerTool(

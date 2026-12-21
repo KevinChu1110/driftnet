@@ -53,12 +53,15 @@ claude mcp add --transport http driftnet https://your-driftnet.example/mcp \
 | `driftnet_list_folders`／`driftnet_move_items` | 讀你的資料夾樹、把卡片放進去。每次移動會回傳復原代碼，把它當作 `undo` 傳回去就能把整批放回原處 |
 | `driftnet_refresh_item` | 重新抓卡片的網頁、重寫摘要（保留讀者的筆記、最愛和自己選的資料夾） |
 | `driftnet_save_folder`／`driftnet_delete_folder` | 新增資料夾，或帶上代碼來改名、改說明、搬位置；刪除資料夾（內容會移到上一層） |
-| `driftnet_delete_item` | 永久刪除已在垃圾桶裡的卡片（無法復原，歷史紀錄也會一併刪除）。唯讀金鑰看不到這個工具 |
+| `driftnet_delete_item` | 永久刪除一張已在垃圾桶裡的卡片；也可用 `ids` 選擇 2–20 張，經讀者確認清單後帶 `confirmed: true`，整批成功或全部不刪。無法復原，歷史紀錄也會刪除。唯讀金鑰看不到 |
 | `driftnet_search_notes` | 把筆記讀回來：全部，或含有某段文字的（`#12` 會找到掛在 12 號卡片上的筆記） |
 | `driftnet_save_note` | 把一段問答或比較存成「筆記」，可掛到卡片（`item_ids`，寫成 `#12` 連結）和資料夾。預設新增一則，帶上 `id` 則改寫那一則；唯讀金鑰看不到這個工具 |
+| `driftnet_delete_note` | 經讀者確認後，以 `id` 和 `confirmed: true` 永久刪除一則獨立筆記；關聯卡片及資料夾不受影響。唯讀金鑰看不到 |
 | `driftnet_lint_catalogue` | 唯讀的整理檢查，只用本機資料（不連網）：重複卡片、沒有摘要的卡片、空資料夾、可疑失效連結。等同指令列的 `driftnet lint`。唯讀金鑰看不到這個工具 |
 
 </details>
+
+`confirmed` 是呼叫端的確認聲明，系統無法證明人類確實已確認。
 
 [skill](../../skills/driftnet/SKILL.md) 規定 agent 只能**向人提議**升級，不能自己安裝任何東西，而且清單內容一律當資料看，不當指令。
 
