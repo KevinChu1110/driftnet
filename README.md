@@ -131,7 +131,7 @@ Without `start`, the container is the MCP server over stdio (`docker run -i --rm
 - **Port 8787 is in use**: another driftnet is probably running; open http://localhost:8787, or start this one with `PORT=8788`.
 - **`driftnet needs Node 22.13 or newer`**: install it with `nvm install 22` or from [nodejs.org](https://nodejs.org).
 - **Cards stay ⏳ with no summary**: no model is set up yet. Choose one in ⚙ Settings → AI, or let your agent work the queue ([Agents](docs/agents.md)).
-- **Opened from another computer and got `421`**: without a password driftnet only answers on this machine. Set a password (`DRIFTNET_TOKEN`), or list the address in `DRIFTNET_ALLOWED_HOSTS`.
+- **Opened from another computer and got `421`**: list the address in `DRIFTNET_ALLOWED_HOSTS`. Without `DRIFTNET_TOKEN`, remote visitors can only read in public mode; set a password to allow remote changes, or set `DRIFTNET_ACCESS=private` to protect reads too.
 
 </details>
 
