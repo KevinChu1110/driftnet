@@ -318,6 +318,30 @@ try {
     assert.ok(await evaluate(s, `document.querySelector("#item-dlg .md-sec.demo")?.textContent.length > 20 && document.querySelector("#item-dlg .md-sec.why")?.textContent.length > 20`), "demo and why sections");
     assert.ok(await evaluate(s, `!!document.querySelector("#item-dlg .md-sec.try button[data-md=copy]") && !!document.querySelector("#item-dlg .md-sec.hl li") && !!document.querySelector("#item-dlg .md-sec.tags")`), "tryIt with a copy button, highlights, tags");
     assert.ok(await evaluate(s, `["favorite", "move", "refresh", "note", "trash"].every((a) => document.querySelector('#item-dlg [data-md="' + a + '"]'))`), "the actions are in the modal");
+    // URL-only family check: no input reaches the server, and edits invalidate the result.
+    const observed = [];
+    const observeNetwork = (event) => {
+      const m = JSON.parse(event.data);
+      if (m.sessionId === s && m.method === "Network.requestWillBeSent") observed.push(JSON.stringify(m.params.request));
+    };
+    ws.addEventListener("message", observeNetwork);
+    await cdp("Network.enable", {}, s);
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="safety"]').click()`);
+    await waitFor(s, `document.getElementById("safety-dlg").open`, "family check dialog");
+    await evaluate(s, `document.getElementById("safety-url").value = "http://user:pass@127.0.0.1/?private=family-check-marker"; document.getElementById("safety-form").requestSubmit()`);
+    await waitFor(s, `!document.getElementById("safety-copy").hidden`, "family check result");
+    assert.ok(await evaluate(s, `document.querySelectorAll("#safety-result li").length === 3`), "credentials, HTTP and IP signals");
+    await evaluate(s, `document.getElementById("safety-url").value = "https://example.com"; document.getElementById("safety-url").dispatchEvent(new Event("input"));`);
+    assert.equal(await evaluate(s, `document.getElementById("safety-copy").hidden`), true, "editing invalidates the checked link");
+    await evaluate(s, `document.getElementById("safety-form").requestSubmit()`);
+    await waitFor(s, `!document.getElementById("safety-copy").hidden`, "unknown result");
+    assert.equal(await evaluate(s, `document.querySelectorAll("#safety-result li").length`), 0);
+    await evaluate(s, `document.getElementById("safety-url").value = "javascript:alert(1)"; document.getElementById("safety-url").dispatchEvent(new Event("input")); document.getElementById("safety-form").requestSubmit()`);
+    assert.ok(await evaluate(s, `document.getElementById("safety-error").textContent.length > 0 && document.getElementById("safety-copy").hidden`), "invalid URLs cannot be copied");
+    assert.ok(!observed.some((request) => request.includes("family-check-marker")), "checked URL never leaves the browser");
+    await evaluate(s, `document.getElementById("safety-close").click()`);
+    await cdp("Network.disable", {}, s);
+    ws.removeEventListener("message", observeNetwork);
     // Tags: edit in place, saved through the tags route.
     await evaluate(s, `document.querySelector('#item-dlg [data-md="tags"]').click()`);
     await waitFor(s, `!!document.getElementById("md-tags-in")`, "the tag editor opens");
@@ -389,7 +413,7 @@ try {
     await waitFor(s, `document.querySelector('#item-dlg .mynote')?.textContent.includes("check the license")`, "Undo brings the note back");
     console.log("✓ history: listed in the modal, restore and its Undo both work");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="shares"]').click()`);
-    await waitFor(s, `document.querySelector('#md-scroll')?.textContent.includes("Share timeline")`, "share timeline");
+    await waitFor(s, `!!document.getElementById("source-card-id")`, "share timeline");
     const sourceId = id === 1 ? 2 : 1;
     await evaluate(s, `window.__originalConfirm = window.confirm; window.confirm = () => true; document.getElementById("source-card-id").value = ${sourceId}; document.querySelector('#item-dlg [data-md="source-link"]').click()`);
     await waitFor(s, `!!document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]')`, "source link added");
@@ -1083,9 +1107,17 @@ try {
     assert.equal(await evaluate(s, `location.search`), "", "the key is taken out of the address bar");
     assert.equal(await evaluate(s, `location.hash`), "#item-1");
     await waitFor(s, `document.getElementById("item-dlg")?.open`, "the shared card opens as a sheet");
-    assert.equal(await evaluate(s, `document.querySelectorAll("#md-actions [data-md]:not([data-md='history'])").length`), 0, "a reader gets no edit actions in the modal");
+    assert.equal(await evaluate(s, `document.querySelectorAll("#md-actions [data-md]:not([data-md='history']):not([data-md='safety'])").length`), 0, "a reader gets no edit actions in the modal");
+    await evaluate(s, `document.querySelector('#item-dlg [data-md="safety"]').click()`);
+    await waitFor(s, `document.getElementById("safety-dlg").open`, "family check available to a reader");
+    await evaluate(s, `document.getElementById("safety-close").click()`);
     await shoot(`web-phone-modal-${LANG}.png`);
     await evaluate(s, `document.getElementById("item-dlg").close()`);
+    await evaluate(s, `document.querySelector("[data-safety]").click()`);
+    await waitFor(s, `document.getElementById("safety-dlg").open`, "sidebar family check");
+    await evaluate(s, `document.getElementById("safety-url").value = "https://bit.ly/example"; document.getElementById("safety-form").requestSubmit()`);
+    await waitFor(s, `document.querySelectorAll("#safety-result li").length === 1`, "shortened URL warning");
+    await evaluate(s, `document.getElementById("safety-close").click()`);
     assert.equal(await evaluate(s, `localStorage.getItem("driftnet-key")`), key);
     // A reader sees no edit controls, and a chip that unlocks editing.
     assert.equal(await evaluate(s, `getComputedStyle(document.querySelector('#item-1 .tools')).display`), "none", "no edit buttons for a reader");

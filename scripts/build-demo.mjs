@@ -63,7 +63,7 @@ for (const lang of Object.keys(data)) {
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-for (const f of ["favicon.svg", "apple-touch-icon.png", "icon-512.png", "qr.js", "manifest.webmanifest"]) cpSync(join(PUBLIC, f), join(OUT, f));
+for (const f of ["favicon.svg", "apple-touch-icon.png", "icon-512.png", "qr.js", "family-safety.js", "manifest.webmanifest"]) cpSync(join(PUBLIC, f), join(OUT, f));
 cpSync(join(PUBLIC, "locales"), join(OUT, "locales"), { recursive: true });
 mkdirSync(join(OUT, "media"), { recursive: true });
 for (const [rel, from] of mediaFiles) cpSync(from, join(OUT, rel));
@@ -78,7 +78,8 @@ const before = html;
 html = html
   .replace(/<link rel="alternate" type="application\/atom\+xml"[^>]*>\n?/, "")
   .replaceAll('href="/', 'href="./').replaceAll('src="/', 'src="./')
-  .replace('import("/qr.js")', 'import("./qr.js")');
+  .replace('import("/qr.js")', 'import("./qr.js")')
+  .replace('import("/family-safety.js")', 'import("./family-safety.js")');
 if (!html.includes("<head>") && !html.includes("</head>")) throw new Error("index.html has no <head>");
 html = html.replace("</head>", '<script src="data.js"></script>\n<script src="demo-api.js"></script>\n</head>');
 if (html === before) throw new Error("nothing was rewritten");

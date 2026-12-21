@@ -42,6 +42,15 @@ directory. This is operating-system access control, not encryption at rest.
 If you set `DRIFTNET_HOME` or `DRIFTNET_DB` to a custom location, keep its
 parent directories private too.
 
+## Family-safety signals (core API only)
+
+The pre-share check examines only the URL in the browser; it does not fetch
+pages, follow redirects, inspect images or consult a blocklist. The core
+`checkFamilySafety` API can also inspect supplied text and caller-provided
+domain lists. Lists are not authenticated or bundled, and expired lists are
+not used. Signals request review, while no signals means **unknown**, not
+safe. Adult-content masking is not implemented.
+
 ## Remote MCP sign-in (OAuth)
 
 Off unless `DRIFTNET_OAUTH=1`. Anyone can register a client under any name, so the consent page shows the full

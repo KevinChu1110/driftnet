@@ -167,6 +167,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
       "/apple-touch-icon.png": [asset("apple-touch-icon.png", env), "image/png"],
       "/icon-512.png": [asset("icon-512.png", env), "image/png"],
       "/qr.js": [asset("qr.js", env), "text/javascript; charset=utf-8"],
+      "/family-safety.js": [asset("family-safety.js", env), "text/javascript; charset=utf-8"],
       "/sw.js": [asset("sw.js", env), "text/javascript; charset=utf-8"],
       "/save-to-driftnet.shortcut": [asset("save-to-driftnet.shortcut", env), "application/octet-stream"],
       "/manifest.webmanifest": [asset("manifest.webmanifest", env), "application/manifest+json"],
