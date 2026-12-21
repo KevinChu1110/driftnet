@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage } from "node:http";
-import { canRead, clientIp, hostAllowed, isAdmin, isLocal, newKey, readOnly, strength, Tunnel } from "../src/access.ts";
+import { canRead, clientIp, hostAllowed, isAdmin, isLocal, newKey, readOnly, role, strength, Tunnel } from "../src/access.ts";
 
 const req = (o: { url?: string; auth?: string; host?: string; ip?: string; headers?: Record<string, string> } = {}) =>
   ({
@@ -26,7 +26,13 @@ test("the admin password writes; the share key only reads, and only it may sit i
   assert.ok(!canRead(req(), env));
   assert.ok(readOnly(req({ auth: env.DRIFTNET_READ_KEY }), env));
   assert.ok(canRead(req(), { ...env, DRIFTNET_ACCESS: "public" }), "public: reads are open");
-  assert.ok(isAdmin(req(), {}), "no password: anyone who can reach it (loopback by default)");
+  assert.ok(isAdmin(req(), {}), "no password: the trusted local machine remains admin");
+  assert.ok(isAdmin(req({ headers: { origin: "chrome-extension://abcdef" } }), {}), "an allowed local extension remains admin");
+  assert.ok(!isAdmin(req({ headers: { origin: "chrome-extension://wrong" } }), { DRIFTNET_EXTENSION_ID: "right" }), "a non-pinned local extension is not trusted");
+  assert.ok(!isAdmin(req({ headers: { origin: "https://evil.test" } }), {}), "a local browser page from another origin is not trusted");
+  assert.ok(!isAdmin(req({ host: "nas.example.com", ip: "192.0.2.10" }), {}), "no password: remote requests cannot administer");
+  assert.ok(readOnly(req({ host: "nas.example.com", ip: "192.0.2.10" }), {}), "public remote access is read-only without a password");
+  assert.equal(role(req({ host: "nas.example.com", ip: "192.0.2.10" }), {}), "reader");
 });
 
 test("only this machine counts as local — not a tunnel or proxy that connects from loopback", () => {

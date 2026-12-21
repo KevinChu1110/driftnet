@@ -44,7 +44,7 @@ if (isPrivate(env) && !token(env)) {
 }
 if (!/^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(HOST) && !token(env)) {
   console.warn(
-    `⚠️  DRIFTNET_HOST=${HOST} is reachable from other machines and no admin password is set: anyone who can reach port ${PORT} can read and change your catalogue.\n` +
+    `⚠️  DRIFTNET_HOST=${HOST} is reachable from other machines and no admin password is set: in public mode, anyone who can reach port ${PORT} can read your catalogue; changes require a local request or an authenticated agent token.\n` +
       `   Set DRIFTNET_TOKEN=<a long password> in ${driftnetHome(env)}/.env (or in the environment), or keep DRIFTNET_HOST on 127.0.0.1.`,
   );
 }

@@ -58,25 +58,29 @@ export function agentOf(req: IncomingMessage, store: Store | undefined): Agent |
 
 /**
  * Who to write in the audit columns: "agent:<token id>", or "admin" for the
- * password, this machine, or anyone at all while no password is set. Undefined
- * for a caller the write routes would refuse anyway.
+ * password or this machine when no password is set. Undefined for a caller
+ * the write routes would refuse anyway.
  */
 export function actorOf(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store | undefined): string | undefined {
   const a = agentOf(req, store);
   if (a) return `agent:${a.id}`;
-  return isPassword(req, env) || isTrustedLocal(req) ? "admin" : undefined;
+  return isPassword(req, env) || trustedWithoutPassword(req, env) ? "admin" : undefined;
 }
 
-/** Writes and everything else that changes state. With no admin password set, anyone who can reach the server. */
+function trustedWithoutPassword(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
+  return isTrustedLocal(req) || (isLocal(req) && !foreignOrigin(req, env));
+}
+
+/** Writes and everything else that changes state. Without a password, only this machine may administer. */
 export function isAdmin(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): boolean {
   const t = token(env);
-  return !t || same(bearer(req), t) || agentOf(req, store)?.scope === "write";
+  return (t ? same(bearer(req), t) : trustedWithoutPassword(req, env)) || agentOf(req, store)?.scope === "write";
 }
 
 /** The admin password itself (or no password at all), not an agent token: settings and token management. */
 export function isPassword(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
   const t = token(env);
-  return !t || same(bearer(req), t);
+  return t ? same(bearer(req), t) : trustedWithoutPassword(req, env);
 }
 
 /**
@@ -92,7 +96,7 @@ export function canRead(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: St
 
 /** A read-only caller: has the share key or a read token, not the admin password or a write token. */
 export function readOnly(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): boolean {
-  return !!token(env) && !isAdmin(req, env, store);
+  return !isAdmin(req, env, store);
 }
 
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -203,7 +207,7 @@ export function sameOrigin(req: IncomingMessage): boolean {
 
 /** What the page may offer: admin (change things), reader (look only), none (asks for a key). */
 export function role(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): "admin" | "reader" | "none" {
-  if (isTrustedLocal(req) || (token(env) ? isAdmin(req, env, store) : true)) return "admin";
+  if (isTrustedLocal(req) || isAdmin(req, env, store)) return "admin";
   return canRead(req, env, store) ? "reader" : "none";
 }
 
