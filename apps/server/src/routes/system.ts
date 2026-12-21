@@ -74,7 +74,7 @@ export const routes: Route[] = [
   },
   // Icons are public even in private mode: the browser asks for them before any token.
   {
-    method: "GET", pattern: /^\/(favicon\.svg|apple-touch-icon\.png|icon-512\.png|qr\.js|sw\.js|save-to-driftnet\.shortcut|manifest\.webmanifest|locales\/(zh-TW|zh-CN|ja|ko|es)\.js)$/, example: "/favicon.svg", access: "public", early: true,
+    method: "GET", pattern: /^\/(favicon\.svg|apple-touch-icon\.png|icon-512\.png|qr\.js|family-safety\.js|sw\.js|save-to-driftnet\.shortcut|manifest\.webmanifest|locales\/(zh-TW|zh-CN|ja|ko|es)\.js)$/, example: "/favicon.svg", access: "public", early: true,
     handler: ({ res, path, app }) => {
       const asset = app.assets[path]!;
       // The service worker is checked for updates on every visit: a day's cache would keep an old one running.

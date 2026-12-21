@@ -80,6 +80,7 @@ test("public mode: reads are open, writes are not, the page and pair/claim need 
   const { call } = await start();
   assert.equal((await call("GET", "/")).status, 200);
   assert.equal((await call("GET", "/favicon.svg")).status, 200);
+  assert.equal((await call("GET", "/family-safety.js")).status, 200);
   assert.equal((await call("GET", "/api/stats")).status, 200);
   assert.equal((await call("GET", "/llms.txt")).status, 200);
   assert.equal((await call("GET", "/api/nope")).status, 404);

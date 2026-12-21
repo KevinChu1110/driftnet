@@ -31,6 +31,7 @@ export * from "./types.ts";
 export { canonicalize, extractUrls } from "./url.ts";
 export { BlockedUrl, registerExtractor, type Extractor } from "./extractors/index.ts";
 export { guard } from "./guard.ts";
+export { checkFamilySafety, type FamilySafetyList, type FamilySafetyResult, type FamilySafetySignal } from "./family-safety.ts";
 export { checkClaim, FactCheckError } from "./factCheck.ts";
 export { Pipeline, RefreshBusy, RefreshTooSoon } from "./pipeline.ts";
 export { DEFAULT_CATEGORIES, FOLDER_TEMPLATES, TEMPLATE_NAMES, isTemplate, loadCategories, applyFolderTemplate, TemplateError, type FolderTemplate } from "./categories.ts";

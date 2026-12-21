@@ -1,4 +1,5 @@
 export default {
+  safety: { title: "分享前檢查連結", help: "只在此瀏覽器檢查網址，不會開啟網頁、追蹤轉址、檢查圖片或比對封鎖清單。無法判定連結是否安全。", url: "連結", run: "檢查網址", copy: "複製連結", copied: "已複製", copyFailed: "無法複製連結。", invalid: "請輸入完整的 http 或 https 網址。", failed: "無法載入本機檢查程式。", host: "目的地主機", adult: "成人內容：未知", unknown: "未發現網址警示，安全性仍未知。", review: "請留意以下網址訊號：", reasons: { adult_domain: "位於提供的成人網域清單", adult_phrase: "含成人內容字詞", scam_domain: "位於提供的詐騙網域清單", url_credentials: "網址包含帳號或密碼", unencrypted_http: "網址使用未加密的 HTTP", ip_address: "目的地是 IP 位址", internationalized_domain: "目的地使用國際化網域", shortened_url: "短網址隱藏最終目的地" } },
   sharesBtn: "分享紀錄", sharesTitle: "分享時間線", sharesNone: "尚無分享紀錄。", sharesErr: "無法載入分享時間線；需要擁有者密碼。",
   toolkitTitle: "任務工具包", toolkitHelp: "從最近最多 200 張卡片提出工具組合。任務和卡片摘要會送給你設定的模型；不會安裝或執行任何程式，請自行核對建議。", toolkitTask: "你想完成什麼？", toolkitBuild: "推薦工具", toolkitEmpty: "沒有合適的推薦。", toolkitFailed: "無法產生工具包，請檢查模型設定。", toolkitLimit: "限制",
   factTitle: "查核主張", factHelp: "請自行選擇來源並確認是否為官方資料。主張及部分來源內容會送給已設定的模型；模型判讀可能有誤，請自行核對原文。", factClaim: "主張", factSource: "來源網址", factRun: "比較", factFailed: "無法查核來源，請檢查網址與模型設定。", factVerdicts: { supported: "可能支持", contradicted: "可能矛盾", unknown: "無法判定" },
