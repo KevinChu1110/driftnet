@@ -2,6 +2,11 @@ name: Desktop App
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build, e.g. v2.1.0
+        required: true
+        type: string
   push:
     tags: ["v*"]
 
@@ -27,6 +32,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
@@ -48,19 +55,53 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Match desktop version to the tagged server
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const version = require("./apps/server/package.json").version;
+          if (`v${version}` !== process.env.RELEASE_TAG) throw new Error("Tag does not match server version");
+          const configPath = "apps/desktop/src-tauri/tauri.conf.json";
+          const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+          config.version = version;
+          fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+          const cargoPath = "apps/desktop/src-tauri/Cargo.toml";
+          const cargo = fs.readFileSync(cargoPath, "utf8");
+          const packageVersion = /^version = "[^"]+"$/m;
+          if (!packageVersion.test(cargo)) throw new Error("Cargo version not found");
+          fs.writeFileSync(cargoPath, cargo.replace(packageVersion, `version = "${version}"`));
+          NODE
+
       - name: Build standalone driftnet Node SEA sidecar
         env:
           TAURI_TARGET_TRIPLE: ${{ matrix.triple }}
         run: node scripts/build-desktop-sidecar.mjs
+
+      - name: Wait for the published GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          for i in $(seq 1 90); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq 'select(.draft == false) | .id' 2>/dev/null || true)
+            if [ -n "$id" ]; then
+              echo "id=$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Published release $RELEASE_TAG was not found" >&2
+          exit 1
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: "driftnet Desktop ${{ github.ref_name }}"
-          releaseBody: "One-click desktop installers for macOS, Windows and Linux."
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ steps.release.outputs.id }}
           args: ${{ matrix.args }}

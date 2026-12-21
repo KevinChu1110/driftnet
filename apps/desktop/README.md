@@ -22,4 +22,4 @@ npx @tauri-apps/cli build --config apps/desktop/src-tauri/tauri.conf.json
 
 ## CI Releases
 
-See [.github/workflows/desktop.yml](../../.github/workflows/desktop.yml): builds macOS (Apple Silicon & Intel), Windows (x64) and Linux (x64) installers automatically on `v*` tags or manual workflow dispatch.
+The [desktop workflow](../../.github/workflows/desktop.yml) builds macOS (Apple Silicon), Windows (x64) and Linux (x64) installers on `v*` tags and attaches them to the published GitHub release. To rebuild an existing version, run the workflow manually with its tag (for example `v2.1.0`); it builds from that tag and uses its server version for the desktop package.
