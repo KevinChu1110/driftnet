@@ -202,9 +202,9 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 > [!IMPORTANT]
 > 清單留在你的電腦上。判斷和摘要時，driftnet 會把連結的**摘錄**（標題、大綱、分享時附的聊天文字）送到
 > **TypeSafe**（有開 Jev 時）和**你設定的模型供應商**。沒有連結的聊天訊息不會被處理或儲存。
-> 用 Ollama 並設 `DRIFTNET_JUDGE=off`，就完全不會有資料離開你的電腦。隨時都能整包帶走：側邊欄可以匯出成
-> Markdown 或 Obsidian／Notion 的 vault，也可以用 `GET /api/export`。若你開啟（`DRIFTNET_UPDATE_CHECK=1`），driftnet 自己主動發出的另一個請求，
-> 只有每天一次的新版本檢查（對 npm registry 的單純請求）；預設是關閉的。
+> 用 Ollama 並設 `DRIFTNET_JUDGE=off` 時，模型處理留在本機；但 driftnet 仍可能為了功能請求儲存的網址，
+> 或連線到 GitHub、你設定的聊天平台等服務。若啟用更新檢查（`DRIFTNET_UPDATE_CHECK=1`），也會連線到 npm registry。
+> 隨時都能整包帶走：側邊欄可以匯出成 Markdown 或 Obsidian／Notion 的 vault，也可以用 `GET /api/export`。
 
 ### 備份與還原
 
