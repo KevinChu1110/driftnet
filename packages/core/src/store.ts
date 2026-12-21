@@ -154,6 +154,11 @@ export class Store {
     this.vectors = new VectorIndex(this.db);
   }
 
+  /** Close the file. Only for a host that opens many catalogues (the cloud server) and lets idle ones go. */
+  close(): void {
+    if (this.db.isOpen) this.db.close();
+  }
+
   // ── History ──────────────────────────────────────────────────────────────
 
   /**

@@ -60,6 +60,8 @@ export interface App {
   /** The chat bots, when this process runs them (main.ts); the settings page shows their status. */
   chats?: ChatManager;
   port: number;
+  /** Set when this catalogue is one account on driftnet cloud: the page hides what the platform runs. */
+  hosted?: { signOut: string; signIn: string };
   indexHtml: string;
   assets: Record<string, [Buffer, string]>;
   authorized: (req: IncomingMessage) => boolean;

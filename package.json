@@ -20,7 +20,10 @@
   "scripts": {
     "dev": "pnpm --filter @driftnet/server dev",
     "start": "pnpm --filter @driftnet/server start",
+    "cloud": "node --import tsx apps/server/src/cloud/main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint \"apps/**/*.ts\" \"packages/**/*.ts\" \"eslint.config.mjs\"",
+    "format:check": "prettier --check apps/server/src/config.ts apps/server/src/metrics.ts apps/server/src/logger.ts apps/server/test/config.test.ts package.json eslint.config.mjs .github/workflows/ci.yml",
     "test": "node --import tsx --test packages/core/test/*.test.ts apps/server/test/*.test.ts",
     "service:install": "scripts/service.sh install",
     "service:uninstall": "scripts/service.sh uninstall",
@@ -36,11 +39,15 @@
     "build:site": "node scripts/build-site.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.15.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.15",
     "typescript": "^5.8.0",
+    "typescript-eslint": "^8.76.0",
     "ws": "^8.22.0"
   },
   "pnpm": {

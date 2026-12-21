@@ -1,3 +1,4 @@
+import { markOf } from "../app.ts";
 import { randomBytes } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -12,6 +13,7 @@ import { createMcpServer } from "../mcp.ts";
 import { oauthEnabled, oauthOrigin } from "../oauth.ts";
 import { updateNotice } from "../update.ts";
 import { BadRequest, type Route } from "../route.ts";
+import { snapshotMetrics } from "../metrics.ts";
 
 const pageHeaders = (nonce: string) => ({
   "content-security-policy": `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
@@ -23,6 +25,14 @@ const pageHeaders = (nonce: string) => ({
 
 /** The page, its icons, the machine-readable descriptions, export, chat webhooks and MCP. */
 export const routes: Route[] = [
+  {
+    method: "GET", pattern: "/api/health", access: "public", early: true,
+    handler: ({ send }) => send(200, { state: "ok", ...snapshotMetrics() }),
+  },
+  {
+    method: "GET", pattern: "/api/metrics", access: "read",
+    handler: ({ send }) => send(200, snapshotMetrics()),
+  },
   // The page itself holds no data; in private mode it asks for the token.
   {
     method: "GET", pattern: "/", access: "public", early: true,
@@ -48,10 +58,16 @@ export const routes: Route[] = [
   },
   // Icons are public even in private mode: the browser asks for them before any token.
   {
-    method: "GET", pattern: /^\/(favicon\.svg|apple-touch-icon\.png|icon-512\.png|qr\.js|manifest\.webmanifest|locales\/(zh-TW|zh-CN|ja|ko|es)\.js)$/, example: "/favicon.svg", access: "public", early: true,
+    method: "GET", pattern: /^\/(favicon\.svg|apple-touch-icon\.png|icon-512\.png|qr\.js|sw\.js|save-to-driftnet\.shortcut|manifest\.webmanifest|locales\/(zh-TW|zh-CN|ja|ko|es)\.js)$/, example: "/favicon.svg", access: "public", early: true,
     handler: ({ res, path, app }) => {
       const asset = app.assets[path]!;
-      res.writeHead(200, { "content-type": asset[1], "cache-control": "public, max-age=86400" });
+      // The service worker is checked for updates on every visit: a day's cache would keep an old one running.
+      res.writeHead(200, {
+        "content-type": asset[1],
+        "cache-control": path === "/sw.js" ? "no-cache" : "public, max-age=86400",
+        // Saved as a file: tapping it opens Shortcuts.
+        ...(path.endsWith(".shortcut") ? { "content-disposition": 'attachment; filename="Save to driftnet.shortcut"' } : {}),
+      });
       return res.end(asset[0]);
     },
   },
@@ -75,16 +91,18 @@ export const routes: Route[] = [
   { method: "GET", pattern: "/api/categories", access: "read", handler: ({ send, app }) => send(200, app.dn.categories) },
   {
     method: "GET", pattern: "/api/ui", access: "read",
-    handler: ({ req, send, app: { dn, env, envFile, port } }) => {
+    handler: ({ req, send, app: { dn, env, envFile, port, hosted } }) => {
       // Folder names in every locale, for clients that switch language themselves (web page, extension).
       const categories = Object.fromEntries(
         dn.store.folders().map((f) => [f.id, Object.fromEntries(LOCALES.map((l) => [l, dn.folderLabel(f.id, l)]))]),
       );
       // First run: nothing configured yet, so the page opens the settings to get started.
-      const setup = !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
+      // Never on driftnet cloud: the platform picks the model, there is nothing to set up.
+      const setup = !hosted && !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
       return send(200, {
-        locale: resolveLocale(), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
+        locale: resolveLocale(env), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
         port, summaries: dn.engines.summarizer !== "off",
+        ...(hosted ? { hosted } : {}),
       });
     },
   },
@@ -99,9 +117,9 @@ export const routes: Route[] = [
   // Export: one Markdown file, or a zip vault for Obsidian / Notion.
   {
     method: "GET", pattern: "/api/export", access: "read",
-    handler: ({ url, res, app: { dn } }) => {
+    handler: ({ url, res, app: { dn, env } }) => {
       const lang = url.searchParams.get("lang");
-      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale());
+      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env));
       const day = new Date().toISOString().slice(0, 10);
       if (url.searchParams.get("format") === "vault") {
         res.writeHead(200, {
@@ -159,7 +177,7 @@ export const routes: Route[] = [
         const headers: Record<string, string> = {};
         if (oauthEnabled(env)) {
           const proto = req.headers["x-forwarded-proto"] === "https" || url.protocol === "https:" ? "https" : "http";
-          const origin = oauthOrigin(env, `${proto}://${req.headers.host ?? url.host}`);
+          const origin = oauthOrigin(env, `${proto}://${req.headers.host ?? url.host}`, markOf(req)?.origin);
           headers["www-authenticate"] = `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
         }
         return send(401, { error: "unauthorized" }, "application/json; charset=utf-8", headers);
@@ -176,12 +194,12 @@ export const routes: Route[] = [
   // Plain-text endpoint for scripts and bots we don't have an adapter for yet.
   {
     method: "POST", pattern: "/api/chat", access: "write",
-    handler: async ({ send, json, app: { dn } }) => {
+    handler: async ({ send, json, app: { dn, env } }) => {
       const body = await json<{ text: string; platform?: string; chat?: string; user?: string }>();
       if (typeof body.text !== "string") throw new BadRequest("text is required");
       const reply = await handleChatText(dn, body.text, {
         platform: body.platform ?? "http", chatId: body.chat ?? "api", ...(body.user ? { userId: body.user } : {}),
-      });
+      }, env);
       return send(200, { reply });
     },
   },

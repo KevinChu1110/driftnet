@@ -28,7 +28,6 @@ export function llmsTxt(dn: Driftnet): string {
 }
 
 const xml = (s: string) =>
-  // eslint-disable-next-line no-control-regex
   s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**

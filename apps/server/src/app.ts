@@ -15,8 +15,10 @@ import { routes as items } from "./routes/items.ts";
 import { routes as notes } from "./routes/notes.ts";
 import { routes as oauth } from "./routes/oauth.ts";
 import { routes as packs } from "./routes/packs.ts";
+import { routes as push } from "./routes/push.ts";
 import { routes as settingsRoutes } from "./routes/settings.ts";
 import { routes as system } from "./routes/system.ts";
+import { beginRequest, finishRequest } from "./metrics.ts";
 
 /**
  * Every route, in match order (first match wins, so specific patterns come before
@@ -24,7 +26,7 @@ import { routes as system } from "./routes/system.ts";
  * file and listing it here; `access` is required, so a route cannot be added
  * without saying who may call it.
  */
-export const routes: Route[] = [...system, ...oauth, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...settingsRoutes, ...backup];
+export const routes: Route[] = [...system, ...oauth, ...folders, ...packs, ...items, ...importRoutes, ...notes, ...digest, ...push, ...settingsRoutes, ...backup];
 
 const asset = (file: string, env: NodeJS.ProcessEnv = process.env) =>
   env.DRIFTNET_PUBLIC_DIR ? readFileSync(join(env.DRIFTNET_PUBLIC_DIR, file)) : readFileSync(new URL(`../public/${file}`, import.meta.url));
@@ -41,14 +43,41 @@ export interface AppOptions {
   chats?: ChatManager;
   /** Only used to tell the page and the tunnel which port this is; createApp never listens. */
   port?: number;
+  /**
+   * One of many catalogues in the cloud server. The picture-signing secret is process-wide, so the
+   * cloud server sets it once for everyone instead of each catalogue overwriting the last one's.
+   */
+  hosted?: { signOut: string; signIn: string };
 }
+
+export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
+
+/**
+ * What driftnet cloud's front door says about a request, set on the request object in-process (a
+ * symbol, so no client can send it). owner: the front signed the owner in (their session); that
+ * request is no password guess and is never throttled. label: the address asked for, so wrong
+ * guesses are counted per address even where one catalogue answers many (the empty shell).
+ */
+export const FRONT = Symbol("driftnet.front");
+export interface FrontMark {
+  owner?: boolean;
+  label?: string;
+  /** The public address the visitor asked for: what OAuth metadata names, even when the shell answers. */
+  origin?: string;
+}
+export const markOf = (req: IncomingMessage): FrontMark | undefined => (req as IncomingMessage & { [FRONT]?: FrontMark })[FRONT];
 
 /** Builds the HTTP server and returns it: no listen, no chat bots, no process.exit. The caller starts it. */
 export function createApp(opts: AppOptions): Server {
+  return createServer(createHandler(opts));
+}
+
+/** The request handler createApp serves; the cloud server calls one per catalogue. */
+export function createHandler(opts: AppOptions): RequestHandler {
   const { dn, env } = opts;
   const port = opts.port ?? Number(env.PORT ?? 8787);
   // Signs picture paths so <img> works on a private catalogue (see publicMedia).
-  setMediaSecret(dn.store.getState("media_secret") ?? (() => { const s = randomBytes(32).toString("base64url"); dn.store.setState("media_secret", s); return s; })());
+  if (!opts.hosted) setMediaSecret(dn.store.getState("media_secret") ?? (() => { const s = randomBytes(32).toString("base64url"); dn.store.setState("media_secret", s); return s; })());
 
   /**
    * Writes. Never for another website's page: with no password set everyone is
@@ -90,15 +119,19 @@ export function createApp(opts: AppOptions): Server {
    * the same address waits 15 minutes.
    */
   const misses = new Map<string, { n: number; since: number }>();
-  const triedCredentials = (req: IncomingMessage) => !!req.headers.authorization || /[?&]key=/.test(req.url ?? "");
+  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || /[?&]key=/.test(req.url ?? ""));
+  const guessKey = (req: IncomingMessage) => { const label = markOf(req)?.label; return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env); };
   const throttled = (req: IncomingMessage): boolean => {
-    const m = misses.get(clientIp(req, env));
+    if (markOf(req)?.owner) return false;
+    const key = guessKey(req);
+    const m = misses.get(key);
     if (!m) return false;
-    if (Date.now() - m.since > 15 * 60_000) { misses.delete(clientIp(req, env)); return false; }
+    if (Date.now() - m.since > 15 * 60_000) { misses.delete(key); return false; }
     return m.n >= 20;
   };
   const miss = (req: IncomingMessage) => {
-    const ip = clientIp(req, env);
+    if (markOf(req)?.owner) return;
+    const ip = guessKey(req);
     const m = misses.get(ip) ?? { n: 0, since: Date.now() };
     m.n++;
     misses.set(ip, m);
@@ -120,18 +153,22 @@ export function createApp(opts: AppOptions): Server {
 
   const app: App = {
     dn, env, port,
+    hosted: opts.hosted,
     settings: opts.settings ?? new Settings(env, new Set(Object.keys(env).filter((k) => env[k] !== undefined))),
     tunnel: opts.tunnel ?? new Tunnel(port),
     plugins: opts.plugins ?? [],
     envFile: opts.envFile,
     chats: opts.chats,
-    indexHtml: asset("index.html", env).toString("utf8"),
+    // A visitor who isn't signed in can't ask /api/ui; the page reads the sign-in address from here instead.
+    indexHtml: hostedPage(asset("index.html", env).toString("utf8"), opts.hosted),
     /** Icons are public even in private mode: the browser asks for them before any token. */
     assets: {
       "/favicon.svg": [asset("favicon.svg", env), "image/svg+xml"],
       "/apple-touch-icon.png": [asset("apple-touch-icon.png", env), "image/png"],
       "/icon-512.png": [asset("icon-512.png", env), "image/png"],
       "/qr.js": [asset("qr.js", env), "text/javascript; charset=utf-8"],
+      "/sw.js": [asset("sw.js", env), "text/javascript; charset=utf-8"],
+      "/save-to-driftnet.shortcut": [asset("save-to-driftnet.shortcut", env), "application/octet-stream"],
       "/manifest.webmanifest": [asset("manifest.webmanifest", env), "application/manifest+json"],
       "/locales/zh-TW.js": [asset("locales/zh-TW.js", env), "text/javascript; charset=utf-8"],
       "/locales/zh-CN.js": [asset("locales/zh-CN.js", env), "text/javascript; charset=utf-8"],
@@ -142,7 +179,13 @@ export function createApp(opts: AppOptions): Server {
     authorized, settingsShape, throttled, miss,
   };
 
-  const server = createServer(async (req, res) => {
+  return async (req, res) => {
+    const endRequest = beginRequest();
+    res.once("finish", () => {
+      finishRequest(res.statusCode, typeof res.getHeader("content-length") === "number" ? Number(res.getHeader("content-length")) : 0);
+      endRequest();
+    });
+    res.once("close", endRequest);
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const path = url.pathname;
     const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);
@@ -184,8 +227,13 @@ export function createApp(opts: AppOptions): Server {
       console.error(`[http] ${req.method} ${path}:`, err);
       if (!res.headersSent) send(res, 500, { error: "internal error" });
     }
-  });
-  return server;
+  };
+}
+
+function hostedPage(html: string, hosted: AppOptions["hosted"]): string {
+  if (!hosted) return html;
+  const attr = hosted.signIn.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
+  return html.replace("<head>", `<head>\n<meta name="driftnet-sign-in" content="${attr}">`);
 }
 
 function methodMatches(r: Route, method: string): boolean {

@@ -38,6 +38,20 @@ async function start() {
 }
 const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
 
+test("health and metrics endpoints expose runtime state", async () => {
+  const call = await start();
+  const health = await call("GET", "/api/health");
+  assert.equal(health.status, 200);
+  const body = JSON.parse(health.body) as { state: string; uptimeSeconds: number; inFlight: number };
+  assert.equal(body.state, "ok");
+  assert.ok(body.uptimeSeconds >= 0);
+  assert.ok(body.inFlight >= 0);
+
+  const metrics = await call("GET", "/api/metrics", { authorization: `Bearer ${PASSWORD}` });
+  assert.equal(metrics.status, 200);
+  assert.equal(typeof JSON.parse(metrics.body).count, "number");
+});
+
 test("the item list returns health and stars and filters by health", async () => {
   const call = await start();
   const auth = { authorization: `Bearer ${PASSWORD}` };

@@ -11,7 +11,7 @@ import type { App, Route } from "../route.ts";
 const SETTINGS_HINT = "settings can only be changed from this machine; set an admin password to change them remotely";
 
 /** What the settings page needs to show the access panel and the "Connect an AI" cards. */
-function accessView(req: IncomingMessage, { env, tunnel }: App) {
+function accessView(req: IncomingMessage, { env, tunnel, hosted }: App) {
   return {
     access: {
       local: isLocal(req),
@@ -19,7 +19,8 @@ function accessView(req: IncomingMessage, { env, tunnel }: App) {
       passwordSet: !!token(env),
       readKey: readKey(env) ?? null,
       publicUrl: env.DRIFTNET_TUNNEL_URL || env.DRIFTNET_PUBLIC_URL || null,
-      tunnel: { available: tunnel.available(), running: tunnel.running, url: tunnel.url, error: tunnel.error },
+      // driftnet cloud has its own address; whether this server has cloudflared is none of the page's business.
+      tunnel: hosted ? { available: false, running: false, url: null, error: null } : { available: tunnel.available(), running: tunnel.running, url: tunnel.url, error: tunnel.error },
     },
   };
 }

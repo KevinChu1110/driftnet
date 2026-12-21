@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { MediaRef } from "./types.ts";
 
@@ -33,7 +34,17 @@ export interface PublicMedia { src: string; kind: MediaRef["kind"]; alt: string 
  */
 let mediaSecret = "";
 export function setMediaSecret(secret: string): void { mediaSecret = secret; }
-const sign = (id: number, i: number, url: string) => createHmac("sha256", mediaSecret).update(`${id}/${i}/${url}`).digest("base64url").slice(0, 22);
+/**
+ * Which catalogue the current request belongs to, on a server that holds several (driftnet cloud).
+ * The secret is process-wide and item ids repeat between catalogues, so the scope goes into the
+ * signature: a picture link made for one catalogue opens nothing in another.
+ */
+const mediaScope = new AsyncLocalStorage<string>();
+export function withMediaScope<T>(scope: string, fn: () => T): T { return mediaScope.run(scope, fn); }
+const sign = (id: number, i: number, url: string) => {
+  const scope = mediaScope.getStore();
+  return createHmac("sha256", mediaSecret).update(`${scope ? `${scope}|` : ""}${id}/${i}/${url}`).digest("base64url").slice(0, 22);
+};
 export function mediaSigOk(id: number, i: number, url: string, sig: string | null): boolean {
   if (!mediaSecret || !sig) return false;
   const want = Buffer.from(sign(id, i, url)), got = Buffer.from(sig);

@@ -1,4 +1,4 @@
-import { extractUrls, messages, renderLink, renderText, type Driftnet, type ShareContext } from "@driftnet/core";
+import { resolveLocale, extractUrls, messages, renderLink, renderText, type Driftnet, type ShareContext } from "@driftnet/core";
 import { shareLinks } from "../access.ts";
 import { itemIds, replyStyle, richItems, type RichReply } from "./rich.ts";
 
@@ -21,8 +21,10 @@ export async function handleChat(
   dn: Driftnet,
   text: string,
   ctx: Omit<ShareContext, "note">,
+  // This catalogue's settings (language, public address); on driftnet cloud they aren't the process's.
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChatReply | null> {
-  const t = messages();
+  const t = messages(resolveLocale(env));
   const vote = extractUrls(text).length === 0 ? VOTE_RE.exec(text) : null;
   if (vote) {
     const id = Number(vote[3]);
@@ -34,9 +36,9 @@ export async function handleChat(
 
   if (extractUrls(text).length === 0) return null;
   const results = await dn.pipeline.ingestMessage(text, ctx);
-  const base = shareLinks(process.env, dn.store);
+  const base = shareLinks(env, dn.store);
   // DRIFTNET_REPLY: link (one line + where to read it), full (the summary in chat), off.
-  const mode = process.env.DRIFTNET_REPLY ?? "link";
+  const mode = env.DRIFTNET_REPLY ?? "link";
   if (mode === "off" || !results.length) return null;
   const label = (folder: string) => dn.folderLabel(folder, t.locale);
   const full = mode === "full";
@@ -54,6 +56,7 @@ export async function handleChatText(
   dn: Driftnet,
   text: string,
   ctx: Omit<ShareContext, "note">,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<string | null> {
-  return (await handleChat(dn, text, ctx))?.text ?? null;
+  return (await handleChat(dn, text, ctx, env))?.text ?? null;
 }

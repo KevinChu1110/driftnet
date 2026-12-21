@@ -793,6 +793,8 @@
 </dialog>
 <div class="toast" id="toast" role="status"><span id="toast-text"></span><button id="toast-undo" type="button"></button></div>
 <script>
+  // Notifications only (see sw.js): it caches nothing.
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
   const cardsN = (n) => `${n} ${n === 1 ? "card" : "cards"}`;
   const mergeLocale = (base, over) => {
     const out = { ...base };
@@ -910,7 +912,7 @@
           slack: ["Create an app at api.slack.com, turn on Socket Mode (that makes the xapp- token), add the bot scopes channels:history, groups:history, chat:write and the message events, then install it and copy the xoxb- Bot User OAuth Token.", [["https://api.slack.com/apps", "Slack apps"]]],
           line: ["In LINE Developers, create a Messaging API channel: the Channel secret is under Basic settings, the access token under Messaging API. LINE has to reach driftnet from the internet, so it needs a public URL; set the webhook to that URL + /webhooks/line.", [["https://developers.line.biz/console/", "LINE Developers"], ["https://github.com/KevinChu1110/driftnet/blob/main/docs/online.md", "Putting it online"]]],
         },
-        updates: "Updates", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
+        updates: "Updates", account: "Account", signOut: "Sign out", signIn: "Sign in", scTitle: "iPhone and Mac: Share menu", scHelp: "Save links from any app with Share → Save to driftnet.", scSetup: "Set up", scInstall: "Install the shortcut", scPaste: "When Shortcuts asks, paste these:", scAddress: "Save address", scToken: "Token", ntTitle: "Notifications", ntOn: "Turn on for this device", ntTest: "Send a test", ntRemove: "Remove", ntHint: "The digest arrives here too, at its scheduled time.", ntIos: "On iPhone and iPad: Share → Add to Home Screen, open driftnet from the Home Screen, then turn notifications on here.", ntDenied: "Notifications are blocked for this site. Allow them in the browser's site settings.", ntNone: "This browser can't show notifications.", ntSent: "Sent.", ntThis: "this device", plTitle: "Plan", plFree: "Free", plOff: "AI is off.", plWhat: "Pro turns on AI for summaries, tags and chat replies: {n} calls a day.", plUpgrade: "Upgrade to Pro", plUsed: "AI today: {used} / {max}", plRenews: "Renews {date}", plEnds: "Ends {date}", plManage: "Manage subscription", plLate: "Payment is late. Paddle will try the card again; update it to keep AI.", tgLink: "Link a chat", tgSend: "Send this to {bot} within {min} minutes, or open it in Telegram:", tgOpen: "Open in Telegram", tgUnlink: "Unlink", tgNone: "No chats linked yet. Links sent in a linked chat are saved here.", cloudLocked: "This catalogue is private. Sign in if it is yours, or enter a share key to browse it.", bkTitle: "Backup", bkHelp: "One zip with your whole catalogue (cards, folders, notes, tokens) and your settings. Passwords and keys are left out unless you tick the box.",
         bkDownload: "Download backup", bkSecrets: "Include passwords and keys (enter the admin password again)", bkPassword: "Admin password",
         bkRestoreFile: "Restore from a backup file", bkRestoreHelp: "The backup is checked first. Nothing changes until you restart driftnet; your current data is kept next to it as a before-restore copy.",
         bkChecking: "Checking the backup…", bkNeedPassword: "Type the admin password to include passwords and keys.", bkMade: "Backup downloaded.",
@@ -999,6 +1001,7 @@
           DRIFTNET_DIGEST: ["Digest", "A short summary of new cards, posted into your chats."],
           DRIFTNET_DIGEST_AT: ["Digest time", "HH:MM in the server's local time zone, e.g. 09:00 (default)."],
           DRIFTNET_DIGEST_DAY: ["Digest day (weekly)", ""],
+          DRIFTNET_TIMEZONE: ["Time zone", "When the digest goes out. Empty: this server\'s clock. Like Asia/Taipei."],
           DRIFTNET_DIGEST_TO: ["Digest targets", "Comma separated: telegram:<chat id>, discord:<channel id>, slack:<channel id>, line:<user, group or room id>. Uses the bot tokens already set."],
           DRIFTNET_HEALTH: ["Link health check", "Weekly: a few cards at a time, driftnet checks that links still work and repos aren't archived. Marks dead, archived and stale cards."],
           DRIFTNET_VIDEO: ["Read reels and shorts", "For Instagram, Facebook, Threads, TikTok, YouTube Shorts and X videos whose text says almost nothing, driftnet reads captions, on-screen text and speech with local tools (yt-dlp, ffmpeg, tesseract, whisper) if installed. One video at a time."],
@@ -1154,16 +1157,21 @@
     return res.json();
   }
 
+  /** driftnet cloud: where the owner signs in (there is no admin password to type). */
+  const hostedSignIn = document.querySelector('meta[name="driftnet-sign-in"]')?.content || "";
   function askToken(then) {
     // Someone browsing with a share key only needs the password to change things.
     const viewing = !!store.get("driftnet-key") && !store.get("driftnet-token");
     $("nav").innerHTML = "";
+    const prompt = hostedSignIn ? T().st.cloudLocked : viewing ? T().tokenToEdit : T().tokenPrompt;
+    const signIn = hostedSignIn ? `<p><a class="btn primary" style="text-decoration:none;display:inline-block" href="${esc(hostedSignIn)}">${esc(T().st.signIn)}</a></p>` : "";
+    const help = hostedSignIn ? "" : `<p class="hint">${esc(T().st.loginHelp)}</p><p class="hint">${esc(T().st.loginAdvanced.replaceAll("PORT", String(serverPort)))}</p>`;
     $("list").innerHTML = `<form class="card" id="token-form">
-      <p>${esc(viewing ? T().tokenToEdit : T().tokenPrompt)}</p><p class="dlg-error" id="token-err"></p>
-      <input id="token" class="search" style="max-width:none;width:100%" type="password" autocomplete="current-password">
+      <p>${esc(prompt)}</p>${signIn}<p class="dlg-error" id="token-err"></p>
+      <input id="token" class="search" style="max-width:none;width:100%" type="password" autocomplete="current-password" ${hostedSignIn ? `placeholder="${esc(T().st.shareKey)}"` : ""}>
       <p><button class="lang" type="submit">${esc(T().tokenSave)}</button>
       ${viewing ? `<button class="lang" type="button" id="token-back">${esc(T().back)}</button>` : ""}</p>
-      <p class="hint">${esc(T().st.loginHelp)}</p><p class="hint">${esc(T().st.loginAdvanced.replaceAll("PORT", String(serverPort)))}</p></form>`;
+      ${help}</form>`;
     if (viewing) $("token-back").onclick = () => load();
     $("token-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -1789,36 +1797,54 @@
         else input = `<input data-key="${s.key}" value="${esc(s.value)}" autocomplete="off" ${s.key === "DRIFTNET_LANGUAGE" ? `placeholder="${esc(st.langPlaceholder)}"` : ""} ${dis}>`;
         return `<label class="set-row"><span>${esc(label)}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ""}<small class="envname">${esc(s.key)}</small></label>`;
       };
-      const group = (g) => `<fieldset class="set-group"><legend>${esc(st[g])}</legend>${serverSettings.settings.filter((s) => s.group === g).map(field).join("")}</fieldset>`;
+      const group = (g) => {
+        const rows = serverSettings.settings.filter((s) => s.group === g);
+        return rows.length ? `<fieldset class="set-group"><legend>${esc(st[g])}</legend>${rows.map(field).join("")}</fieldset>` : "";
+      };
+      // driftnet cloud: the platform runs the model, access and chat bots, so only the account's own panels show.
+      const hosted = uiInfo?.hosted;
+      const account = hosted ? `<fieldset class="set-group"><legend>${esc(st.account)}</legend><div><a class="btn" style="text-decoration:none;display:inline-block" href="${esc(hosted.signOut)}">${esc(st.signOut)}</a></div></fieldset>` : "";
       const plugins = serverSettings.plugins?.length ? serverSettings.plugins.map((p) => `<div>${esc(p)}</div>`).join("")
-        : esc(st.pluginsNone(serverSettings.file.replace(/\.env$/, "plugins/")));
+        : esc(st.pluginsNone((serverSettings.file ?? "").replace(/\.env$/, "plugins/")));
       const a = serverSettings.access;
       const yes = (b) => (b ? "✓" : "—");
       const accessStatus = `<p class="set-status">${esc(st.accessStatus(yes(a.passwordSet), yes(a.readKey), a.tunnel.running ? a.tunnel.url : "—"))}</p>`;
       server = {
-        general: group("language") + group("digest") + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
-        access: accessStatus + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) : ""),
+        general: account + (hosted ? `<div id="plan-panel"></div>` : "") + group("language") + (hosted ? group("model") + group("rules") : "") + group("digest") + `<div id="push-panel"></div>` + group("webhook") + group("updates") + importPanel() + backupPanel(serverSettings),
+        access: (hosted ? "" : accessStatus) + accessPanel(serverSettings, field) + (agentTokens ? tokensPanel(serverSettings.access, agentTokens, minted) + pairPanel(serverSettings.access) + shortcutPanel(serverSettings.access) : "") +
+          (hosted ? `<div id="tg-panel"></div>` : ""),
         ai: `<p class="set-status" id="st-status">${esc(st.status(serverSettings.engines))}</p>` + aiPanel(serverSettings, field) +
           `<fieldset class="set-group"><legend>${esc(st.plugins)}</legend><div class="set-row">${plugins}</div></fieldset>`,
         chats: chatsPanel(serverSettings, field) + group("chat"),
       };
     }
     // Tabs instead of one long scroll: what you see, who gets in, which AI, which chats.
-    const tab = want ?? (welcome ? "ai" : store.get("driftnet-settings-tab") || "general");
-    const tabs = [["general", st.tabGeneral], ["access", st.tabAccess], ["ai", st.tabAi], ["chats", st.tabChats]];
+    let tab = want ?? (welcome ? "ai" : store.get("driftnet-settings-tab") || "general");
+    if (uiInfo?.hosted && !["general", "access"].includes(tab)) tab = "general";
+    const tabs = uiInfo?.hosted ? [["general", st.tabGeneral], ["access", st.tabAccess]]
+      : [["general", st.tabGeneral], ["access", st.tabAccess], ["ai", st.tabAi], ["chats", st.tabChats]];
     const section = (k, html) => `<section data-tab="${k}" role="tabpanel" id="panel-${k}" aria-labelledby="tab-${k}">${html}</section>`;
     $("st-title").textContent = st.title;
     $("st-error").textContent = "";
     $("st-body").innerHTML = (welcome ? `<p class="welcome">${esc(st.welcome)}</p>` : "") +
       `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="panel-${k}" tabindex="${k === tab ? 0 : -1}" data-tab-btn="${k}" aria-selected="${k === tab}">${esc(l)}</button>`).join("")}</div>` +
       (typeof server === "string"
-        ? section("general", local) + section("access", server) + section("ai", server) + section("chats", server)
-        : section("general", local + server.general) + section("access", server.access) + section("ai", server.ai) + section("chats", server.chats));
+        ? section("general", local) + section("access", server) + (uiInfo?.hosted ? "" : section("ai", server) + section("chats", server))
+        : section("general", local + server.general) + section("access", server.access) +
+          // Not rendered at all on driftnet cloud: hidden copies of a field would be saved too.
+          (uiInfo?.hosted ? "" : section("ai", server.ai) + section("chats", server.chats)));
     $("st-body").dataset.tab = tab;
     $("st-body").classList.toggle("is-welcome", !!welcome);
     detectedAi = [];
     placeAi();
-    if (serverSettings && tab === "ai") probeLocalAi();
+    if (serverSettings && tab === "ai" && !uiInfo?.hosted) probeLocalAi();
+    if (uiInfo?.hosted) {
+      loadChats(); loadPlan();
+      // The cloud's clock is UTC: an empty time zone would send a 09:00 digest at the wrong hour.
+      const tz = $("st-body").querySelector('[data-key="DRIFTNET_TIMEZONE"]');
+      if (tz && !tz.value) tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    }
+    if (serverSettings) loadPush();
     $("st-cancel").textContent = t.cancel;
     $("st-save").textContent = st.save;
     // Re-drawn while open (after saving a chat token): keep who opened it.
@@ -1944,8 +1970,8 @@
       <label class="set-row check"><input type="checkbox" id="bk-secrets"><span>${esc(st.bkSecrets)}</span></label>
       <label class="set-row" id="bk-pw-row" hidden><span>${esc(st.bkPassword)}</span><input type="password" id="bk-pw" autocomplete="off"></label>
       <div><button class="btn" type="button" id="bk-download">${esc(st.bkDownload)}</button></div>
-      <small>${esc(st.bkRestoreHelp)}</small>
-      <label class="set-row"><span>${esc(st.bkRestoreFile)}</span><input type="file" id="bk-file" accept=".zip,application/zip"></label>
+      ${uiInfo?.hosted ? "" : `<small>${esc(st.bkRestoreHelp)}</small>
+      <label class="set-row"><span>${esc(st.bkRestoreFile)}</span><input type="file" id="bk-file" accept=".zip,application/zip"></label>`}
       <p class="set-status" id="bk-status" role="status" aria-live="polite">${sv.restorePending ? esc(st.bkPending) : ""}</p>
       <pre id="bk-settings" hidden style="white-space:pre-wrap;user-select:all;font-size:12px"></pre></fieldset>`;
   }
@@ -2105,6 +2131,13 @@
   function accessPanel(v, field) {
     const st = T().st, a = v.access;
     const byKey = (k) => v.settings.find((x) => x.key === k);
+    const key = a.readKey
+      ? `<div class="keyrow"><input id="ac-key" readonly value="${esc(a.readKey)}"><button class="btn" type="button" data-copy="#ac-key">${esc(st.copy)}</button>
+         <button class="btn" type="button" id="ac-newkey" ${byKey("DRIFTNET_READ_KEY")?.locked ? "disabled" : ""}>${esc(st.newShareKey)}</button></div>`
+      : `<div class="keyrow"><small>${esc(st.noShareKey)}</small><span class="spacer"></span><button class="btn" type="button" id="ac-newkey">${esc(st.generate)}</button></div>`;
+    // driftnet cloud signs the owner in; password, public/private and the tunnel are the platform's.
+    if (uiInfo?.hosted) return `<fieldset class="set-group" id="ac"><legend>${esc(st.access)}</legend>
+      <div class="set-row"><span title="DRIFTNET_READ_KEY">${esc(st.shareKey)}</span>${key}<small>${esc(st.shareKeyHelp)}</small></div></fieldset>`;
     const pw = byKey("DRIFTNET_TOKEN"), mode = byKey("DRIFTNET_ACCESS");
     const pwInput = `<div class="keyrow"><input id="ac-pw" data-key="DRIFTNET_TOKEN" type="password" autocomplete="new-password"
         placeholder="${esc(pw.set ? st.keep : st.unset)}" ${pw.locked ? "disabled" : ""}>
@@ -2113,10 +2146,6 @@
         <div class="meter" id="ac-meter"><i></i></div><small id="ac-strength"></small>`;
     const modeSel = `<select data-key="DRIFTNET_ACCESS" ${mode.locked ? "disabled" : ""}>${["public", "private"].map((c) =>
       `<option value="${c}" ${(mode.value || "public") === c ? "selected" : ""}>${esc(st.accessChoices[c])}</option>`).join("")}</select>`;
-    const key = a.readKey
-      ? `<div class="keyrow"><input id="ac-key" readonly value="${esc(a.readKey)}"><button class="btn" type="button" data-copy="#ac-key">${esc(st.copy)}</button>
-         <button class="btn" type="button" id="ac-newkey" ${byKey("DRIFTNET_READ_KEY").locked ? "disabled" : ""}>${esc(st.newShareKey)}</button></div>`
-      : `<div class="keyrow"><small>${esc(st.noShareKey)}</small><span class="spacer"></span><button class="btn" type="button" id="ac-newkey">${esc(st.generate)}</button></div>`;
     const t = a.tunnel;
     let tun;
     if (t.running && t.url) tun = `<div class="keyrow"><input id="ac-url" readonly value="${esc(t.url)}"><button class="btn" type="button" data-copy="#ac-url">${esc(st.copy)}</button>
@@ -2165,6 +2194,153 @@
         <button class="btn primary" type="button" id="pr-create">${esc(st.pairCreate)}</button></div>
       <div id="pair-out" class="pair-out" aria-live="polite"></div></fieldset>`;
   }
+  /** Notifications: this device on or off, the others listed. Needs a secure page (https or localhost). */
+  const pushSupported = () => window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function deviceLabel() {
+    const ua = navigator.userAgent;
+    const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "iPad"
+      : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+    const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+    return [br, os].filter(Boolean).join(" · ") || "Browser";
+  }
+  const b64uToBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  async function currentEndpoint() {
+    if (!pushSupported()) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+  }
+  async function loadPush() {
+    const box = $("push-panel");
+    if (!box) return;
+    const st = T().st;
+    const token = store.get("driftnet-token");
+    const r = await fetch("/api/push", { headers: token ? { authorization: `Bearer ${token}` } : {} }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) { box.innerHTML = ""; return; }
+    const mine = await currentEndpoint();
+    const on = !!mine && r.devices.some((d) => d.endpoint === mine);
+    const rows = r.devices.map((d) => `<div class="set-row keyrow"><span style="flex:1">${esc(d.label)}${d.endpoint === mine ? ` (${esc(st.ntThis)})` : ""}</span>
+      <button class="btn" type="button" data-push-remove="${esc(d.endpoint)}">${esc(st.ntRemove)}</button></div>`).join("");
+    let action = "";
+    if (!pushSupported()) action = `<small>${esc(isIos() && !standalone() ? st.ntIos : st.ntNone)}</small>`;
+    else if (Notification.permission === "denied") action = `<small class="dlg-error">${esc(st.ntDenied)}</small>`;
+    else if (!on) action = `<div><button class="btn primary" type="button" id="push-on">${esc(st.ntOn)}</button></div>`;
+    box.innerHTML = `<fieldset class="set-group"><legend>${esc(st.ntTitle)}</legend><small>${esc(st.ntHint)}</small>${rows}${action}
+      ${r.devices.length ? `<div><button class="btn" type="button" id="push-test">${esc(st.ntTest)}</button></div>` : ""}
+      <small id="push-out" aria-live="polite"></small></fieldset>`;
+    box.dataset.key = r.publicKey;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !(b.id === "push-on" || b.id === "push-test" || b.dataset.pushRemove)) return;
+    const st = T().st;
+    const out = $("push-out");
+    b.disabled = true;
+    try {
+      if (b.id === "push-on") {
+        if (await Notification.requestPermission() !== "granted") return loadPush();
+        const reg = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        const sub = (await reg.pushManager.getSubscription())
+          ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes($("push-panel").dataset.key) });
+        if (await adminFetch("/api/push", "POST", { subscription: sub.toJSON(), label: deviceLabel() })) await loadPush();
+      } else if (b.id === "push-test") {
+        const r = await adminFetch("/api/push/test", "POST", {});
+        if (r) out.textContent = r.results.every((x) => x.ok) ? st.ntSent : r.results.filter((x) => !x.ok).map((x) => `${x.label}: ${x.error}`).join(" · ");
+      } else {
+        const endpoint = b.dataset.pushRemove;
+        await adminFetch("/api/push", "DELETE", { endpoint });
+        // This device: stop the browser's subscription too, or it would keep a dead one.
+        if (endpoint === await currentEndpoint()) await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription().then((s) => s?.unsubscribe());
+        await loadPush();
+      }
+    } catch (err) {
+      if (out) out.textContent = String(err?.message || err);
+    } finally {
+      b.disabled = false;
+    }
+  });
+  /** driftnet cloud: the account's plan. AI is the only thing it buys. */
+  async function loadPlan() {
+    const box = $("plan-panel");
+    if (!box) return;
+    const st = T().st;
+    const p = await fetch("/_cloud/billing").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!p || (!p.available && !p.paid)) { box.innerHTML = ""; return; }
+    const date = (iso) => new Date(iso).toLocaleDateString(locale);
+    const body = p.paid
+      ? `<div class="set-row"><b>Pro</b> · ${esc(st.plUsed.replace("{used}", String(p.aiUsedToday)).replace("{max}", String(p.aiDaily)))}</div>
+        ${p.status === "past_due" ? `<small class="dlg-error">${esc(st.plLate)}</small>` : ""}
+        ${p.cancelAt ? `<small>${esc(st.plEnds.replace("{date}", date(p.cancelAt)))}</small>` : p.periodEnd ? `<small>${esc(st.plRenews.replace("{date}", date(p.periodEnd)))}</small>` : ""}
+        <div><button class="btn" type="button" id="plan-manage">${esc(st.plManage)}</button></div>`
+      : `<div class="set-row"><b>${esc(st.plFree)}</b> · ${esc(st.plOff)}</div>
+        <small>${esc(st.plWhat.replace("{n}", String(p.proAiDaily)))}</small>
+        <div><button class="btn primary" type="button" id="plan-upgrade">${esc(st.plUpgrade)}</button>
+        ${p.status ? `<button class="btn" type="button" id="plan-manage">${esc(st.plManage)}</button>` : ""}</div>`;
+    box.innerHTML = `<fieldset class="set-group"><legend>${esc(st.plTitle)}</legend>${body}<small class="dlg-error" id="plan-err" aria-live="polite"></small></fieldset>`;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !["plan-upgrade", "plan-manage"].includes(b.id)) return;
+    b.disabled = true;
+    const r = await fetch(b.id === "plan-upgrade" ? "/_cloud/billing/checkout" : "/_cloud/billing/portal", { method: "POST" })
+      .then(async (x) => ({ ok: x.ok, body: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, body: {} }));
+    b.disabled = false;
+    if (r.ok && r.body.url) location.href = r.body.url;
+    else if ($("plan-err")) $("plan-err").textContent = r.body.error || "";
+  });
+  /** driftnet cloud: chats tied to this account through the platform's shared Telegram bot. */
+  async function loadChats() {
+    const box = $("tg-panel");
+    if (!box) return;
+    const st = T().st;
+    const r = await fetch("/_cloud/chats").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const tg = r?.telegram;
+    if (!tg || (!tg.bot && !tg.chats.length)) { box.innerHTML = ""; return; }
+    const rows = tg.chats.map((c) => `<div class="set-row keyrow"><span style="flex:1">${esc(c.title || c.chatId)}</span>
+      <button class="btn" type="button" data-tg-unlink="${esc(c.chatId)}">${esc(st.tgUnlink)}</button></div>`).join("");
+    box.innerHTML = `<fieldset class="set-group"><legend>Telegram</legend>
+      ${rows || `<small>${esc(st.tgNone)}</small>`}
+      ${tg.bot ? `<div><button class="btn primary" type="button" id="tg-code">${esc(st.tgLink)}</button></div><div id="tg-out" aria-live="polite"></div>` : ""}</fieldset>`;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b || !(b.id === "tg-code" || b.dataset.tgUnlink)) return;
+    const st = T().st;
+    if (b.dataset.tgUnlink) {
+      await fetch(`/_cloud/chats/telegram/${encodeURIComponent(b.dataset.tgUnlink)}`, { method: "DELETE" });
+      return loadChats();
+    }
+    const r = await fetch("/_cloud/chats/telegram/code", { method: "POST" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return;
+    $("tg-out").innerHTML = `<small>${esc(st.tgSend.replace("{bot}", `@${r.bot}`).replace("{min}", String(r.minutes)))}</small>
+      <div class="keyrow"><input id="tg-cmd" readonly value="/link ${esc(r.code)}"><button class="btn" type="button" data-copy="#tg-cmd">${esc(st.copy)}</button>
+      ${r.link ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(r.link)}" target="_blank" rel="noopener">${esc(st.tgOpen)}</a>` : ""}</div>`;
+  });
+  /** The Share-menu shortcut: a write token of its own, and the two things Shortcuts asks for on import. */
+  function shortcutPanel(a) {
+    const st = T().st;
+    if (!a.passwordSet) return "";
+    return `<fieldset class="set-group" id="sc-panel"><legend>${esc(st.scTitle)}</legend><small>${esc(st.scHelp)}</small>
+      <div><button class="btn primary" type="button" id="sc-setup">${esc(st.scSetup)}</button></div><div id="sc-out" aria-live="polite"></div></fieldset>`;
+  }
+  $("st-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (b?.id !== "sc-setup") return;
+    const st = T().st;
+    b.disabled = true;
+    const made = await adminFetch("/api/agent-tokens", "POST", { name: "Share menu shortcut", scope: "write" });
+    b.disabled = false;
+    if (!made?.token) return;
+    const base = (serverSettings?.access?.publicUrl || location.origin).replace(/\/$/, "");
+    $("sc-out").innerHTML = `<p><a class="btn" style="text-decoration:none;color:inherit;display:inline-block" href="/save-to-driftnet.shortcut" download>${esc(st.scInstall)}</a></p>
+      ${/\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base) ? `<small class="dlg-error">${esc(st.pairLocal)}</small>` : ""}
+      <small>${esc(st.scPaste)}</small>
+      <label class="set-row"><span>${esc(st.scAddress)}</span><span class="keyrow"><input id="sc-url" readonly value="${esc(base)}/api/ingest"><button class="btn" type="button" data-copy="#sc-url">${esc(st.copy)}</button></span></label>
+      <label class="set-row"><span>${esc(st.scToken)}</span><span class="keyrow"><input id="sc-token" readonly value="${esc(made.token)}"><button class="btn" type="button" data-copy="#sc-token">${esc(st.copy)}</button></span></label>`;
+    b.remove();
+  });
   let pairTimer = null;
   /** Show the QR for a fresh code, count down, and notice when the phone has claimed it. */
   async function showPairing(made, name) {
@@ -3315,7 +3491,9 @@
     const base = (a?.publicUrl || location.origin).replace(/\/$/, "");
     const isLocalUrl = /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(base);
     const key = a?.readKey || (zh ? "<唯讀分享碼>" : "<share-key>");
-    const pw = zh ? "<你的管理密碼>" : "<your-admin-password>";
+    const hosted = !!uiInfo?.hosted;
+    // On driftnet cloud nobody holds the admin password: every agent gets its own token from the button on its card.
+    const pw = hosted ? (zh ? "<按下方按鈕產生的 token>" : "<token from the button below>") : zh ? "<你的管理密碼>" : "<your-admin-password>";
     const withKey = (u) => (a?.private || a?.readKey ? `${u}?key=${key}` : u);
     // With an admin password set, agent cards offer their own token instead of the password.
     const canMint = !!a?.passwordSet;
@@ -3338,13 +3516,29 @@
         ? card("cc", zh ? "Claude Code：連到這個 driftnet" : "Claude Code: connect to this driftnet", zh ? "在終端機執行。" : "Run in a terminal.",
             `claude mcp add --transport http driftnet ${base}/mcp`)
         : card("cc", zh ? "Claude Code：連到這個 driftnet" : "Claude Code: connect to this driftnet",
-            zh ? "在終端機執行。先 export DRIFTNET_TOKEN=你的管理密碼，指令會自動帶入。" : "Run in a terminal. Export DRIFTNET_TOKEN=<your admin password> first; the command reads it.",
+            hosted ? (zh ? "在終端機執行。先按下方按鈕產生 token，指令會自動填好。" : "Run in a terminal. Create a token below first; the command fills it in.")
+              : zh ? "在終端機執行。先 export DRIFTNET_TOKEN=你的管理密碼，指令會自動帶入。" : "Run in a terminal. Export DRIFTNET_TOKEN=<your admin password> first; the command reads it.",
             `claude mcp add --transport http driftnet ${base}/mcp \\\n  --header "Authorization: Bearer $DRIFTNET_TOKEN"`, "Claude Code"),
       card("claude", zh ? "Claude 網頁版／桌面版（自訂 connector）" : "Claude.ai / Claude Desktop (custom connector)",
-        zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。用分享碼連線，只能搜尋和查看，不能改。" : "Settings → Connectors → Add custom connector, paste this URL. The share key makes it read-only: search and look, no changes.",
-        withKey(`${base}/mcp`)),
+        // driftnet cloud: OAuth is on, so Claude asks the signed-in owner to approve and may get write access.
+        hosted ? (zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。Claude 會開 driftnet 的授權頁，按「Approve」就連上，可選唯讀或可寫入。" : "Settings → Connectors → Add custom connector, paste this URL. Claude opens driftnet's approval page; approve, read-only or read and write.")
+          : zh ? "設定 → Connectors → 新增自訂 connector，貼上這個網址。用分享碼連線，只能搜尋和查看，不能改。" : "Settings → Connectors → Add custom connector, paste this URL. The share key makes it read-only: search and look, no changes.",
+        hosted ? `${base}/mcp` : withKey(`${base}/mcp`)),
+      ...(hosted ? [card("grok", zh ? "Grok（自訂 connector）" : "Grok (custom connector)",
+        zh ? "Grok 的 Connectors → 新增自訂 connector，貼上這個網址。Grok 會開 driftnet 的授權頁，按「Approve」就連上，可選唯讀或可寫入。" : "Grok → Connectors → add a custom connector, paste this URL. Grok opens driftnet's approval page; approve, read-only or read and write.",
+        `${base}/mcp`),
+      card("gemini", zh ? "Gemini（自訂 connector）" : "Gemini (custom connector)",
+        zh ? "Gemini 的自訂應用程式／connector → 新增 MCP 伺服器，貼上這個網址。Gemini 會開 driftnet 的授權頁，按「Approve」就連上。" : "Gemini → custom apps / connectors → add an MCP server, paste this URL. Gemini opens driftnet's approval page; approve.",
+        `${base}/mcp`),
+      card("agy", zh ? "Antigravity（IDE／agy）" : "Antigravity (IDE / agy)",
+        zh ? "放進 ~/.gemini/config/mcp_config.json（或專案的 .agents/mcp_config.json）。第一次使用時會開授權頁，按「Approve」。" : "Put this in ~/.gemini/config/mcp_config.json (or a project's .agents/mcp_config.json). The first use opens the approval page; approve.",
+        JSON.stringify({ mcpServers: { driftnet: { serverUrl: `${base}/mcp` } } }, null, 2)),
+      card("gcli", "Gemini CLI",
+        zh ? "放進 ~/.gemini/settings.json，然後在 Gemini CLI 裡輸入 /mcp auth driftnet，按「Approve」。" : "Put this in ~/.gemini/settings.json, then run /mcp auth driftnet inside Gemini CLI and approve.",
+        JSON.stringify({ mcpServers: { driftnet: { httpUrl: `${base}/mcp` } } }, null, 2))] : []),
       card("gpt", zh ? "ChatGPT 自訂 GPT（Actions）" : "ChatGPT custom GPT (Actions)",
-        zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填管理密碼（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — the admin password (read and write) or the share key (read-only).",
+        hosted ? (zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填「設定 → 存取」產生的 token（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — a token from Settings → Access (read and write) or the share key (read-only).")
+          : zh ? "Actions → 從網址匯入 schema。驗證選 API Key、Bearer，填管理密碼（可寫入）或分享碼（唯讀）。" : "Actions → Import from URL. Authentication: API Key, Bearer — the admin password (read and write) or the share key (read-only).",
         withKey(`${base}/openapi.json`)),
       card("chat", zh ? "ChatGPT／Grok／Gemini 對話中直接用" : "ChatGPT / Grok / Gemini, right in a chat",
         zh ? "只要 AI 會開網址就行，把這段貼進對話。唯讀。" : "Any AI that can open a link: paste this into the chat. Read-only.",
@@ -3355,7 +3549,8 @@
       open
         ? card("agents", "Hermes / OpenClaw / pi", zh ? "這些 agent 的 MCP 設定。agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. With it they can save, vote and work the queue.",
             JSON.stringify({ mcpServers: { driftnet: { type: "http", url: `${base}/mcp` } } }, null, 2))
-        : card("agents", "Hermes / OpenClaw / pi", zh ? "這些 agent 的 MCP 設定。把裡面的 <你的管理密碼> 換成真的密碼；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Replace <your-admin-password> with the real one; with it they can save, vote and work the queue.",
+        : card("agents", "Hermes / OpenClaw / pi", hosted ? (zh ? "這些 agent 的 MCP 設定。按下方按鈕產生 token 會自動填好；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Create a token below and it is filled in; with it they can save, vote and work the queue.")
+            : zh ? "這些 agent 的 MCP 設定。把裡面的 <你的管理密碼> 換成真的密碼；有了它，agent 可以收錄、投票、幫忙讀佇列裡的連結。" : "MCP settings for these agents. Replace <your-admin-password> with the real one; with it they can save, vote and work the queue.",
             JSON.stringify({ mcpServers: { driftnet: { type: "http", url: `${base}/mcp`, headers: { Authorization: `Bearer ${pw}` } } } }, null, 2), "Hermes"),
     ].join("");
     // What each agent card shows once it has its own token.

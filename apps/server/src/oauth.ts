@@ -27,9 +27,12 @@ import { shareBase, token } from "./access.ts";
 export const oauthEnabled = (env: NodeJS.ProcessEnv): boolean =>
   env.DRIFTNET_OAUTH === "1" && !!token(env);
 
-/** Public origin advertised in OAuth metadata (falls back to the request origin). */
-export function oauthOrigin(env: NodeJS.ProcessEnv, reqOrigin: string): string {
-  return shareBase(env) ?? reqOrigin.replace(/\/+$/, "");
+/**
+ * Public origin advertised in OAuth metadata (falls back to the request origin). `asked`: the
+ * address driftnet cloud's front says the visitor used, which wins (see FrontMark.origin).
+ */
+export function oauthOrigin(env: NodeJS.ProcessEnv, reqOrigin: string, asked?: string): string {
+  return asked ?? shareBase(env) ?? reqOrigin.replace(/\/+$/, "");
 }
 
 export interface RegisteredClient {
@@ -68,8 +71,19 @@ const CIMD_MAX_BYTES = 65_536;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Hosts whose OAuth callbacks are the well-known MCP connectors. Subdomains count. */
-const TRUSTED_REDIRECT_HOSTS = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com"];
+/**
+ * Hosts whose OAuth callbacks are the well-known MCP connectors. Subdomains count.
+ * Grok's custom connectors call back on grok.com (https://grok.com/connectors-oauth-exchange-code/ as of
+ * late 2026; xAI doesn't document it and it has moved before), so the host is trusted, not one path:
+ * the exact redirect is still checked against what the client registered.
+ */
+const TRUSTED_REDIRECT_HOSTS = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com", "grok.com", "x.ai", "antigravity.google"];
+/**
+ * Gemini's custom connectors call back through Google's relay, one address per user and server:
+ * https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-<id>... Only that host and that
+ * path prefix: googleusercontent.com as a whole also serves anyone's uploaded content.
+ */
+const TRUSTED_REDIRECT_PREFIXES = ["https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-"];
 
 /** Only https:// redirect URIs, or http:// on loopback (OAuth 2.1 §9.7). */
 export function isValidRedirectUri(raw: string): boolean {
@@ -91,6 +105,7 @@ export function isTrustedRedirect(raw: string, env: NodeJS.ProcessEnv = process.
   const host = u.hostname.toLowerCase();
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(host);
   if (u.protocol !== "https:") return false;
+  if (TRUSTED_REDIRECT_PREFIXES.some((p) => u.href.startsWith(p) && u.href.length > p.length && !u.username && !u.password && !u.port)) return true;
   const extra = (env.DRIFTNET_OAUTH_REDIRECT_ALLOWLIST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
   return [...TRUSTED_REDIRECT_HOSTS, ...extra].some((h) => host === h || host.endsWith(`.${h}`));
 }
@@ -236,6 +251,8 @@ export class OAuthState {
     origin: string,
     env: NodeJS.ProcessEnv = process.env,
     now = Date.now(),
+    /** driftnet cloud: the owner is already signed in (their session); approving takes no password. */
+    signedInAs?: string,
   ): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
     if (params.get("response_type") !== "code") return { ok: false, error: "unsupported_response_type: only 'code' is supported" };
     const clientId = params.get("client_id") ?? "";
@@ -263,7 +280,7 @@ export class OAuthState {
       state, trusted, origin, expiresAt: now + AUTH_TTL_MS,
     });
     // Read is what is offered first; write is pre-selected only for a connector the owner can recognise.
-    return { ok: true, html: renderConsentHtml(client.client_name, redirectUri, csrf, trusted && wantsWrite ? "write" : "read", trusted) };
+    return { ok: true, html: renderConsentHtml(client.client_name, redirectUri, csrf, trusted && wantsWrite ? "write" : "read", trusted, signedInAs) };
   }
 
   approveAuthorize(
@@ -291,7 +308,7 @@ export class OAuthState {
     if (!p.trusted && form.get("confirm") !== "yes") {
       return { ok: false, status: 400, error: "tick the box to confirm you recognise this application, then approve again from your client" };
     }
-    if (!passwordOk) return { ok: false, status: 401, error: "wrong admin password" };
+    if (!passwordOk) return { ok: false, status: 401, error: "wrong admin password, or not signed in" };
     this.pending.delete(csrf);
     const chosen = form.get("scope") === "write" ? "write" : "read";
     const code = randomBytes(32).toString("base64url");
@@ -340,11 +357,19 @@ export const CONSENT_HEADERS = {
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
+  // Not no-referrer: under it browsers post the form with "Origin: null", and driftnet cloud checks the Origin.
+  "referrer-policy": "same-origin",
   "cache-control": "no-store",
 };
 
-function renderConsentHtml(clientName: string, redirectUri: string, csrf: string, defaultScope: "read" | "write", trusted: boolean): string {
+/** driftnet cloud, visitor not signed in: approving needs the owner's session, so sign in first and come back. */
+export function renderSignInFirstHtml(signInUrl: string): string {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in — driftnet</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:20px}a{display:inline-block;padding:10px 18px;border-radius:9px;background:#2563eb;color:#fff;font-weight:600;text-decoration:none}</style></head>
+<body><main><p>Sign in to this driftnet to connect it.</p><a href="${esc(signInUrl)}">Sign in</a></main></body></html>`;
+}
+
+function renderConsentHtml(clientName: string, redirectUri: string, csrf: string, defaultScope: "read" | "write", trusted: boolean, signedInAs?: string): string {
   const warn = trusted
     ? ""
     : `<div class="warn" role="alert"><strong>Unverified application.</strong> Anyone can register a client under any name. Only continue if you started this connection yourself and recognise the address below.<label class="chk"><input type="checkbox" name="confirm" value="yes" required> I recognise this application</label></div>`;
@@ -386,9 +411,11 @@ function renderConsentHtml(clientName: string, redirectUri: string, csrf: string
         <option value="write"${defaultScope === "write" ? " selected" : ""}>Read &amp; write (save, file, note, vote)</option>
       </select>
     </label>
-    <label>Admin password (DRIFTNET_TOKEN)
+    ${signedInAs
+      ? `<p>Signed in as <strong>${esc(signedInAs)}</strong>.</p>`
+      : `<label>Admin password (DRIFTNET_TOKEN)
       <input type="password" name="password" required autocomplete="current-password" autofocus>
-    </label>
+    </label>`}
     <div class="row">
       <button type="submit" name="action" value="deny" formnovalidate>Deny</button>
       <button type="submit" name="action" value="approve" class="primary">Approve</button>
