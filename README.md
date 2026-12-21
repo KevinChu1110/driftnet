@@ -9,12 +9,13 @@
 
 **[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[Docs](#-docs)**
 
-🆕 **1.4 is out:** sign in remote MCP clients (Claude.ai, ChatGPT) with OAuth, a much harder prompt-injection guard (every note and summary is checked, five languages), faster pages that serve Markdown to agents, `driftnet lint` and a save-note tool, Pocket / Omnivore / Raindrop / Readwise importers, keyboard-friendly MCP cards, and a 6-language settings page. [What's new](https://github.com/KevinChu1110/driftnet/releases/tag/v1.4.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
+🆕 **2.0 is out:** the MCP tool set is rebuilt as 15 tools, each with one clear job and a structured result; agents can read notes back and rewrite them, and Grok (xAI) joins the model providers. **Upgrading from 1.x?** Some tool names changed, so check the upgrade table. [What's new and how to upgrade](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
 [![Glama MCP server](https://glama.ai/mcp/servers/KevinChu1110/driftnet/badges/score.svg)](https://glama.ai/mcp/servers/KevinChu1110/driftnet)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/kevinchu1110/driftnet)
+[![driftnet — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-kevinchu1110-driftnet?utm_source=badge)
 [![driftnet MCP server](https://mcprush.com/badge/driftnet-mcp/card.svg)](https://mcprush.com/to/driftnet-mcp?ref=badge)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -89,8 +90,8 @@ A card shows up within 5–30 seconds: what it is, why it might matter to you, a
 
 | You are | Start with | Model |
 |---|---|---|
-| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | A local one through Ollama (see [Models](docs/models.md)), or none |
-| A group chat | A Discord, Telegram, Slack or LINE bot, see [Ways in](docs/ways-in.md) | Any |
+| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | Ollama, Grok (xAI), or none — see [Models](docs/models.md) |
+| A group chat | A Discord, Telegram, Slack or LINE bot, see [Ways in](docs/ways-in.md) | Any, including Grok (xAI) |
 | My agents | [MCP, the Claude Code plugin or the agent queue](docs/agents.md) | None needed: the agent does the reading |
 
 </details>
@@ -179,7 +180,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 🗳️ **Learns what to ignore.** 👎 a result and its publisher loses reputation; sources that keep getting voted down stop costing anything.
 - 🛡️ **Safe by default.** Private and local addresses are refused, and prompt injection is never passed on to agents.
 - 🤖 **Agents use it too.** MCP, `/openapi.json`, `/llms.txt`, `/feed.xml` and an outgoing webhook; or let them do the reading ([Agents](docs/agents.md)).
-- 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key (pennies), or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
+- 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key such as Grok (xAI), for pennies, or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
 
 ## 📚 Docs
 
@@ -191,7 +192,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | [Ways in](docs/ways-in.md) | Chrome, Discord, Telegram, Slack, LINE, votes, the weekly digest |
 | [The web page](docs/web-page.md) | Cards, folders, mind map, AI tidy-up, notes, sharing, shortcuts |
 | [Chrome extension](docs/chrome-extension.md) | What it captures on Threads, X and Instagram, install |
-| [Models](docs/models.md) | Picking a model (API, subscription, Ollama or none), judges, plugins |
+| [Models](docs/models.md) | Picking a model (Grok, other APIs, subscription, Ollama or none), judges, plugins |
 | [Agents](docs/agents.md) | MCP tools, the Claude Code plugin, letting your agent do the reading |
 | [Command line](docs/cli.md) | `driftnet add`, `search`, `export`, `backup` and the rest |
 | [Settings](docs/settings.md) | Every setting, backup and restore |
@@ -213,6 +214,18 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 ### Backup and restore
 
 **⚙ Settings › General › Backup** downloads one zip of your catalogue and settings (passwords and keys left out unless you ask); `npx driftnet backup` does the same from a terminal. See [Settings](docs/settings.md#backup-and-restore).
+
+## Ecosystem
+
+driftnet also ships as a plugin for the AI tools you already use, so every
+agent can search and save to the same collection:
+
+| | |
+|---|---|
+| [Gemini CLI extension](https://github.com/KevinChu1110/driftnet-gemini-extension) | driftnet inside Gemini CLI |
+| [Antigravity plugin](https://github.com/KevinChu1110/driftnet-antigravity-plugin) | driftnet inside Antigravity |
+| [Orca plugin](https://github.com/KevinChu1110/driftnet-orca-plugin) | Shared link memory for your Orca agent fleet |
+| [ClawHub](https://clawhub.ai) | Search "driftnet" in the ClawHub skill directory |
 
 ## Contributing
 

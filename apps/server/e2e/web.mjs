@@ -49,6 +49,12 @@ const seed = `
   if (process.env.DEMO_UPDATE) store.setState("update_check", JSON.stringify({ at: Date.now(), latest: "9.9.9" }));
   for (const i of items) store.upsert({ url: i.url, aliases: [], title: i.title, flags: [], source: "demo", summary: i.summary,
     judgement: { isAiTool: 1, category: i.category, kind: i.kind, worth: i.worth, engine: "llm", confidence: 1 } });
+  // A "did you mean" pair: one card with the rare spelling, three with the common one.
+  // The rare spelling matches its card, so the store suggests instead of correcting.
+  for (const [n, ol] of [["Wrting", "wrting guide"], ["Writing A", "writing guide"], ["Writing B", "writing guide"], ["Writing C", "writing guide"]])
+    store.upsert({ url: \`https://e2e.test/\${n.toLowerCase().replace(/ /g, "-")}\`, aliases: [], title: n, flags: [], source: "demo",
+      summary: { name: n, oneLiner: ol, highlights: [], useCases: [], tags: [] },
+      judgement: { isAiTool: 1, category: "productivity", kind: "article", worth: "normal", engine: "llm", confidence: 1 } });
   // Pictures: three for ascii-sharks (the first a GIF), one dead link on card 2. The browser serves the bytes (below).
   const shark = items.findIndex((i) => /ascii-sharks/.test(i.url)) + 1;
   store.setMedia(shark, [0, 1, 2].map((n) => ({ url: \`https://media.example/shark-\${n}.\${n ? "png" : "gif"}\`, kind: n ? "image" : "gif", alt: \`ascii-sharks picture \${n + 1}\` })));
@@ -61,6 +67,9 @@ const seed = `
     body: zh ? "- #1 管 agent 團隊\\n- #3 做 **ASCII** 動畫\\n\\n> 先在測試機上跑" : "- #1 for the agent team\\n- #3 for **ASCII** animations\\n\\n> Run it on the test box first" });
 `;
 const demo = JSON.parse(readFileSync(join(HERE, "demo-items.json"), "utf8"))[LANG];
+// The seed adds four more cards (the "did you mean" pair above): counts that cover
+// every card use demo.length + EXTRA_CARDS.
+const EXTRA_CARDS = 4;
 await new Promise((resolve, reject) => {
   const p = spawn(join(SERVER, "../../node_modules/.bin/tsx"), ["--eval", seed], {
     cwd: SERVER, stdio: "inherit", env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_ITEMS: JSON.stringify(demo), DEMO_LANG: LANG, ...(SHOTS ? {} : { DEMO_UPDATE: "1" }) },
@@ -393,6 +402,16 @@ try {
     await typeQ("");
     await waitFor(s, `!document.querySelector(".empty.nomatch") && document.querySelectorAll("#list .swipe").length > 1`, "back to every card");
     console.log("✓ a misspelt search shows the corrected results and can search the words as typed");
+    // A search that matches still offers a far more common spelling, one tap away.
+    // (Not run here: this machine has no Chrome binary. Run with CHROME set, where Chrome exists.)
+    const wrtingId = (await api("/api/items?q=wrting"))[0].id;
+    await typeQ("wrting");
+    await waitFor(s, `document.querySelector(".hint.corrected")?.textContent.includes("writing") && !!document.getElementById("item-${wrtingId}")`, "the typed results, with a did-you-mean");
+    await evaluate(s, `document.querySelector("[data-search-suggested]").click()`);
+    await waitFor(s, `document.getElementById("q").value === "writing" && document.querySelectorAll("#list .swipe").length === 3 && !document.querySelector(".hint.corrected")`, "one tap searches the suggested spelling");
+    await typeQ("");
+    await waitFor(s, `!document.querySelector(".empty.nomatch") && document.querySelectorAll("#list .swipe").length > 1`, "back to every card");
+    console.log("✓ a search with results offers the common spelling, one tap away");
 
     await evaluate(s, `document.querySelector('[data-field="view"][data-value="notes"]').click()`);
     await waitFor(s, `document.querySelector(".note-card a[data-card]")`, "notes page with card links");
@@ -433,7 +452,7 @@ try {
     assert.equal(bk.type, "application/zip"); assert.equal(bk.pk, "PK");
     assert.match(bk.badMsg, /not a driftnet backup|not a zip/);
     assert.match(bk.okMsg, LANG === "zh-TW" ? /重新啟動/ : /Restart driftnet to finish restoring/);
-    assert.equal((await api("/api/stats")).items, demo.length, "a staged restore changes nothing until restart");
+    assert.equal((await api("/api/stats")).items, demo.length + EXTRA_CARDS, "a staged restore changes nothing until restart");
     console.log("✓ settings: backup downloads, a bad file is refused, a good one says to restart");
     if (!SHOTS) {
       // "A new version is out": a small header notice linking to the release; dismissed once per version.
@@ -453,7 +472,7 @@ try {
     const saved = await api("/api/settings");
     assert.equal(saved.settings.find((x) => x.key === "DRIFTNET_SUMMARY_RULES").value, "Say whether it is free.");
     assert.match(readFileSync(join(home, ".env"), "utf8"), /DRIFTNET_SUMMARY_RULES=`Say whether it is free\.`/);
-    await waitFor(s, `document.querySelector(".swipe")?.dataset.id === "${demo.length}"`, "newest first");
+    await waitFor(s, `document.querySelector(".swipe")?.dataset.id === "${demo.length + EXTRA_CARDS}"`, "newest first: the last seeded card");
     // A foreign page can't change settings, even with no token set.
     const csrf = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "content-type": "application/json", origin: "https://evil.test" },
       body: JSON.stringify({ values: { DRIFTNET_LLM_BASE_URL: "https://evil.test/v1" } }) });

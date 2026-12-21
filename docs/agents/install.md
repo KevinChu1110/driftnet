@@ -19,7 +19,7 @@ if a step fails; do not guess.
    `npx -y driftnet search <word>`. An empty result is fine; an error is not.
 6. Pick a model so new links get summarised: tell the human to open http://127.0.0.1:8787 and use
    Settings, or to edit ~/.driftnet/.env themselves: DRIFTNET_LLM_PROVIDER (anthropic, openai for any
-   OpenAI-compatible API, claude-cli or gemini-cli for a logged-in CLI, no key), DRIFTNET_LLM_MODEL,
+   OpenAI-compatible API, grok for xAI at api.x.ai, claude-cli or gemini-cli for a logged-in CLI, no key), DRIFTNET_LLM_MODEL,
    DRIFTNET_LLM_API_KEY, DRIFTNET_LLM_BASE_URL. See .env.example. Without a model, links are saved
    but not sorted or summarised.
 
@@ -50,15 +50,13 @@ if a step fails; do not guess.
 - driftnet_refresh_item: fetch a card's page again and redo its summary and rating.
 - driftnet_update_item: vote an item up or down; star, note, set tags, trash or restore when the human asks.
 - driftnet_list_folders: show the folder tree.
-- driftnet_move_items: file one or more items into a folder.
-- driftnet_undo_move: revert a move batch by its undo id (valid 24 hours).
-- driftnet_suggest_folders: ask the model for a plan to tidy the folder tree (changes nothing).
-- driftnet_create_folder: create a folder.
-- driftnet_update_folder: change a folder's name, description or parent.
+- driftnet_move_items: file one or more items into a folder; pass the undo id it returned to take the move back (valid 24 hours).
+- driftnet_save_folder: add a folder, or with an id change its name, description or parent.
 - driftnet_delete_folder: delete a folder; its items move up to the parent.
 - driftnet_delete_item: permanently delete a trashed item (irreversible; confirm first).
-- driftnet_save_note: keep an answer as a note, optionally attached to cards (#id) or a folder.
-- driftnet_lint: read-only report of duplicates, cards without a summary, empty folders and suspect links (local data only).
+- driftnet_search_notes: read notes back, by phrase or all of them.
+- driftnet_save_note: keep an answer as a note, optionally attached to cards (#id) or a folder; with an id, rewrite that note.
+- driftnet_lint_catalogue: read-only report of duplicates, cards without a summary, empty folders and suspect links (local data only).
 
 ## When to use it
 

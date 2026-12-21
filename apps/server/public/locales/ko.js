@@ -6,6 +6,7 @@ export default {
   empty: "아직 항목이 없습니다.", emptyStart: "아직 항목이 없습니다. 아래에 링크를 붙여넣거나 Chrome 확장 프로그램 또는 npx driftnet add <링크>로 저장해 보세요.",
   noMatch: (q, v) => `“${v}”에서 “${q}”와 일치하는 카드가 없습니다.`, searchAll: "전체 검색", clearSearch: "검색 지우기", searchIn: (v) => `“${v}”에서 검색…`,
   showingFor: (c) => `“${c}” 검색 결과 표시 중`, searchInstead: (q) => `대신 “${q}” 검색`,
+  didYouMean: (c) => `“${c}”을(를) 찾으셨나요?`, searchSuggested: (c) => `“${c}” 검색`,
   addTitle: "링크 추가", addHelp: "도구, 게시물 또는 동영상 링크 (example.com도 가능)", addThis: (u) => `이 링크 추가: ${u}`, kAdd: "링크 추가",
   addedAlready: "이미 저장되어 있습니다", addNothing: "링크를 찾을 수 없습니다.", noSuggestion: "추천 폴더가 없습니다 — m 키를 눌러 폴더를 선택하세요", emptyFav: "즐겨찾기가 아직 없습니다. 카드를 오른쪽으로 스와이프하거나 별표를 탭하세요.",
   pageMore: (n) => `더 보기 (${n}개 남음)`, emptyTrash: "휴지통이 비어 있습니다.", hint: "오른쪽 스와이프로 즐겨찾기, 왼쪽 스와이프로 삭제.", hintTrash: "오른쪽 스와이프로 복원.",
@@ -130,7 +131,7 @@ export default {
     loginHelp: "이 driftnet의 비밀번호를 입력하세요. 비밀번호 없이도 모든 항목을 볼 수 있습니다.",
     keyWrong: "유효한 관리자 비밀번호나 공유 키가 아닙니다.",
     choices: {
-      DRIFTNET_LLM_PROVIDER: { "": "없음", anthropic: "Anthropic (API 키)", openai: "OpenAI 호환 (OpenAI, Grok, Ollama…)", gemini: "Google Gemini (API 키)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 구독 (Claude Code CLI)", "gemini-cli": "Google 계정 (Gemini CLI)" },
+      DRIFTNET_LLM_PROVIDER: { "": "없음", anthropic: "Anthropic (API 키)", openai: "OpenAI 호환 (OpenAI, Ollama…)", grok: "Grok (xAI API 키)", gemini: "Google Gemini (API 키)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude 구독 (Claude Code CLI)", "gemini-cli": "Google 계정 (Gemini CLI)" },
       DRIFTNET_LLM_EFFORT: { "": "기본값", low: "낮음", medium: "중간", high: "높음", xhigh: "최고" },
       DRIFTNET_LOCALE: { "": "요약과 동일", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "꺼짐 (기본값)", off: "꺼짐", daily: "매일", weekly: "매주" },
@@ -176,8 +177,8 @@ export default {
     },
     labels: {
       DRIFTNET_LLM_PROVIDER: ["모델 제공자","요약을 작성하고 링크를 폴더로 분류합니다. 없음: 링크는 저장되어 ‘기타’/받은편지함에서 정리를 기다립니다. 에이전트가 요약을 쓸 수도 있습니다."],
-      DRIFTNET_LLM_MODEL: ["모델","예: claude-haiku-5-5, gpt-5-mini, gemini-3.8-flash, qwen3"],
-      DRIFTNET_LLM_BASE_URL: ["API URL","OpenAI 호환 API용: Gemini, Grok, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…"],
+      DRIFTNET_LLM_MODEL: ["모델","예: claude-haiku-5-5, gpt-5-mini, grok-4.7, gemini-3.8-flash, qwen3"],
+      DRIFTNET_LLM_BASE_URL: ["API URL","OpenAI 호환 API용: OpenAI, DeepSeek, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…. Grok은 이 주소를 쓰지 않고 항상 api.x.ai로 연결합니다."],
       DRIFTNET_LLM_ALLOW_LOCAL: ["내 네트워크의 모델 허용","이 컴퓨터(localhost)는 항상 사용할 수 있습니다. 모델이나 임베딩이 LAN의 다른 기기에서 실행될 때만 필요하며, 해당 주소만 허용됩니다."],
       DRIFTNET_LLM_API_KEY: ["API 키",""],
       DRIFTNET_LLM_EFFORT: ["추론 강도",""],

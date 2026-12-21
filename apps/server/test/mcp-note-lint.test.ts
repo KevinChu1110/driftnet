@@ -54,13 +54,33 @@ test("driftnet_save_note stores a note that points at cards and a folder, and re
   await client.close();
 });
 
+test("notes can be read back and rewritten; a read-only session can search them", async () => {
+  const client = await connect();
+  const made = (await client.callTool({ name: "driftnet_save_note", arguments: { title: "Zebra list", body: "stripes first" } })).structuredContent as { id: number; created: boolean };
+  assert.equal(made.created, true);
+  const found = (await client.callTool({ name: "driftnet_search_notes", arguments: { query: "stripes" } })).structuredContent as { total: number; notes: { id: number; body: string }[] };
+  assert.equal(found.total, 1);
+  assert.deepEqual([found.notes[0]!.id, found.notes[0]!.body], [made.id, "stripes first"]);
+  const upd = (await client.callTool({ name: "driftnet_save_note", arguments: { id: made.id, title: "Zebra list", body: "spots now" } })).structuredContent as { id: number; created: boolean };
+  assert.deepEqual(upd, { id: made.id, created: false });
+  assert.equal(dn.store.getNote(made.id)!.body, "spots now");
+  assert.equal((await client.callTool({ name: "driftnet_save_note", arguments: { id: 99999, title: "t", body: "b" } })).isError, true);
+  const all = (await client.callTool({ name: "driftnet_search_notes", arguments: { limit: 1 } })).structuredContent as { total: number; notes: unknown[] };
+  assert.ok(all.total >= 1 && all.notes.length === 1);
+  await client.close();
+  const ro = await connect(true);
+  const seen = (await ro.callTool({ name: "driftnet_search_notes", arguments: { query: "spots" } })).structuredContent as { total: number };
+  assert.equal(seen.total, 1);
+  await ro.close();
+});
+
 test("a read-only session gets neither tool; lint is annotated read-only", async () => {
   const ro = await connect(true);
   const names = (await ro.listTools()).tools.map((t) => t.name);
-  assert.ok(!names.includes("driftnet_save_note") && !names.includes("driftnet_lint"));
+  assert.ok(!names.includes("driftnet_save_note") && !names.includes("driftnet_lint_catalogue"));
   await ro.close();
   const client = await connect();
-  assert.equal((await client.listTools()).tools.find((t) => t.name === "driftnet_lint")!.annotations?.readOnlyHint, true);
+  assert.equal((await client.listTools()).tools.find((t) => t.name === "driftnet_lint_catalogue")!.annotations?.readOnlyHint, true);
   await client.close();
 });
 
@@ -86,7 +106,7 @@ test("lint finds duplicates, missing summaries, empty folders and dead links, fr
   assert.match(formatLint(report), /Suspect links[\s\S]*lint\.test\/dead/);
 
   const client = await connect();
-  const r = await client.callTool({ name: "driftnet_lint", arguments: { limit: 1 } });
+  const r = await client.callTool({ name: "driftnet_lint_catalogue", arguments: { limit: 1 } });
   const out = r.structuredContent as { counts: { suspectLinks: number }; noSummary: unknown[] };
   assert.ok(out.counts.suspectLinks >= 1);
   assert.ok(out.noSummary.length <= 1, "limit cuts the lists");

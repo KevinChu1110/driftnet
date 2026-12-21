@@ -7,7 +7,8 @@ driftnet 只要模型做一件事：把 JSON schema 填好。由你決定誰來�
 | `DRIFTNET_LLM_PROVIDER` | 使用 | 金鑰 |
 |---|---|---|
 | `anthropic` | Claude（官方 SDK） | `DRIFTNET_LLM_API_KEY` |
-| `openai` | 所有相容 OpenAI 格式的服務：OpenAI、Grok、DeepSeek、OpenRouter、LiteLLM、**Ollama／LM Studio** | `DRIFTNET_LLM_API_KEY`（本機不用） |
+| `openai` | 所有相容 OpenAI 格式的服務：OpenAI、DeepSeek、OpenRouter、LiteLLM、**Ollama／LM Studio** | `DRIFTNET_LLM_API_KEY`（本機不用） |
+| `grok` | **Grok（xAI）。** 只打 `https://api.x.ai/v1` 的 OpenAI 相容 Chat Completions，金鑰不會送到別處。模型預設 `grok-4.7` | `DRIFTNET_LLM_API_KEY` 或 `XAI_API_KEY` |
 | `gemini` | 直接接 Google 的 Gemini API（JSON schema 輸出） | `DRIFTNET_LLM_API_KEY` 或 `GEMINI_API_KEY` |
 | `bedrock` | Amazon Bedrock，Converse API，用 SigV4 簽章（不裝 AWS SDK） | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`（＋`AWS_SESSION_TOKEN`），或 `AWS_BEARER_TOKEN_BEDROCK` |
 | `vertex` | Google Cloud 上的 Gemini（Vertex AI） | 服務帳戶 JSON 檔（`GOOGLE_APPLICATION_CREDENTIALS`），或把存取權杖填在 `DRIFTNET_LLM_API_KEY` |
@@ -16,6 +17,14 @@ driftnet 只要模型做一件事：把 JSON schema 填好。由你決定誰來�
 | *（不填）* | 不用模型：照樣擷取、列出（有開 Jev 也會判斷），並排進 [agent 佇列](agents.md#讓你的-agent-來讀) | 不用 |
 
 ```bash
+# Grok（xAI）。模型可不填（預設 grok-4.7，目前的旗艦模型）。
+# 這個模型的推理強度預設 low，短摘要才趕得上 30 秒逾時
+# （xAI 自己對 grok-4.7 的預設是 high）。金鑰只會送到 api.x.ai。
+DRIFTNET_LLM_PROVIDER=grok
+DRIFTNET_LLM_API_KEY=...
+# DRIFTNET_LLM_MODEL=grok-4.3          # 其他文字模型：grok-4.6、grok-4.5、grok-4.20-0309-reasoning、grok-4.20-0309-non-reasoning、grok-4.20-multi-agent-0309
+# DRIFTNET_LLM_EFFORT=low              # low、medium、high、xhigh；grok-4.3 還接受 none
+
 # Gemini API。模型可不填（預設 gemini-flash-latest，永遠指向目前的 Flash 模型）
 DRIFTNET_LLM_PROVIDER=gemini
 DRIFTNET_LLM_API_KEY=...
@@ -38,7 +47,16 @@ GOOGLE_CLOUD_PROJECT=my-project          # 金鑰檔裡有寫專案就可以不�
 > [!NOTE]
 > driftnet **刻意不讀** `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`。這些變數一旦 export，會改變其他工具的計費方式，
 > 例如 Claude Code 會從訂閱額度改走 API 計費。雲端供應商則會讀各自雲端的標準變數
-> （`AWS_*`、`GOOGLE_*`、`GEMINI_API_KEY`），因為憑證本來就放在那裡。
+> （`AWS_*`、`GOOGLE_*`、`GEMINI_API_KEY`、`XAI_API_KEY`），因為憑證本來就放在那裡。
+
+`grok` 只 POST 到 `https://api.x.ai/v1/chat/completions`（請求格式和 `openai` 供應商的 JSON schema 相同）。
+`DRIFTNET_LLM_BASE_URL` 會被略過、重新導向直接拒絕，xAI 的即時網路／X 搜尋也關掉，摘要只看 driftnet 送出的內容大綱。
+呼叫逾時 30 秒，429／5xx 重試一次，錯誤會顯示 xAI 原本的訊息但拿掉金鑰。預設的 `grok-4.7` 會送
+`reasoning_effort=low`，除非你設了 `DRIFTNET_LLM_EFFORT`；其他模型維持 xAI 自己的預設，直到你指定。
+`grok-4.20-0309-non-reasoning` 不接受 `reasoning_effort`。對照 [xAI 模型頁](https://docs.x.ai/docs/models) 的文字模型 ID：
+`grok-4.7`（預設）、`grok-4.6`、`grok-4.5`、`grok-4.3`、`grok-4.20-0309-reasoning`、
+`grok-4.20-0309-non-reasoning`、`grok-4.20-multi-agent-0309`。判斷器就是模型時（`DRIFTNET_JUDGE` 留空且沒有 Jev 金鑰，或設 `llm`），
+也是用這同一個供應商來歸檔。
 
 `gemini`、`bedrock`、`vertex` 只連固定的供應商網址，簽章和權杖快取都自己做（不裝任何雲端 SDK），逾時 30 秒，
 429／5xx 重試一次，錯誤會顯示供應商原本的訊息，但絕不印出金鑰。Bedrock 沒有每個模型都支援的強制 schema 輸出，

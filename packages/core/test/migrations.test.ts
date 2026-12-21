@@ -89,6 +89,24 @@ test("migration 6 rebuilds a v5 search index with folder names, must-see and the
   assert.equal(out.corrected, "design");
 });
 
+test("migration 9 rebuilds a v8 CJK vocabulary up to 12 characters", () => {
+  const path = tmp();
+  const s = new Store(path);
+  const id = s.upsert({ url: "https://m9.test/a", aliases: [], title: "中文全文搜尋引擎優化指南", judgement: { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 }, flags: [], source: "s",
+    summary: { name: "中文全文搜尋引擎優化指南", oneLiner: "中文全文搜尋引擎優化指南", highlights: [], useCases: [], tags: [], primaryUrl: "https://m9.test/a" } }).id;
+  // What a schema-8 database holds: the CJK vocabulary stops at 8 characters.
+  const raw = new DatabaseSync(path);
+  raw.exec(`DELETE FROM item_cjk WHERE length(term) > 8; PRAGMA user_version = 8`);
+  assert.equal((raw.prepare("SELECT COUNT(*) c FROM item_cjk WHERE term = '中文全文搜尋引擎優化指南'").get() as { c: number }).c, 0, "a v8 vocabulary has no twelve-character term");
+  raw.close();
+  // Reopening runs migration 9: the long phrase corrects again.
+  const store = new Store(path);
+  assert.equal(version(path), LATEST_VERSION);
+  const out2: { corrected?: string } = {};
+  assert.deepEqual(store.list({ q: "中文全文搜尋引擎優話指南" }, out2).map((i) => i.id), [id]);
+  assert.equal(out2.corrected, "中文全文搜尋引擎優化指南");
+});
+
 test("a database from a newer driftnet is refused", () => {
   const path = tmp();
   new Store(path);

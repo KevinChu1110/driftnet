@@ -10,18 +10,19 @@
 
 | 變數 | 預設 | 用途 |
 |---|---|---|
-| `DRIFTNET_LLM_PROVIDER` | *（關閉）* | `anthropic`、`openai`、`gemini`、`bedrock`、`vertex`、`claude-cli`、`gemini-cli`、外掛名稱，或留空 |
-| `DRIFTNET_LLM_MODEL` | — | 模型名稱。`anthropic`、`openai`、`bedrock`、`vertex` 必填；`gemini` 預設 `gemini-flash-latest`；`claude-cli` 預設 `haiku` |
-| `DRIFTNET_LLM_API_KEY` | — | 該供應商的金鑰（Ollama／LM Studio 不用；`vertex` 可填存取權杖代替金鑰檔） |
+| `DRIFTNET_LLM_PROVIDER` | *（關閉）* | `anthropic`、`openai`、`grok`、`gemini`、`bedrock`、`vertex`、`claude-cli`、`gemini-cli`、外掛名稱，或留空 |
+| `DRIFTNET_LLM_MODEL` | — | 模型名稱。`anthropic`、`openai`、`bedrock`、`vertex` 必填；`gemini` 預設 `gemini-flash-latest`；`grok` 預設 `grok-4.7`；`claude-cli` 預設 `haiku` |
+| `DRIFTNET_LLM_API_KEY` | — | 該供應商的金鑰（Ollama／LM Studio 不用；`vertex` 可填存取權杖代替金鑰檔；`grok` 的金鑰只送到 api.x.ai） |
 | `DRIFTNET_LLM_REGION` | `vertex`：`us-central1` | `bedrock`（沒填時用 `AWS_REGION`）和 `vertex` 的區域 |
 | `AWS_ACCESS_KEY_ID` · `AWS_SECRET_ACCESS_KEY` · `AWS_SESSION_TOKEN` | — | `bedrock` 的憑證 |
 | `AWS_BEARER_TOKEN_BEDROCK` | — | `bedrock` 改用 Bedrock API 金鑰，不用上面三個 |
 | `GOOGLE_APPLICATION_CREDENTIALS` · `DRIFTNET_VERTEX_CREDENTIALS` | — | `vertex`：服務帳戶金鑰檔（第二個也可以直接放 JSON 內容） |
 | `GOOGLE_CLOUD_PROJECT` | 取自金鑰檔 | `vertex` 的專案 |
 | `GEMINI_API_KEY` | — | `DRIFTNET_LLM_API_KEY` 沒填時，`gemini` 用這個 |
-| `DRIFTNET_LLM_BASE_URL` | OpenAI | `openai` 供應商的端點 |
+| `XAI_API_KEY` | — | `DRIFTNET_LLM_API_KEY` 沒填時，`grok` 用這個。只會送到 api.x.ai |
+| `DRIFTNET_LLM_BASE_URL` | OpenAI | `openai` 供應商的端點。`grok` 會略過 |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | 模型與 embedding 端點都經過 SSRF 守門：這台電腦（localhost）一律可用；設 `1` 才放行 base URL 裡填的那一台內網主機（例如區網另一台跑 Ollama 的機器） |
-| `DRIFTNET_LLM_EFFORT` | `anthropic`：`low` | `anthropic`：`low`～`xhigh`；`openai`：`reasoning_effort`；`claude-cli`：`--effort` |
+| `DRIFTNET_LLM_EFFORT` | `anthropic` 與 `grok`（`grok-4.7`）：`low` | `anthropic`：`low`～`xhigh`；`openai` 與 `grok`：`reasoning_effort`（`low`～`xhigh`；`grok-4.3` 還接受 `none`）；`claude-cli`：`--effort`。`grok-4.7` 留空會送 `low`（xAI 自己的預設是 `high`） |
 | `DRIFTNET_CLI_PATH` | `claude`／`gemini` | `claude-cli`／`gemini-cli` 使用的執行檔 |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | 同時最多跑幾個 CLI |
 | `DRIFTNET_LANGUAGE` | `English` | 摘要和 bot 回覆的語言 |

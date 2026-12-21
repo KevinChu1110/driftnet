@@ -60,14 +60,3 @@ export function applySuggested(dn: Driftnet, input: unknown, now = Date.now()): 
     throw err;
   }
 }
-
-/** The plan as plain data, for the MCP tool (which never applies it). */
-export async function planForAgent(dn: Driftnet, language: string): Promise<{ ok: true; operations: unknown[] } | { ok: false; error: string; status: number }> {
-  if (!dn.llm) return { ok: false, error: NO_MODEL, status: 409 };
-  try {
-    const ops = await proposePlan(dn.store, dn.llm, { choices: dn.categories, language });
-    return { ok: true, operations: present(dn, ops) };
-  } catch (err) {
-    return { ok: false, error: `the model could not make a plan: ${(err as Error).message.slice(0, 200)}`, status: 502 };
-  }
-}

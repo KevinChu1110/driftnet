@@ -813,6 +813,7 @@
       empty: "Nothing here yet.", emptyStart: "Nothing here yet. Paste a link below to start — or save one with the Chrome extension, or run npx driftnet add <link>.",
       noMatch: (q, v) => `No cards match “${q}” in ${v}.`, searchAll: "Search everything", clearSearch: "Clear search", searchIn: (v) => `Search ${v}…`,
       showingFor: (c) => `Showing results for “${c}”`, searchInstead: (q) => `search for “${q}” instead`,
+      didYouMean: (c) => `Did you mean “${c}”?`, searchSuggested: (c) => `search for “${c}”`,
       addTitle: "Add a link", addHelp: "A link to a tool, post or video (example.com works too)", addThis: (u) => `Add this link: ${u}`, kAdd: "Add a link",
       addedAlready: "Already saved — here it is", addNothing: "No link found in that.", noSuggestion: "No suggestion for this card — press m to pick a folder", emptyFav: "No favorites yet — swipe a card right, or tap the star.",
       pageMore: (n) => `Show more (${n} left)`, emptyTrash: "The trash is empty.", hint: "Swipe right to favorite, left to remove.", hintTrash: "Swipe right to restore.",
@@ -961,8 +962,8 @@
         keyWrong: "That's neither the admin password nor a share key.",
         labels: {
           DRIFTNET_LLM_PROVIDER: ["Model provider", "Writes the summaries and sorts links into folders. None: links are saved and wait in Other / the Inbox for you to file; an agent can write the summaries."],
-          DRIFTNET_LLM_MODEL: ["Model", "e.g. claude-haiku-5-5, gpt-5-mini, gemini-3.8-flash, qwen3"],
-          DRIFTNET_LLM_BASE_URL: ["API URL", "For OpenAI-compatible APIs: Gemini, Grok, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…"],
+          DRIFTNET_LLM_MODEL: ["Model", "e.g. claude-haiku-5-5, gpt-5-mini, grok-4.7, gemini-3.8-flash, qwen3"],
+          DRIFTNET_LLM_BASE_URL: ["API URL", "For OpenAI-compatible APIs: OpenAI, DeepSeek, OpenRouter, Ollama (http://127.0.0.1:11434/v1)…. Grok ignores this and always uses api.x.ai."],
           DRIFTNET_LLM_ALLOW_LOCAL: ["Allow a model on your network", "This computer (localhost) always works. Needed only when the model or embeddings run on another machine on your LAN; only that exact address is allowed."],
           DRIFTNET_LLM_API_KEY: ["API key", ""],
           DRIFTNET_LLM_EFFORT: ["Reasoning effort", ""],
@@ -1023,7 +1024,7 @@
           LINE_CHANNEL_ACCESS_TOKEN: ["Channel access token", "Messaging API → Channel access token (long-lived) → Issue."],
         },
         choices: {
-          DRIFTNET_LLM_PROVIDER: { "": "None", anthropic: "Anthropic (API key)", openai: "OpenAI-compatible (OpenAI, Grok, Ollama…)", gemini: "Google Gemini (API key)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude subscription (Claude Code CLI)", "gemini-cli": "Google account (Gemini CLI)" },
+          DRIFTNET_LLM_PROVIDER: { "": "None", anthropic: "Anthropic (API key)", openai: "OpenAI-compatible (OpenAI, Ollama…)", grok: "Grok (xAI API key)", gemini: "Google Gemini (API key)", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", "claude-cli": "Claude subscription (Claude Code CLI)", "gemini-cli": "Google account (Gemini CLI)" },
           DRIFTNET_LLM_EFFORT: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" },
           DRIFTNET_JUDGE: { "": "Jev if a key is set", jev: "Jev", rules: "Rules (free, no model)", llm: "The model decides", heuristic: "No judge: unsorted links go to Other", off: "No judge" },
           DRIFTNET_SUMMARY_DEPTH: { "": "Standard (default)", brief: "Brief: one line, 2 highlights, what you see", standard: "Standard", detailed: "Detailed: more highlights, use cases, how to try it" },
@@ -1150,6 +1151,8 @@
       meta.total = Number(res.headers.get("x-total-count"));
       // A search that matched nothing as typed was run with its misspelt words corrected.
       try { meta.corrected = decodeURIComponent(res.headers.get("x-search-corrected") ?? ""); } catch { meta.corrected = ""; }
+      // A search that did match still offers a "did you mean" spelling.
+      try { meta.suggested = decodeURIComponent(res.headers.get("x-search-suggested") ?? ""); } catch { meta.suggested = ""; }
     }
     return res.json();
   }
@@ -1904,8 +1907,8 @@
     chatPoll = setTimeout(tick, 2000);
   }
   /** Settings › AI: the chosen provider's own fields sit under it; other providers', embeddings and tool paths fold into Advanced. */
-  const PROVIDER_FIELDS = { DRIFTNET_LLM_MODEL: "anthropic openai gemini bedrock vertex claude-cli gemini-cli", DRIFTNET_LLM_BASE_URL: "openai", DRIFTNET_LLM_ALLOW_LOCAL: "openai",
-    DRIFTNET_LLM_API_KEY: "anthropic openai gemini vertex", DRIFTNET_LLM_EFFORT: "anthropic openai gemini", DRIFTNET_LLM_REGION: "bedrock vertex",
+  const PROVIDER_FIELDS = { DRIFTNET_LLM_MODEL: "anthropic openai grok gemini bedrock vertex claude-cli gemini-cli", DRIFTNET_LLM_BASE_URL: "openai", DRIFTNET_LLM_ALLOW_LOCAL: "openai",
+    DRIFTNET_LLM_API_KEY: "anthropic openai grok gemini vertex", DRIFTNET_LLM_EFFORT: "anthropic openai grok gemini", DRIFTNET_LLM_REGION: "bedrock vertex",
     AWS_ACCESS_KEY_ID: "bedrock", AWS_SECRET_ACCESS_KEY: "bedrock", AWS_SESSION_TOKEN: "bedrock", AWS_BEARER_TOKEN_BEDROCK: "bedrock",
     GOOGLE_CLOUD_PROJECT: "vertex", DRIFTNET_VERTEX_CREDENTIALS: "vertex" };
   const AI_ADVANCED = ["TYPESAFE_API_KEY", "GITHUB_TOKEN", "DRIFTNET_EMBED", "DRIFTNET_EMBED_PROVIDER", "DRIFTNET_EMBED_MODEL", "DRIFTNET_EMBED_BASE_URL",
@@ -3980,6 +3983,9 @@
     // Nothing matched the words as typed: say which spelling was searched, and offer the original.
     const fixed = items.length && state.q && meta.corrected
       ? `<p class="hint corrected">${esc(t.showingFor(meta.corrected))} — <button type="button" data-search-exact>${esc(t.searchInstead(state.q))}</button></p>` : "";
+    // The words as typed did match, but a far more common near-spelling exists: offer it, keep the typed results.
+    const suggest = items.length && state.q && meta.suggested && !meta.corrected
+      ? `<p class="hint corrected">${esc(t.didYouMean(meta.suggested))} — <button type="button" data-search-suggested>${esc(t.searchSuggested(meta.suggested))}</button></p>` : "";
     const onboardHtml = `<div class="onboard">
       <div class="onboard-head"><h2>${esc(t.obTitle)}</h2><p>${esc(t.obSub)}</p></div>
       <div class="onboard-grid">
@@ -3995,7 +4001,7 @@
     const aiBanner = role === "admin" && !summaries && items.some((x) => x.pending) && store.get("driftnet-ai-banner") !== "dismissed"
       ? `<div class="ai-banner" role="note"><span>${esc(t.aiBannerText)}</span><button type="button" class="btn primary compact" data-open-ai>${esc(t.aiBannerOpen)}</button><button type="button" class="btn compact" data-ai-banner-dismiss>${esc(t.aiBannerDismiss)}</button></div>` : "";
     $("list").innerHTML = items.length
-      ? aiBanner + fixed + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
+      ? aiBanner + fixed + suggest + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
       : state.q
         // Searching found nothing: say so (not "Inbox zero"), and offer the whole catalogue when only part of it was searched.
         ? `<div class="empty nomatch"><span>${esc(t.noMatch(state.q, viewName()))}</span>${scoped ? `<button class="btn" type="button" data-search-all>${esc(t.searchAll)}</button>` : ""}<button class="btn" type="button" data-clear-search>${esc(t.clearSearch)}</button>${addQ}</div>`
@@ -4004,6 +4010,7 @@
     $("list").querySelector("[data-clear-search]")?.addEventListener("click", () => { $("q").value = ""; state.q = ""; load(); $("q").focus(); });
     $("list").querySelector("[data-search-all]")?.addEventListener("click", () => { Object.assign(state, { view: "all", category: "", kind: "" }); load(); });
     $("list").querySelector("[data-search-exact]")?.addEventListener("click", () => { exactQ = state.q; render(); });
+    $("list").querySelector("[data-search-suggested]")?.addEventListener("click", () => { const q = $("q"); q.value = meta.suggested; q.dispatchEvent(new Event("input")); q.focus(); });
     watchMore();
     if (keep) scrollTo({ top: y });
     $("trash-empty")?.addEventListener("click", (e) => confirmClick(e.currentTarget, T().emptyTrashSure(pageTotal), async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
-import { editDistance } from "../src/search-index.ts";
+import { cjkSubstrings, editDistance } from "../src/search-index.ts";
 
 const j = { isAiTool: 1, category: "coding", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -204,13 +204,257 @@ test("no correction when the typed query has results", () => {
   assert.equal(out.corrected, undefined);
 });
 
-test("CJK and short words are never fuzzed", () => {
+test("a search with results still suggests a far more common near-word", () => {
   const { s, inFolder } = shelves();
-  inFolder("https://cj.test/1", "工具", "news", "normal", { oneLiner: "設計系統工具" });
-  inFolder("https://cj.test/2", "tool", "news", "normal", { oneLiner: "abcd" });
+  const typo = inFolder("https://sg.test/1", "Desing", "news");
+  inFolder("https://sg.test/2", "Design kit", "news");
+  inFolder("https://sg.test/3", "Design guide", "news");
+  inFolder("https://sg.test/4", "Design tokens", "news");
+  inFolder("https://sg.test/5", "Design docs", "news");
+  const out: { total?: number; suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "desing" }, out).map((i) => i.id), [typo], "the typed results are returned unchanged");
+  assert.equal(out.suggested, "design");
+  const o2: { suggested?: string } = {};
+  s.list({ q: "design" }, o2);
+  assert.equal(o2.suggested, undefined, "the common word itself gets no suggestion");
+  const o3: { suggested?: string } = {};
+  s.list({ q: "desing", fuzzy: false }, o3);
+  assert.equal(o3.suggested, undefined, "off when asked");
+});
+
+test("a suggestion can fix one word of a multi-word query", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://sm.test/1", "Figma desing", "news");
+  inFolder("https://sm.test/2", "Figma design kit", "news");
+  inFolder("https://sm.test/3", "Figma design guide", "news");
+  inFolder("https://sm.test/4", "Figma design tokens", "news");
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "Figma desing" }, out).map((i) => i.id), [typo], "the typed results are returned unchanged");
+  assert.equal(out.suggested, "Figma design");
+});
+
+test("a suggestion is only offered when searching it returns cards", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://sv.test/1", "Figma desing", "news");
+  inFolder("https://sv.test/2", "Design kit", "news");
+  inFolder("https://sv.test/3", "Design guide", "news");
+  inFolder("https://sv.test/4", "Design tokens", "news");
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "Figma desing" }, out).map((i) => i.id), [typo]);
+  assert.equal(out.suggested, undefined, "“Figma design” matches nothing, so nothing is suggested");
+});
+
+test("no suggestion when the near word is no more common than the typed word", () => {
+  const { s, inFolder } = shelves();
+  inFolder("https://eq.test/1", "Alpha", "news");
+  inFolder("https://eq.test/2", "Alpha", "news");
+  const c = inFolder("https://eq.test/3", "Alpah", "news");
+  const d = inFolder("https://eq.test/4", "Alpah", "news");
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "alpah" }, out).map((i) => i.id).sort((a, b) => a - b), [c, d].sort((a, b) => a - b));
+  assert.equal(out.suggested, undefined, "2 cards each: too close to call");
+});
+
+test("a prefix of a far more common word is suggested, but the common word is not second-guessed by its prefix", () => {
+  const { s, inFolder } = shelves();
+  for (let i = 0; i < 10; i++) inFolder(`https://pf.test/${i}`, `Tool ${String.fromCharCode(65 + i)}`, "news", "normal", { oneLiner: "A handy tool for work" });
+  for (let i = 0; i < 40; i++) inFolder(`https://pf.test/t${i}`, `Best AI tools ${i}`, "news", "normal", { oneLiner: "One more tool in this set of tools" });
+  const out: { suggested?: string } = {};
+  s.list({ q: "tool" }, out);
+  assert.equal(out.suggested, "tools", "the typed word also appears in the tools cards, so only its standalone cards count");
+  const o2: { suggested?: string } = {};
+  s.list({ q: "tools" }, o2);
+  assert.equal(o2.suggested, undefined, "“tools” is the common word; “tool” would only broaden the search");
+});
+
+test("a rare longer word still suggests its shorter correction", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://dl.test/1", "Designn", "news", "normal", { oneLiner: "Designn system" });
+  inFolder("https://dl.test/2", "Design kit", "news");
+  inFolder("https://dl.test/3", "Design guide", "news");
+  inFolder("https://dl.test/4", "Design tokens", "news");
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "designn" }, out).map((i) => i.id), [typo], "the typed results are returned unchanged");
+  assert.equal(out.suggested, "design", "one card with an extra letter is still a typo");
+});
+
+test("a CJK typo with results suggests the far more common word", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://cj3.test/1", "工貝", "news", "normal", { oneLiner: "工貝使用手冊" });
+  inFolder("https://cj3.test/2", "工具 A", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj3.test/3", "工具 B", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj3.test/4", "工具 C", "news", "normal", { oneLiner: "設計系統工具" });
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "工貝" }, out).map((i) => i.id), [typo], "the typed results are returned unchanged");
+  assert.equal(out.suggested, "工具");
+  const o2: { suggested?: string } = {};
+  s.list({ q: "工具" }, o2);
+  assert.equal(o2.suggested, undefined, "the common word itself gets no suggestion");
+});
+
+test("a CJK prefix of a far more common word is suggested, but the common word is not second-guessed by its prefix", () => {
+  const { s, inFolder } = shelves();
+  for (let i = 0; i < 3; i++) inFolder(`https://cp.test/${i}`, `工具 ${i}`, "news", "normal", { oneLiner: "好用的工具" });
+  for (let i = 0; i < 40; i++) inFolder(`https://cp.test/b${i}`, `工具箱 ${i}`, "news", "normal", { oneLiner: "收納工具的箱子" });
+  const out: { suggested?: string } = {};
+  s.list({ q: "工具" }, out);
+  assert.equal(out.suggested, "工具箱", "the typed word also appears in the 工具箱 cards, so only its standalone cards count");
+  const o2: { suggested?: string } = {};
+  s.list({ q: "工具箱" }, o2);
+  assert.equal(o2.suggested, undefined, "“工具箱” is the common word; “工具” would only broaden the search");
+});
+
+test("a CJK suggestion can fix one word of a multi-word query", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://cj4.test/1", "工貝手冊", "news", "normal", { oneLiner: "設計工貝" });
+  inFolder("https://cj4.test/2", "設計工具 A", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj4.test/3", "設計工具 B", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj4.test/4", "設計工具 C", "news", "normal", { oneLiner: "設計系統工具" });
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "設計 工貝" }, out).map((i) => i.id), [typo]);
+  assert.equal(out.suggested, "設計 工具");
+});
+
+test("a CJK suggestion is only offered when searching it returns cards", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://cj5.test/1", "工貝", "news", "normal", { oneLiner: "工貝使用手冊" });
+  const buried = [
+    inFolder("https://cj5.test/2", "工具 A", "news", "normal", { oneLiner: "設計系統工具" }),
+    inFolder("https://cj5.test/3", "工具 B", "news", "normal", { oneLiner: "設計系統工具" }),
+    inFolder("https://cj5.test/4", "工具 C", "news", "normal", { oneLiner: "設計系統工具" }),
+  ];
+  for (const id of buried) s.setTrashed(id, true);
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "工貝" }, out).map((i) => i.id), [typo]);
+  assert.equal(out.suggested, undefined, "“工具” is only in the trash, so nothing is suggested");
+});
+
+test("a CJK typo that matches nothing is corrected, and the correction is reported", () => {
+  const { s, inFolder } = shelves();
+  const a = inFolder("https://cj6.test/1", "工具", "news", "normal", { oneLiner: "設計系統工具" });
   const out: { corrected?: string } = {};
-  assert.deepEqual(s.list({ q: "設計系統工貝" }, out), []);
-  assert.equal(out.corrected, undefined);
+  assert.deepEqual(s.list({ q: "設計系統工貝" }, out).map((i) => i.id), [a], "one wrong character in a longer term");
+  assert.equal(out.corrected, "設計系統工具");
+  const o2: { corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "工貝" }, o2).map((i) => i.id), [a], "a two-character term");
+  assert.equal(o2.corrected, "工具");
+  const o3: { corrected?: string } = {};
+  s.list({ q: "工貝", fuzzy: false }, o3);
+  assert.equal(o3.corrected, undefined, "off when asked");
+});
+
+test("a CJK term two edits away from everything gets neither a suggestion nor a correction", () => {
+  const { s, inFolder } = shelves();
+  const a = inFolder("https://cj7.test/1", "甲乙", "news", "normal", { oneLiner: "甲乙手冊" });
+  inFolder("https://cj7.test/2", "工具 A", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj7.test/3", "工具 B", "news", "normal", { oneLiner: "設計系統工具" });
+  inFolder("https://cj7.test/4", "工具 C", "news", "normal", { oneLiner: "設計系統工具" });
+  const out: { suggested?: string; corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "甲乙" }, out).map((i) => i.id), [a], "the typed results are returned unchanged");
+  assert.equal(out.suggested, undefined, "two edits from “工具”: too far to suggest");
+  const o2: { suggested?: string; corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "丁戊" }, o2), [], "matches nothing, and nothing is close enough to correct towards");
+  assert.equal(o2.corrected, undefined);
+});
+
+test("a mixed term suggests the common spelling when its CJK part is mistyped", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://mx1.test/1", "PDF轉煥", "news", "normal", { oneLiner: "PDF轉煥工具" });
+  inFolder("https://mx1.test/2", "PDF轉換 A", "news", "normal", { oneLiner: "PDF轉換工具" });
+  inFolder("https://mx1.test/3", "PDF轉換 B", "news", "normal", { oneLiner: "PDF轉換工具" });
+  inFolder("https://mx1.test/4", "PDF轉換 C", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "PDF轉煥" }, out).map((i) => i.id), [typo], "the typed results are returned unchanged");
+  assert.equal(out.suggested, "PDF轉換", "only the CJK run is fixed; the PDF stays");
+});
+
+test("a mixed term suggests the common spelling when its Latin part is mistyped", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://mx2.test/1", "desing工具", "news", "normal", { oneLiner: "desing system" });
+  inFolder("https://mx2.test/2", "design工具 A", "news", "normal", { oneLiner: "design system" });
+  inFolder("https://mx2.test/3", "design工具 B", "news", "normal", { oneLiner: "design system" });
+  inFolder("https://mx2.test/4", "design工具 C", "news", "normal", { oneLiner: "design system" });
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "desing工具" }, out).map((i) => i.id), [typo]);
+  assert.equal(out.suggested, "design工具", "only the Latin run is fixed; the 工具 stays");
+});
+
+test("a mixed term suggests the common spelling when its Latin part is a prefix of it", () => {
+  const { s, inFolder } = shelves();
+  for (let i = 0; i < 10; i++) inFolder(`https://mp.test/${i}`, `tool工具 ${String.fromCharCode(65 + i)}`, "news", "normal", { oneLiner: "tool for work 工具" });
+  for (let i = 0; i < 40; i++) inFolder(`https://mp.test/t${i}`, `tools工具 ${i}`, "news", "normal", { oneLiner: "tools for work 工具" });
+  const out: { suggested?: string } = {};
+  s.list({ q: "tool工具" }, out);
+  assert.equal(out.suggested, "tools工具", "only the Latin run is fixed; the 工具 stays");
+});
+
+test("a mixed term that matches nothing is corrected, and the correction is reported", () => {
+  const { s, inFolder } = shelves();
+  const a = inFolder("https://mx3.test/1", "PDF轉換", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const b = inFolder("https://mx3.test/2", "PDF轉換 B", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const c = inFolder("https://mx3.test/3", "PDF轉換 C", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const out: { corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "PDF轉煥" }, out).map((i) => i.id).sort((x, y) => x - y), [a, b, c].sort((x, y) => x - y), "the corrected query finds the cards");
+  assert.equal(out.corrected, "PDF轉換");
+  const o2: { suggested?: string } = {};
+  s.list({ q: "PDF轉換" }, o2);
+  assert.equal(o2.suggested, undefined, "the correct mixed spelling gets no suggestion");
+  const o3: { suggested?: string; corrected?: string } = {};
+  assert.equal(s.list({ q: "PDF轉" }, o3).length, 3, "a one-character CJK run is left alone, and still matches");
+  assert.equal(o3.suggested, undefined);
+  assert.equal(o3.corrected, undefined);
+});
+
+test("a mixed correction retries the next-best run when the common word never joins into a phrase", () => {
+  const { s, inFolder } = shelves();
+  // "轉成" is far more common than "轉換", but the catalogue holds "PDF轉換", not "PDF轉成".
+  inFolder("https://mx4.test/1", "PDF 轉成 A", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  inFolder("https://mx4.test/2", "PDF 轉成 B", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  inFolder("https://mx4.test/3", "PDF 轉成 C", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  const mix = inFolder("https://mx4.test/4", "PDF轉換", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const out: { corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "PDF轉煥" }, out).map((i) => i.id), [mix]);
+  assert.equal(out.corrected, "PDF轉換", "not the more common 轉成: that phrase is nowhere in the catalogue");
+});
+
+test("a mixed suggestion retries the next-best run the same way", () => {
+  const { s, inFolder } = shelves();
+  const typo = inFolder("https://mx5.test/1", "PDF轉煥", "news", "normal", { oneLiner: "PDF轉煥工具" });
+  inFolder("https://mx5.test/2", "PDF 轉成 A", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  inFolder("https://mx5.test/3", "PDF 轉成 B", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  inFolder("https://mx5.test/4", "PDF 轉成 C", "news", "normal", { oneLiner: "把 PDF 轉成 Markdown" });
+  inFolder("https://mx5.test/5", "PDF轉換 A", "news", "normal", { oneLiner: "PDF轉換工具" });
+  inFolder("https://mx5.test/6", "PDF轉換 B", "news", "normal", { oneLiner: "PDF轉換工具" });
+  inFolder("https://mx5.test/7", "PDF轉換 C", "news", "normal", { oneLiner: "PDF轉換工具" });
+  const out: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "PDF轉煥" }, out).map((i) => i.id), [typo]);
+  assert.equal(out.suggested, "PDF轉換");
+});
+
+test("a long CJK phrase corrects and suggests; past twelve characters it is left alone", () => {
+  const { s, inFolder } = shelves();
+  const a = inFolder("https://cj9.test/1", "中文全文搜尋引擎優化指南", "news", "normal", { oneLiner: "中文全文搜尋引擎優化指南" });
+  const out: { corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "中文全文搜尋引擎優話指南" }, out).map((i) => i.id), [a], "one wrong character in a twelve-character term");
+  assert.equal(out.corrected, "中文全文搜尋引擎優化指南");
+  const typo = inFolder("https://cj9.test/2", "人工智慧應用程試", "news", "normal", { oneLiner: "人工智慧應用程試指南" });
+  inFolder("https://cj9.test/3", "人工智慧應用程式 A", "news", "normal", { oneLiner: "人工智慧應用程式" });
+  inFolder("https://cj9.test/4", "人工智慧應用程式 B", "news", "normal", { oneLiner: "人工智慧應用程式" });
+  inFolder("https://cj9.test/5", "人工智慧應用程式 C", "news", "normal", { oneLiner: "人工智慧應用程式" });
+  const o2: { suggested?: string } = {};
+  assert.deepEqual(s.list({ q: "人工智慧應用程試" }, o2).map((i) => i.id), [typo]);
+  assert.equal(o2.suggested, "人工智慧應用程式", "a nine-character term suggests too");
+  const b = inFolder("https://cj9.test/6", "設計系統工具箱使用手冊大全", "news", "normal", { oneLiner: "設計系統工具箱使用手冊大全" });
+  const o3: { corrected?: string } = {};
+  assert.deepEqual(s.list({ q: "設計系統工具箱使用手冊大金" }, o3), [], "thirteen characters: past the vocabulary, left alone");
+  assert.equal(o3.corrected, undefined);
+  assert.deepEqual(s.list({ q: "設計系統工具箱使用手冊大全" }).map((i) => i.id), [b], "the thirteen-character phrase itself still matches");
+});
+
+test("short Latin words are never fuzzed", () => {
+  const { s, inFolder } = shelves();
+  inFolder("https://cj8.test/1", "tool", "news", "normal", { oneLiner: "abcd" });
+  const out: { corrected?: string } = {};
   assert.deepEqual(s.list({ q: "tol" }, out), [], "3 letters: left alone");
   assert.equal(out.corrected, undefined);
 });
@@ -229,6 +473,17 @@ test("editDistance counts a swap as one and gives up past the limit", () => {
   assert.equal(editDistance("agnet", "agent", 1), 1);
   assert.equal(editDistance("kitten", "sitting", 2), 3, "3 edits: past the limit of 2");
   assert.equal(editDistance("same", "same", 1), 0);
+});
+
+test("cjkSubstrings cuts CJK runs into 2–12 character pieces, nothing else", () => {
+  const subs = cjkSubstrings(["把 PDF 轉成 Markdown，設計系統工具", "中文全文搜尋引擎優化指南", "plain ascii only"]);
+  assert.ok(subs.has("工具"), "a word inside a sentence");
+  assert.ok(subs.has("設計系統"), "a longer piece of the same run");
+  assert.ok(subs.has("轉成"), "a two-character piece");
+  assert.ok(subs.has("中文全文搜尋引擎優化指南"), "a twelve-character piece");
+  assert.ok(!subs.has("PDF"), "Latin is not a CJK substring");
+  assert.ok(!subs.has("設"), "single characters are not kept");
+  assert.ok(![...subs].some((s) => [...s].length > 12), "nothing longer than 12 characters");
 });
 
 test("benchmark: a corrected search on 10,000 cards with a large vocabulary", { skip: process.env.DRIFTNET_BENCH !== "1" }, () => {
