@@ -230,6 +230,13 @@ export const MIGRATIONS: Migration[] = [
       reindexAll(db);
     },
   },
+  {
+    version: 10,
+    description: "original URL for each share",
+    up(db) {
+      if (!hasColumn(db, "shares", "source_url")) db.exec("ALTER TABLE shares ADD COLUMN source_url TEXT");
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

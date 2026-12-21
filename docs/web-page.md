@@ -50,11 +50,14 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   and **Restore** puts one back as a new change, so a restore can be undone too. Anyone who can read the
   card can see its history (the old text of your private note is shown to the admin only); restoring needs
   write access and passes the same checks as a normal edit. **Forget history** (admin) erases one card's list.
+- **Share timeline.** Open a card and select **Shares** to see its latest 100 share events, including platform, chat, user, time, source URL and recorded note. The owner password (or trusted local access) is required; agent tokens and share keys cannot open the timeline or see or search the recorded chat notes through the catalogue, exports or MCP. Card summaries may still reflect context used when they were created.
+- **Task toolkit.** Select the ✨ button in the header and describe a task. On request, the configured model receives the task and summaries of up to 200 recent eligible cards and proposes a small set of tools, with reasons and limitations. The result is a suggestion, not a verified claim; nothing is installed or run.
+- **Check a claim.** On a card, enter a claim and select a source URL. The configured model compares the claim with a limited extract of that source. Confirm that the source is authoritative and check its quotation and interpretation yourself; the result is not independent verification.
 - **Notes.** 📝 on any card for your own note (tried it? needs a GPU?). What people wrote with the link
-  in chat shows on the card too (💬), and both are searchable. **📝 Notes** in the sidebar holds
+  in chat shows on the owner's card too (💬); both are searchable by the owner. **📝 Notes** in the sidebar holds
   free-standing Markdown notes; `#12` links card 12.
 - **Search.** Every word must appear somewhere on the card: its name, summary, tags, link, your note, the
-  chat text, or the name of the folder it sits in (“Coding agents” finds the whole shelf, in either language).
+  chat text (owner only), or the name of the folder it sits in (“Coding agents” finds the whole shelf, in either language). Spelling suggestions are available only to the owner, so they cannot reveal private chat vocabulary.
   `must-see` (or `必看`) finds the must-see cards, `#47` card 47. When nothing matches, a misspelt word is
   corrected to the closest word in your catalogue (“desgin” → “design”); the page says
   *Showing results for “design”* with a link to search the words as typed. Chinese is never “corrected”.

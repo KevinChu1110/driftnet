@@ -61,6 +61,15 @@ export const HISTORY_KEEP = 20;
 export const HISTORY_DAYS = 180;
 export interface HistoryEntry { v: number; at: string; actor: string; fields: HistoryField[]; before: Record<string, unknown> }
 
+export interface ShareEvent {
+  platform: string;
+  chatId: string;
+  userId: string | null;
+  note: string | null;
+  at: string;
+  sourceUrl: string | null;
+}
+
 /** A named key for one agent. Only its sha256 is stored; the token itself is shown once, at creation. */
 export interface AgentToken {
   id: string;
@@ -96,6 +105,8 @@ export interface ListQuery {
   /** Only items whose last link check found one of these. */
   health?: Health[];
   q?: string;
+  /** Exclude chat share notes from keyword search. */
+  excludeShareNotes?: boolean;
   category?: string;
   kind?: Kind;
   minWorth?: Worth;
@@ -252,6 +263,11 @@ export class Store {
     return row ? toItem(row) : null;
   }
 
+  /** Remember another URL for this card without overwriting its user-edited data. */
+  addAlias(itemId: number, url: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO aliases (url, item_id) VALUES (?, ?)").run(url, itemId);
+  }
+
   get(id: number): Item | null {
     const row = this.db.prepare("SELECT * FROM items WHERE id = ?").get(id) as ItemRow | undefined;
     return row ? toItem(row) : null;
@@ -373,17 +389,25 @@ export class Store {
     ).all(olderThan, clampInt(limit, 1, 500, 20)) as unknown as ItemRow[]).map(toItem);
   }
 
-  recordShare(itemId: number, ctx: ShareContext): void {
+  recordShare(itemId: number, ctx: ShareContext, sourceUrl?: string): void {
     // What a person wrote around a link is read by agents later (shared_with), so it is guarded at the door every
     // time, not only when the card is first analysed: anyone in a group can share a known link again with a note.
     const g = ctx.note ? guard(ctx.note.slice(0, 1000)) : null;
     const note = !g ? null : g.flags.includes("injection") ? NOTE_WITHHELD : g.text;
     this.db
-      .prepare("INSERT INTO shares (item_id, platform, chat_id, user_id, note) VALUES (?, ?, ?, ?, ?)")
-      .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, note);
+      .prepare("INSERT INTO shares (item_id, platform, chat_id, user_id, note, source_url) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, note, sourceUrl?.slice(0, 2000) ?? null);
     // Shared again after being trashed: someone wants it, so it comes back.
     this.db.prepare("UPDATE items SET share_count = share_count + 1, trashed_at = NULL WHERE id = ?").run(itemId);
     this.reindex(itemId);
+  }
+
+  /** The latest share events for the catalogue owner, newest first. */
+  shareTimeline(itemId: number, limit = 100): ShareEvent[] {
+    return this.db.prepare(
+      `SELECT platform, chat_id AS chatId, user_id AS userId, note, at, source_url AS sourceUrl
+       FROM shares WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?`,
+    ).all(itemId, clampInt(limit, 1, 100, 100)) as unknown as ShareEvent[];
   }
 
   // ── Folders ──────────────────────────────────────────────────────────────
@@ -1099,7 +1123,7 @@ export class Store {
   list(query: ListQuery = {}, out?: { total?: number; corrected?: string; suggested?: string }): Item[] {
     const items = this.listOnce(query, out);
     if (items.length) {
-      if (out && query.fuzzy !== false && query.q?.trim()) {
+      if (out && query.fuzzy !== false && !query.excludeShareNotes && query.q?.trim()) {
         const suggested = this.suggestQuery(query.q);
         if (suggested) {
           const counted: { total?: number } = {};
@@ -1109,7 +1133,7 @@ export class Store {
       }
       return items;
     }
-    if (query.fuzzy === false || !query.q?.trim()) return items;
+    if (query.fuzzy === false || query.excludeShareNotes || !query.q?.trim()) return items;
     // An empty page past the end is not "nothing matched".
     if (out ? out.total : query.offset && this.listOnce({ ...query, offset: 0, limit: 1 }).length) return items;
     const corrected = this.correctQuery(query.q);
@@ -1236,7 +1260,8 @@ export class Store {
     const baseArgs = args.length;
     if (ftsTerms.length) {
       join = "JOIN (SELECT rowid, bm25(item_fts, " + FTS_WEIGHTS.join(", ") + ") AS rank FROM item_fts WHERE item_fts MATCH ?) f ON f.rowid = items.id";
-      joinArgs.push(ftsMatchQuery(ftsTerms));
+      const match = ftsMatchQuery(ftsTerms);
+      joinArgs.push(query.excludeShareNotes ? `{name one_liner highlights tags use_cases demo why title url note folder worth} : (${match})` : match);
     }
     for (const term of likeTerms) {
       // The reader's note and what people said in chat are searchable too. Summary fields are read
@@ -1245,14 +1270,14 @@ export class Store {
       const like = (col: string) => `${col} LIKE ? ESCAPE '\\'`;
       where.push(`(${[
         like("title"), like("url"), like("note"),
-        `EXISTS (SELECT 1 FROM shares s WHERE s.item_id = items.id AND ${like("s.note")})`,
+        ...(query.excludeShareNotes ? [] : [`EXISTS (SELECT 1 FROM shares s WHERE s.item_id = items.id AND ${like("s.note")})`]),
         ...["name", "oneLiner", "demo", "why"].map((k) => like(f(k))),
         ...["highlights", "tags", "useCases"].map((k) => `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(summary) THEN summary ELSE '{}' END, '$.${k}') e WHERE ${like("e.value")})`),
         // The folder path and "must-see" live only in the index row ("必看" is too short for the trigrams).
         `EXISTS (SELECT 1 FROM item_fts x WHERE x.rowid = items.id AND (${like("x.folder")} OR ${like("x.worth")}))`,
       ].join(" OR ")})`);
       const pat = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-      args.push(...Array<string>(13).fill(pat));
+      args.push(...Array<string>(query.excludeShareNotes ? 12 : 13).fill(pat));
     }
     // The trash lists what was removed last first; elsewhere the best comes first.
     const order = query.view === "trash" ? "trashed_at DESC"

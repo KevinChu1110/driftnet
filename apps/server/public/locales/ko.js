@@ -1,4 +1,7 @@
 export default {
+  sharesBtn: "공유 기록", sharesTitle: "공유 타임라인", sharesNone: "공유 기록이 없습니다.", sharesErr: "공유 기록을 불러올 수 없습니다. 소유자 비밀번호가 필요합니다.",
+  toolkitTitle: "작업 도구 모음", toolkitHelp: "최근 카드 최대 200개에서 도구를 추천합니다. 작업과 요약은 설정된 모델로 전송됩니다. 설치하거나 실행하지 않으므로 추천을 확인하세요.", toolkitTask: "무엇을 하고 싶으세요?", toolkitBuild: "도구 추천", toolkitEmpty: "적합한 추천이 없습니다.", toolkitFailed: "도구 모음을 만들 수 없습니다. 모델 설정을 확인하세요.", toolkitLimit: "제한",
+  factTitle: "주장 확인", factHelp: "출처를 직접 선택하고 공식 자료인지 확인하세요. 주장과 발췌문이 설정된 모델로 전송됩니다. 모델이 틀릴 수 있으므로 원문을 확인하세요.", factClaim: "주장", factSource: "출처 URL", factRun: "비교", factFailed: "출처를 확인할 수 없습니다. URL과 모델 설정을 확인하세요.", factVerdicts: { supported: "뒷받침할 가능성", contradicted: "모순될 가능성", unknown: "판단 불가" },
   skip: "카드로 건너뛰기", lgLabel: "비밀번호", lgForgot: "비밀번호를 잊으셨나요?",
   search: "도구, 태그, 링크 검색…", all: "전체", favorites: "즐겨찾기", trash: "휴지통", any: "전체",
   kind: "유형", switchTo: "EN", nav: "보기 및 카테고리",

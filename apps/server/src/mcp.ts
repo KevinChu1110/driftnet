@@ -12,8 +12,9 @@ import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, rend
  * "what's new" to find upgrades for itself, save links, and vote — votes from
  * agents feed the same reputation that keeps junk out.
  */
-export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string } = {}): McpServer {
+export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean } = {}): McpServer {
   let profileSent = false; // the reader profile goes out once per agent session
+  const includeShareNotes = !opts.readOnly && opts.includeShareNotes !== false;
   const mcp = new McpServer({ name: "driftnet", version: process.env.DRIFTNET_VERSION ?? "dev" }, {
     instructions: opts.readOnly
       ? "driftnet: the reader's catalogue of shared AI tools and links. This session is read-only (share key or read token): " +
@@ -63,7 +64,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Find items in the reader's catalogue of AI tools, repos, videos and guides that people shared in chats. " +
         "Call it before choosing a tool for a task, since someone may already have vetted one; once you have an id and need the whole card, use driftnet_get_item instead. " +
-        "query is matched word by word (every word must appear) against names, summaries, tags, URLs, folder names, the reader's notes and the chat text a link was shared with, so 'pdf markdown' finds 'Convert PDF to Markdown' (it also matches by meaning when the reader turned that on); omit it to browse. " +
+        "query is matched word by word (every word must appear) against names, summaries, tags, URLs, folder names and the reader's notes, so 'pdf markdown' finds 'Convert PDF to Markdown' (it also matches by meaning when the reader turned that on); omit it to browse. Chat text is searchable only by the owner. " +
         "If nothing matches, misspelt words are corrected and corrected says what was searched instead. " +
         "When the typed query does match but a far more common spelling exists, suggested offers it — the results are still for the query as written. " +
         "days switches the order to newest first, which is how to ask what's new. view=trash is how to find an id to restore with driftnet_update_item; view=inbox adds each item's suggested folders. folder also covers its sub-folders. " +
@@ -87,6 +88,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       const semantic = query && !days ? await dn.semantic.queryVec(query) : null;
       const out: { corrected?: string; suggested?: string } = {};
       return itemsResult(dn, dn.store.list({
+        excludeShareNotes: !includeShareNotes,
         ...(semantic ? { semantic } : {}),
         ...(view === "needs_review" ? { health: ["dead", "archived", "stale"] as Health[] } : view && view !== "all" ? { view } : {}),
         ...(days ? { since: new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 19) + "Z", sort: "newest" as const } : {}),
@@ -105,7 +107,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       title: "Get one item",
       description:
         "Fetch one item's whole card by id: a search row plus the fields search leaves out. " +
-        "Those are use_cases, try_it, media, the reader's note, shared_with (what people wrote in chat when sharing it), found_inside (tools the page linked, e.g. the repos in a post) and up to 5 related cards. " +
+        "Those are use_cases, try_it, media, the reader's note, shared_with (chat text, available only to the owner), found_inside (tools the page linked, e.g. the repos in a post) and up to 5 related cards. " +
         "Use driftnet_search_items first when you don't have an id yet. " +
         "id is the number printed as #42 on a card and returned as id by search and save; it takes one id, so call once per card. " +
         "A trashed item's id still works and comes back with trashed: true, so you can look before restoring. " +
@@ -128,7 +130,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         use_cases: item.summary?.useCases ?? [],
         try_it: item.summary?.tryIt ?? null,
         note: item.note ?? null,
-        shared_with: dn.store.chatNotes([id]).get(id) ?? [],
+        shared_with: includeShareNotes ? dn.store.chatNotes([id]).get(id) ?? [] : [],
         related: dn.semantic.related(id, 5),
         found_inside: found.map((f) => ({ id: f.id, name: f.summary?.name ?? f.title, url: f.summary?.primaryUrl || f.url })),
       };
@@ -189,7 +191,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
     },
     async ({ limit }) => {
       const items = dn.store.claimPending(`agent:${agentName}`, limit ?? 5, 30, opts.actor);
-      const rows = items.map((i) => leaseRow(dn, i));
+      const rows = items.map((i) => leaseRow(dn, i, includeShareNotes));
       const brief = agentBrief(dn, rows.length, process.env, !profileSent);
       if (rows.length) profileSent = true;
       return { content: [{ type: "text" as const, text: `${brief}\n\n${JSON.stringify(rows, null, 1)}` }], structuredContent: { brief, items: rows } };

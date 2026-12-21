@@ -1,4 +1,7 @@
 export default {
+  sharesBtn: "Comparticiones", sharesTitle: "Historial de comparticiones", sharesNone: "Aún no hay comparticiones.", sharesErr: "No se pudo cargar el historial. Se necesita la contraseña del propietario.",
+  toolkitTitle: "Herramientas para una tarea", toolkitHelp: "Propone herramientas de hasta 200 tarjetas recientes. La tarea y los resúmenes se envían al modelo configurado; no instala ni ejecuta nada. Revisa las sugerencias.", toolkitTask: "¿Qué quieres hacer?", toolkitBuild: "Sugerir herramientas", toolkitEmpty: "No se sugirieron herramientas.", toolkitFailed: "No se pudo crear la selección. Comprueba el modelo.", toolkitLimit: "Limitaciones",
+  factTitle: "Comprobar una afirmación", factHelp: "Elige la fuente y verifica que sea oficial. La afirmación y un extracto se envían al modelo configurado. Su interpretación puede ser errónea; consulta la fuente.", factClaim: "Afirmación", factSource: "URL de la fuente", factRun: "Comparar", factFailed: "No se pudo consultar la fuente. Comprueba la URL y el modelo.", factVerdicts: { supported: "Posiblemente respaldada", contradicted: "Posiblemente contradicha", unknown: "No determinado" },
   skip: "Ir a las tarjetas", lgLabel: "Contraseña", lgForgot: "¿La olvidaste?",
   search: "Buscar herramientas, etiquetas, enlaces…", all: "Todo", favorites: "Favoritos", trash: "Papelera", any: "Cualquiera",
   kind: "Tipo", switchTo: "EN", nav: "Vistas y categorías",

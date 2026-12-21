@@ -12,9 +12,9 @@ const dn = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-
 const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const item = dn.store.upsert({ url: "https://mcp.test/a", aliases: [], title: "a", judgement, summary: null, flags: [], source: "s" });
 
-async function connect() {
+async function connect(includeShareNotes = true) {
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(dn, "test").connect(a);
+  await createMcpServer(dn, "test", { includeShareNotes }).connect(a);
   const client = new Client({ name: "t", version: "0" });
   await client.connect(b);
   return client;
@@ -134,6 +134,16 @@ test("with only the share key, an agent gets the reading tools", async () => {
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
   assert.deepEqual(names, ["driftnet_get_item", "driftnet_list_folders", "driftnet_search_items", "driftnet_search_notes"]);
   for (const t of (await client.listTools()).tools) assert.equal(t.annotations?.readOnlyHint, true);
+  await client.close();
+});
+
+test("MCP hides private share notes and excludes them from searches", async () => {
+  dn.store.recordShare(item.id, { platform: "telegram", chatId: "private", note: "extraordinaryprivatephrase" });
+  const client = await connect(false);
+  const got = await client.callTool({ name: "driftnet_get_item", arguments: { id: item.id } });
+  assert.deepEqual(((got.structuredContent as { item: { shared_with: string[] } }).item).shared_with, []);
+  const search = await client.callTool({ name: "driftnet_search_items", arguments: { query: "extraordinaryprivatephrase", min_worth: "skip" } });
+  assert.deepEqual((search.structuredContent as { items: unknown[] }).items, []);
   await client.close();
 });
 
