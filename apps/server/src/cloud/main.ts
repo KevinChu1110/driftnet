@@ -5,6 +5,7 @@ import { setMediaSecret } from "@driftnet/core";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
+import { startBackupSweep } from "./backup.ts";
 import { Paddle } from "./billing.ts";
 import { startDigestSweep } from "./digests.ts";
 import { startReleaseSweep } from "./releases.ts";
@@ -23,6 +24,9 @@ import { logger } from "../logger.ts";
  *   DRIFTNET_CLOUD_MEDIA_SECRET  signs picture links for all catalogues; set it so links survive a restart
  *   DRIFTNET_CLOUD_MAX_OPEN    catalogues kept open at once (default 50)
  *   RESEND_API_KEY + DRIFTNET_CLOUD_MAIL_FROM  send sign-in links; without them they are printed
+ *
+ *   DRIFTNET_CLOUD_BACKUP_DIR  folder for snapshots of every database (off when unset); put it on other storage
+ *   DRIFTNET_CLOUD_BACKUP_HOURS / _KEEP  hours between snapshots (default 24) and how many to keep (default 7)
  *
  *   DRIFTNET_CLOUD_AI_DAILY    model calls a day for a new account (default 0: no AI until a plan sets it)
  *   DRIFTNET_CLOUD_MEDIA_MB    picture cache per account (default 100)
@@ -127,7 +131,12 @@ const PORT = Number(env.PORT ?? 8790);
 const HOST = env.DRIFTNET_CLOUD_HOST ?? "127.0.0.1";
 const stopDigests = startDigestSweep(control, pool, tenantUrl);
 const stopReleases = startReleaseSweep(control, pool, tenantUrl);
+// Snapshots of every database; see cloud/backup.ts for what they do and do not protect against.
+const backupDir = env.DRIFTNET_CLOUD_BACKUP_DIR;
+if (!backupDir) console.warn("⚠️  DRIFTNET_CLOUD_BACKUP_DIR is not set: no snapshots of accounts and catalogues are being taken");
+const stopBackups = backupDir ? startBackupSweep({ dataDir, backupDir, everyHours: Number(env.DRIFTNET_CLOUD_BACKUP_HOURS ?? 24), keep: Number(env.DRIFTNET_CLOUD_BACKUP_KEEP ?? 7) }) : () => {};
 const stop = () => {
+  stopBackups();
   stopDigests();
   stopReleases();
   telegram?.stop();

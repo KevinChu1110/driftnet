@@ -1,0 +1,14 @@
+.git
+node_modules
+**/node_modules
+dist
+data
+logs
+.env
+**/.env
+*.db
+*.db-*
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/binaries
+**/test
+apps/server/e2e

@@ -28,3 +28,23 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build:npm
+
+  # The cloud server's image builds and the container answers its health check.
+  cloud-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -f deploy/cloud/Dockerfile -t driftnet-cloud .
+      - name: Start it and wait until healthy
+        run: |
+          docker run -d --name cloud --network host \
+            -e DRIFTNET_CLOUD_DOMAIN=localhost:8790 -e DRIFTNET_CLOUD_SCHEME=http -e DRIFTNET_CLOUD_BACKUP_DIR=/data/backups driftnet-cloud
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' cloud)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs cloud
+          [ "$status" = healthy ]
+          curl --fail --silent --show-error http://localhost:8790/healthz
+          docker exec cloud sh -c 'ls /data/backups/*/control.db'
