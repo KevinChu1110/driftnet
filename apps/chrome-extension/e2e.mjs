@@ -194,8 +194,16 @@ try {
   let extId;
   for (let i = 0; i < 50 && !extId; i++) {
     const { targetInfos } = await cdp("Target.getTargets");
-    // Ours is the one whose worker is background.js (Chrome has built-in component extensions too).
-    extId = targetInfos.find((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url))?.url.split("/")[2];
+    // Chrome's built-in component extensions have a background.js worker too: ours is the one that ships collect.js.
+    for (const t of targetInfos.filter((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url))) {
+      const { sessionId } = await cdp("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+      const ours = await evaluate(sessionId, `fetch(chrome.runtime.getURL("collect.js")).then((r) => r.ok, () => false)`).catch(() => false);
+      await cdp("Target.detachFromTarget", { sessionId }).catch(() => {});
+      if (ours) {
+        extId = t.url.split("/")[2];
+        break;
+      }
+    }
     if (!extId) await sleep(200);
   }
   assert.ok(extId, "extension did not load");
