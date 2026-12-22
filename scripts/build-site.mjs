@@ -21,6 +21,9 @@ for (const page of ["privacy.html", "terms.html"]) {
 for (const f of ["logo.svg", "demo-en.gif", "demo-zh-TW.gif", "card-modal-en.jpg", "card-modal-zh-TW.jpg", "map-en.jpg", "map-zh-TW.jpg", "cards-en.jpg", "cards-zh-TW.jpg"]) {
   cpSync(join(ROOT, "assets", f), join(OUT, "assets", f));
 }
+// The landing page's own icons, and its fonts (served from here: no font CDN is contacted).
+cpSync(join(ROOT, "site/assets"), join(OUT, "assets"), { recursive: true });
+cpSync(join(ROOT, "site/fonts"), join(OUT, "fonts"), { recursive: true });
 cpSync(join(ROOT, "assets/screenshot-en.jpg"), join(OUT, "assets/og.jpg"));
 cpSync(join(ROOT, "dist/demo"), join(OUT, "demo"), { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
