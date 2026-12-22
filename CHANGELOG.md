@@ -1,0 +1,70 @@
+# Changelog
+
+What changed in each release, written for people who use driftnet. Releases before 2.0.0 are on the
+[Releases page](https://github.com/KevinChu1110/driftnet/releases).
+
+## [Unreleased]
+
+### Added
+
+- The web page checks a link's address for family-safety signals before you share it. It looks only at
+  the URL: no signal means "unknown", not "safe".
+- driftnet cloud can snapshot every account's data on a schedule (`DRIFTNET_CLOUD_BACKUP_DIR`), and has
+  an operator guide and a container image definition. See [Running driftnet cloud](docs/cloud.md).
+- Desktop: the build signs and notarizes the macOS app once the maintainer adds signing credentials.
+
+### Changed
+
+- Without an admin password, only requests from this computer can change the catalogue. Remote visitors
+  can read in public mode and nothing more.
+- The data folder is now readable by your user only (`0700`; the settings and database files `0600`).
+  Existing files are tightened the next time driftnet starts.
+
+### Fixed
+
+- Privacy wording for the local app and the web demo now matches what they do.
+
+## [2.1.0] - 2026-12-21
+
+### Added
+
+- **GitHub releases on a card.** Opt in per card; new stable releases appear on the card and can notify
+  your devices. Repositories with 1,000 or more releases are not tracked.
+- **Share timeline** for the owner: who shared a link, where and when. Share notes stay out of read-only
+  access, exports and agent searches.
+- **Check a claim** and **task toolkit**, on demand, when a model is configured.
+- **Related sources.** Posts about the same GitHub repository join its existing card; you can confirm
+  links between cards yourself.
+- **Search suggestions**: "did you mean", including common CJK typos, also through MCP.
+- MCP: `driftnet_delete_note` deletes a saved note, and `driftnet_delete_item` can delete 2–20 trashed
+  items in one call. Both need `confirmed: true`, and a batch either fully succeeds or changes nothing.
+  There are now 16 tools; the 15 from 2.0 keep their names, parameters and results.
+- Startup checks for invalid settings, `/api/health` and `/api/metrics`, and structured logs.
+- Desktop installers for macOS (Apple Silicon), Windows (x64) and Linux (x64) on the release page.
+
+### Changed
+
+- Apple's on-device model (apfel) works for basic summaries, and short question posts are no longer
+  summarised as if they were answers.
+
+### Fixed
+
+- Saving the settings form.
+
+## [2.0.0] - 2026-12-09
+
+### Changed
+
+- **Breaking for agents:** the MCP tool set was rebuilt as 15 tools, each with one job and a structured
+  result. Some 1.x tool names are gone; the
+  [upgrade table](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) maps old to new. Your
+  data, settings, HTTP API, command line and web page are unchanged.
+
+### Added
+
+- Agents can read notes back and rewrite them.
+- Grok (xAI) as a model provider.
+
+[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/KevinChu1110/driftnet/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0

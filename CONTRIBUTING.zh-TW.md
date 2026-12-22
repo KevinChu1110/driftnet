@@ -18,7 +18,8 @@ pnpm build:npm                                  # 打包 npm 套件到 dist/npm�
 pnpm demo -- --many --private --password demo-pass-123 --read-key demo-share-key-0000   # 開一個帶示範資料的臨時 driftnet
 ```
 
-發新版：執行 `pnpm version:set 0.2.0`（會把版號寫進伺服器、MCP Registry、Claude 外掛、Chrome 擴充功能
+發新版：把 [`CHANGELOG.md`](CHANGELOG.md) 裡 `[Unreleased]` 的項目移到新版號底下（會成為 Release 說明），
+執行 `pnpm version:set 0.2.0`（會把版號寫進伺服器、MCP Registry、Claude 外掛、Chrome 擴充功能
 和桌面版的檔案；版號不一致時 CI 會失敗），提交後再推一個標籤
 （`git tag v0.2.0 && git push origin v0.2.0`）。[`release.yml`](.github/workflows/release.yml) 會跑完測試，發到 npm（受信任發佈）
 和 MCP Registry，並建立 GitHub Release，不需要任何密碼或驗證碼。

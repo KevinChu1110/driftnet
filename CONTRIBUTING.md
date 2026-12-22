@@ -18,7 +18,8 @@ pnpm build:npm                                  # the npm package in dist/npm (t
 pnpm demo -- --many --private --password demo-pass-123 --read-key demo-share-key-0000   # a throwaway driftnet with demo data
 ```
 
-Releasing: run `pnpm version:set 0.2.0` (it writes the version to the server, MCP registry, Claude plugin,
+Releasing: move the `[Unreleased]` entries in [`CHANGELOG.md`](CHANGELOG.md) under the new version (they
+become the release notes), run `pnpm version:set 0.2.0` (it writes the version to the server, MCP registry, Claude plugin,
 Chrome extension and desktop files; CI fails if they ever disagree), commit, then push a tag
 (`git tag v0.2.0 && git push origin v0.2.0`). [`release.yml`](.github/workflows/release.yml) tests and publishes to
 npm (trusted publishing) and the MCP Registry, and creates the GitHub release — no passwords or one-time codes.
