@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { LOCALES, resolveLocale, type Locale } from "@driftnet/core";
-import { actorOf, canRead, isLocal, isShareOwner, role, shareBase, shareLinks, token } from "../access.ts";
+import { actorOf, canRead, isLocal, isShareOwner, localTrust, role, shareBase, shareLinks, token } from "../access.ts";
 import { handleChatText } from "../adapters/handle.ts";
 import { handleLine } from "../adapters/line.ts";
 import { handleSlack } from "../adapters/slack.ts";
@@ -116,7 +116,7 @@ export const routes: Route[] = [
       // Never on driftnet cloud: the platform picks the model, there is nothing to set up.
       const setup = !hosted && !envFile && dn.engines.summarizer === "off" && dn.engines.judge === "heuristic" && !dn.store.stats().items;
       return send(200, {
-        locale: resolveLocale(env), categories, setup, role: role(req, env, dn.store), local: isLocal(req), passwordSet: !!token(env),
+        locale: resolveLocale(env), categories, setup, role: role(req, env, dn.store), local: isLocal(req) && localTrust(env), passwordSet: !!token(env),
         port, summaries: dn.engines.summarizer !== "off",
         ...(hosted ? { hosted } : {}),
       });

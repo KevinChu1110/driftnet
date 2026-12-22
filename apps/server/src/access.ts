@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { cardLink, cardSig, hashToken, type CardLinker, type Store } from "@driftnet/core";
+import { sessionOk } from "./sessions.ts";
 
 /**
  * Who may do what. Two keys, both read from the environment on every request
@@ -20,10 +21,21 @@ import { cardLink, cardSig, hashToken, type CardLinker, type Store } from "@drif
  * to honour them; without it only the two keys count.
  *
  * DRIFTNET_ACCESS=private makes reads need either key or a token; public leaves reads open.
+ *
+ * The page never keeps the password: it swaps it for a browser session (sessions.ts),
+ * which counts as the password until it expires, is signed out or the password changes.
+ *
+ * DRIFTNET_LOCAL_TRUST=off stops this machine from counting as the owner: every caller,
+ * local or not, then needs the password, a session or a token (a computer other people use).
  */
 export const token = (env: NodeJS.ProcessEnv) => env.DRIFTNET_TOKEN || undefined;
 export const readKey = (env: NodeJS.ProcessEnv) => env.DRIFTNET_READ_KEY || undefined;
 export const isPrivate = (env: NodeJS.ProcessEnv) => env.DRIFTNET_ACCESS === "private";
+export const localTrust = (env: NodeJS.ProcessEnv) => (env.DRIFTNET_LOCAL_TRUST ?? "").trim().toLowerCase() !== "off";
+/** driftnet's extension on the Chrome Web Store: the only one trusted without a password unless DRIFTNET_EXTENSION_ID says otherwise. */
+export const STORE_EXTENSION_ID = "inmlinbodfopmanbllkkjcgheelacddm";
+/** DRIFTNET_EXTENSION_ID: one id, or "any" for every extension on this machine (an unpacked build has its own id). */
+const extensionPin = (env: NodeJS.ProcessEnv) => (env.DRIFTNET_EXTENSION_ID ?? "").trim();
 
 export function same(given: string | null | undefined, want: string | undefined): boolean {
   if (!given || !want) return false;
@@ -33,6 +45,8 @@ export function same(given: string | null | undefined, want: string | undefined)
 }
 
 const bearer = (req: IncomingMessage) => (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim() || null;
+/** The admin password itself, or a browser session made with it. */
+const passwordOrSession = (req: IncomingMessage, t: string, store: Store | undefined) => same(bearer(req), t) || sessionOk(bearer(req), t, store);
 const queryKey = (req: IncomingMessage) => new URL(req.url ?? "/", "http://x").searchParams.get("key");
 
 type Agent = { id: string; name: string; scope: "read" | "write" };
@@ -64,23 +78,37 @@ export function agentOf(req: IncomingMessage, store: Store | undefined): Agent |
 export function actorOf(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store | undefined): string | undefined {
   const a = agentOf(req, store);
   if (a) return `agent:${a.id}`;
-  return isPassword(req, env) || trustedWithoutPassword(req, env) ? "admin" : undefined;
+  return isPassword(req, env, store) || trustedWithoutPassword(req, env) ? "admin" : undefined;
 }
 
+/**
+ * No password set: this machine's own page, CLI and scripts, plus driftnet's extension.
+ * Any extension can send a chrome-extension:// origin, so without a password only the
+ * Web Store build (or the id / "any" in DRIFTNET_EXTENSION_ID) is believed.
+ */
 function trustedWithoutPassword(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
-  return isTrustedLocal(req) || (isLocal(req) && !foreignOrigin(req, env));
+  if (isTrustedLocal(req, env)) return true;
+  const origin = req.headers.origin;
+  if (!localTrust(env) || !isLocal(req) || !origin?.startsWith("chrome-extension://")) return false;
+  const pin = extensionPin(env);
+  return pin === "any" || origin === `chrome-extension://${pin || STORE_EXTENSION_ID}`;
 }
 
 /** Writes and everything else that changes state. Without a password, only this machine may administer. */
 export function isAdmin(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): boolean {
   const t = token(env);
-  return (t ? same(bearer(req), t) : trustedWithoutPassword(req, env)) || agentOf(req, store)?.scope === "write";
+  return (t ? passwordOrSession(req, t, store) : trustedWithoutPassword(req, env)) || agentOf(req, store)?.scope === "write";
 }
 
-/** The admin password itself (or no password at all), not an agent token: settings and token management. */
-export function isPassword(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
+/** The admin password or a browser session (or no password at all), not an agent token: settings and token management. */
+export function isPassword(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): boolean {
   const t = token(env);
-  return t ? same(bearer(req), t) : trustedWithoutPassword(req, env);
+  return t ? passwordOrSession(req, t, store) : trustedWithoutPassword(req, env);
+}
+
+/** The password typed just now, never a session: what a new session or a backup with secrets asks for. */
+export function isPasswordItself(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
+  return same(bearer(req), token(env));
 }
 
 /**
@@ -121,7 +149,7 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
   const t = token(env);
   const k = readKey(env);
   const b = bearer(req);
-  return same(b, t) || same(b, k) || same(queryKey(req), k) || !!agentOf(req, store);
+  return same(b, t) || sessionOk(b, t, store) || same(b, k) || same(queryKey(req), k) || !!agentOf(req, store);
 }
 
 /**
@@ -164,8 +192,8 @@ export function isLocal(req: IncomingMessage): boolean {
  * machine can already read ~/.driftnet/.env, so it may set or reset the admin
  * password without knowing the old one — the way out when it is forgotten.
  */
-export function isTrustedLocal(req: IncomingMessage): boolean {
-  if (!isLocal(req)) return false;
+export function isTrustedLocal(req: IncomingMessage, env: NodeJS.ProcessEnv): boolean {
+  if (!localTrust(env) || !isLocal(req)) return false;
   const origin = req.headers.origin;
   const host = req.headers.host ?? "";
   return !origin || origin === `http://${host}` || origin === `https://${host}`;
@@ -174,7 +202,7 @@ export function isTrustedLocal(req: IncomingMessage): boolean {
 /** Sharing metadata belongs to the owner, not to named agent tokens or public readers. */
 export function isShareOwner(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store): boolean {
   if (agentOf(req, store) || same(bearer(req), readKey(env)) || same(queryKey(req), readKey(env))) return false;
-  return (Boolean(token(env)) && isPassword(req, env)) || isTrustedLocal(req);
+  return (Boolean(token(env)) && isPassword(req, env, store)) || isTrustedLocal(req, env);
 }
 
 /**
@@ -186,8 +214,8 @@ export function isShareOwner(req: IncomingMessage, env: NodeJS.ProcessEnv, store
 export function foreignOrigin(req: IncomingMessage, env: NodeJS.ProcessEnv = process.env): boolean {
   const origin = req.headers.origin;
   // Any Chrome extension can send chrome-extension://…, not only driftnet's. DRIFTNET_EXTENSION_ID pins it to one.
-  const pinned = (env.DRIFTNET_EXTENSION_ID ?? "").trim();
-  if (origin?.startsWith("chrome-extension://")) return !!pinned && origin !== `chrome-extension://${pinned}`;
+  const pinned = extensionPin(env);
+  if (origin?.startsWith("chrome-extension://")) return !!pinned && pinned !== "any" && origin !== `chrome-extension://${pinned}`;
   if (!origin) return false;
   const host = req.headers.host ?? "";
   return origin !== `http://${host}` && origin !== `https://${host}`;
@@ -207,7 +235,7 @@ export function sameOrigin(req: IncomingMessage): boolean {
 
 /** What the page may offer: admin (change things), reader (look only), none (asks for a key). */
 export function role(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: Store): "admin" | "reader" | "none" {
-  if (isTrustedLocal(req) || isAdmin(req, env, store)) return "admin";
+  if (isTrustedLocal(req, env) || isAdmin(req, env, store)) return "admin";
   return canRead(req, env, store) ? "reader" : "none";
 }
 

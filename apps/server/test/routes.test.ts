@@ -35,7 +35,7 @@ async function start(extra: Record<string, string> = {}) {
       r.on("error", fail);
       r.end(body ? JSON.stringify(body) : undefined);
     });
-  return { call, dn };
+  return { call, dn, port };
 }
 
 const methodOf = (r: Route) => (Array.isArray(r.method) ? r.method[0]! : r.method === "*" || r.method === "NON_GET" ? "POST" : r.method);
@@ -181,4 +181,38 @@ test("a signed card link shows the card as published, not the owner's note or fl
 
   const admin = JSON.parse((await call("GET", `/api/items/${a.id}`, { authorization: `Bearer ${PASSWORD}` })).body) as { note?: string };
   assert.equal(admin.note, "my private thought", "the owner still sees everything");
+});
+
+test("session: the password makes one, it opens the settings, signing out ends it, and a session cannot make another", async () => {
+  const { call } = await start();
+  const json = { "content-type": "application/json" };
+  assert.equal((await call("POST", "/api/session", json, {})).status, 403, "no password");
+  assert.equal((await call("POST", "/api/session", { ...json, authorization: `Bearer ${READ_KEY}` }, {})).status, 403, "the share key is not the password");
+  assert.equal((await call("POST", "/api/session", { ...json, authorization: `Bearer ${PASSWORD}`, origin: "https://evil.test" }, {})).status, 403, "never for another website's page");
+  const made = await call("POST", "/api/session", { ...json, authorization: `Bearer ${PASSWORD}` }, {});
+  assert.equal(made.status, 200);
+  const { token } = JSON.parse(made.body) as { token: string };
+  const auth = { authorization: `Bearer ${token}` };
+  assert.equal((await call("GET", "/api/settings", auth)).status, 200);
+  assert.equal((await call("GET", "/api/agent-tokens", auth)).status, 200);
+  assert.equal((await call("POST", "/api/items/1/refresh", auth, {})).status === 401, false, "it writes like the password");
+  assert.equal((await call("POST", "/api/session", { ...json, ...auth }, {})).status, 403, "a session cannot mint sessions");
+  assert.equal((await call("DELETE", "/api/session", { ...json, ...auth }, {})).status, 200);
+  assert.equal((await call("GET", "/api/settings", auth)).status, 403, "signed out");
+});
+
+test("DRIFTNET_LOCAL_TRUST=off: a request from this machine is a reader until it signs in, and the password cannot be removed", async () => {
+  const { call, port } = await start({ DRIFTNET_LOCAL_TRUST: "off" });
+  // Straight from this machine: no proxy header, a loopback Host.
+  const local = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${port}${path}`, init);
+  assert.equal((await local("/api/settings")).status, 403);
+  assert.equal((await local("/api/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "https://example.com" }) })).status, 401);
+  const ui = (await (await local("/api/ui")).json()) as { local: boolean; role: string };
+  assert.deepEqual([ui.local, ui.role], [false, "reader"], "the page offers no local shortcuts");
+  const trusting = await start();
+  assert.equal((await fetch(`http://127.0.0.1:${trusting.port}/api/settings`)).status, 200, "by default this machine is the owner");
+  const auth = { authorization: `Bearer ${PASSWORD}` };
+  assert.equal((await call("GET", "/api/settings", auth)).status, 200);
+  const removed = await call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
+  assert.equal(removed.status, 400);
 });
