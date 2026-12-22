@@ -74,8 +74,8 @@
 | `DRIFTNET_AGENT` | `local` | stdio MCP 伺服器記錄的 agent 名稱 |
 | `TYPESAFE_ENDPOINT` | TypeSafe API | 覆寫 Jev 的端點 |
 | `TELEGRAM_BOT_TOKEN` · `DISCORD_BOT_TOKEN` | — | 聊天平台 |
-| `DRIFTNET_TELEGRAM_CHATS` | — | Telegram 機器人只回應這些聊天室（以逗號分隔的 chat id）。不設：任何聊天室都可以（每個新聊天室會在紀錄裡印出 id） |
-| `DISCORD_CHANNELS` | — | driftnet 只聽這些頻道（以逗號分隔的頻道 id）。和其他 bot 共用 token 時使用 |
+| `DRIFTNET_TELEGRAM_CHATS` | — | Telegram 機器人只回應這些聊天室（以逗號分隔的 chat id）。不設：任何聊天室都可以，也就是找到機器人的人都能加連結（每個新聊天室會在紀錄裡印出 id；機器人這樣開放時，⚙ 設定 › 聊天會顯示提醒） |
+| `DISCORD_CHANNELS` | — | driftnet 只聽這些頻道（以逗號分隔的頻道 id）。不設：機器人讀得到的每個頻道。用來限制誰能加連結，或和其他 bot 共用 token 時使用。Slack 和 LINE 沒有這種名單 |
 | `SLACK_APP_TOKEN` · `SLACK_BOT_TOKEN` · `SLACK_SIGNING_SECRET` | — | Slack（Socket Mode 或 webhook） |
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |
 

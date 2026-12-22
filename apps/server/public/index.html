@@ -318,6 +318,7 @@
   .chat-st[data-state="connected"]::before, .chat-st[data-state="webhook"]::before { background: var(--ok); }
   .chat-st[data-state="error"] { color: var(--danger); } .chat-st[data-state="error"]::before { background: var(--danger); }
   .chat-st[data-state="starting"]::before { background: var(--accent); }
+  .chat-open { font-size: 13px; margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
   .chat-help { display: block; color: var(--muted); margin: 0 0 8px; } .chat-help a { color: var(--accent); }
   .set-row { overflow-wrap: anywhere; }
   #st-body:not(.show-env) .envname { display: none; }
@@ -938,6 +939,10 @@
         savedServer: "Saved — already in effect", chat: "Chat replies", webhook: "Outgoing webhook", digest: "Scheduled digest", feed: "Feed (RSS)", genCopied: "New password generated and copied — press Save to keep it",
         tabGeneral: "General", tabAccess: "Access", tabAi: "AI", tabChats: "Chats",
         chatsIntro: "Paste a bot's token and press Save: driftnet connects right away, no restart. Then send the bot a link.",
+        chatOpen: { telegram: (l) => `Open to anyone: whoever finds this bot can add links to your catalogue. To limit it, fill in “${l}” under Advanced.`,
+          discord: (l) => `Open in every channel the bot can read: anyone there can add links. To limit it, fill in “${l}” under Advanced.`,
+          slack: () => "Anyone in this Slack workspace who can message the bot can add links. There is no list to limit it.",
+          line: () => "Anyone who adds this LINE bot, and every group it is in, can add links. There is no list to limit it." },
         chatsAdvanced: "Advanced", chatsAdvancedHelp: "Limit the bots to some chats or channels, and Slack without Socket Mode (needs a public URL).",
         chatState: { off: "Not connected — paste a token below", starting: "Connecting…", connected: (n) => n ? `Connected as ${n}` : "Connected",
           webhook: (url) => `Ready — messages arrive at ${url}`, error: (e) => `Problem: ${e}`, needs: (f) => `Also needs: ${f}`, publicUrl: "your public URL" },
@@ -1909,13 +1914,16 @@
     if (c.state === "webhook") return cs.webhook(`${(serverSettings?.access?.publicUrl ?? cs.publicUrl).replace(/\/$/, "")}/webhooks/${p}`);
     return cs[c.state] ?? "";
   }
+  /** A running bot that anyone can use: say so, and name the setting that narrows it where there is one. */
+  const chatOpenText = (p) => T().st.chatOpen[p](T().st.labels[{ telegram: "DRIFTNET_TELEGRAM_CHATS", discord: "DISCORD_CHANNELS" }[p]]?.[0] ?? "");
   function chatsPanel(sv, field) {
     const st = T().st, byKey = (k) => sv.settings.find((x) => x.key === k);
     const rows = (keys) => keys.map(byKey).filter(Boolean).map(field).join("");
     const sections = Object.entries(CHAT_FIELDS).map(([p, keys]) => {
       const [help, links] = st.chatHelp[p];
       const c = sv.chats?.[p];
-      const status = c ? `<p class="chat-st" data-chat-status="${p}" data-state="${esc(c.state)}" role="status">${esc(chatStatusText(p, c))}</p>` : "";
+      const status = c ? `<p class="chat-st" data-chat-status="${p}" data-state="${esc(c.state)}" role="status">${esc(chatStatusText(p, c))}</p>
+        <p class="chat-open" data-chat-open="${p}" ${c.open ? "" : "hidden"}>${esc(chatOpenText(p))}</p>` : "";
       return `<fieldset class="set-group" id="chat-${p}"><legend>${esc(CHAT_NAMES[p])}</legend>${status}
         <small class="chat-help">${esc(help)} ${links.map(([u, l]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a>`).join(" · ")}</small>${rows(keys)}</fieldset>`;
     }).join("");
@@ -1939,6 +1947,7 @@
           el.dataset.state = c.state;
           el.textContent = chatStatusText(el.dataset.chatStatus, c);
         }
+        for (const el of $("st-body").querySelectorAll("[data-chat-open]")) el.hidden = !r.chats[el.dataset.chatOpen]?.open;
       }
       chatPoll = setTimeout(tick, 2000);
     };

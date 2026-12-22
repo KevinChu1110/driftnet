@@ -75,8 +75,8 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_AGENT` | `local` | Agent name recorded by the stdio MCP server |
 | `TYPESAFE_ENDPOINT` | TypeSafe API | Jev endpoint override |
 | `TELEGRAM_BOT_TOKEN` · `DISCORD_BOT_TOKEN` | — | Chat platforms |
-| `DRIFTNET_TELEGRAM_CHATS` | — | Comma-separated chat ids the Telegram bot answers. Unset: any chat (each new one is logged with its id) |
-| `DISCORD_CHANNELS` | — | Comma-separated channel ids driftnet listens to. Use it when the bot token is shared with another bot |
+| `DRIFTNET_TELEGRAM_CHATS` | — | Comma-separated chat ids the Telegram bot answers. Unset: any chat, so anyone who finds the bot can add links (each new chat is logged with its id; ⚙ Settings › Chats shows a notice while a bot is open like this) |
+| `DISCORD_CHANNELS` | — | Comma-separated channel ids driftnet listens to. Unset: every channel the bot can read. Use it to limit who can add links, or when the bot token is shared with another bot. Slack and LINE have no such list |
 | `SLACK_APP_TOKEN` · `SLACK_BOT_TOKEN` · `SLACK_SIGNING_SECRET` | — | Slack (Socket Mode, or webhook) |
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |
 

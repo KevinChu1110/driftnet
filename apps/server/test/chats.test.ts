@@ -78,7 +78,17 @@ test("manager: starts a bot, restarts it when its keys change, and stops it when
   assert.deepEqual(log, ["start telegram:123"]);
   assert.equal(m.status().telegram.state, "starting");
   reports.telegram!("connected", "@drift_bot");
-  assert.deepEqual(m.status().telegram, { state: "connected", name: "@drift_bot" });
+  assert.deepEqual(m.status().telegram, { state: "connected", name: "@drift_bot", open: true }, "no chat list: anyone who finds the bot may use it");
+  env.DRIFTNET_TELEGRAM_CHATS = " , ";
+  assert.equal(m.status().telegram.open, true, "an empty list limits nothing");
+  env.DRIFTNET_TELEGRAM_CHATS = "-100123";
+  m.sync();
+  reports.telegram!("connected", "@drift_bot");
+  assert.deepEqual(m.status().telegram, { state: "connected", name: "@drift_bot" }, "limited to the listed chats");
+  delete env.DRIFTNET_TELEGRAM_CHATS;
+  m.sync();
+  reports.telegram!("connected", "@drift_bot");
+  log.length = 0; log.push("start telegram:123");
 
   assert.deepEqual(m.sync(), [], "nothing changed: nothing restarts");
   env.DISCORD_BOT_TOKEN = DISCORD; // another platform: telegram is left alone
@@ -121,7 +131,8 @@ test("manager: errors are shown without the token; webhook platforms and half-fi
   env.LINE_CHANNEL_ACCESS_TOKEN = LINE_TOKEN;
   env.SLACK_BOT_TOKEN = "xoxb-123-456-abcdef";
   m.sync();
-  assert.equal(m.status().line.state, "webhook");
+  assert.deepEqual(m.status().line, { state: "webhook", open: true }, "LINE has no list: always open");
+  assert.equal(m.status().telegram.open, undefined, "a bot that is not running is not flagged");
   assert.equal(m.status().slack.state, "starting", "app + bot token: socket mode");
   assert.ok(log.includes("start slack:xap"));
 
