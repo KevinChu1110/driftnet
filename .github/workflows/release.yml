@@ -30,7 +30,7 @@ jobs:
         run: |
           version=$(node -p "require('./apps/server/package.json').version")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package is $version"; exit 1; }
-          grep -q "\"version\": \"$version\"" server.json || { echo "server.json is not at $version"; exit 1; }
+          node scripts/version.mjs --check
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - run: pnpm install --frozen-lockfile

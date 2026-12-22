@@ -18,9 +18,11 @@ pnpm build:npm                                  # 打包 npm 套件到 dist/npm�
 pnpm demo -- --many --private --password demo-pass-123 --read-key demo-share-key-0000   # 開一個帶示範資料的臨時 driftnet
 ```
 
-發新版：改 `apps/server/package.json`、`server.json` 和 `.claude-plugin/` 裡的版號，再推一個標籤
+發新版：執行 `pnpm version:set 0.2.0`（會把版號寫進伺服器、MCP Registry、Claude 外掛、Chrome 擴充功能
+和桌面版的檔案；版號不一致時 CI 會失敗），提交後再推一個標籤
 （`git tag v0.2.0 && git push origin v0.2.0`）。[`release.yml`](.github/workflows/release.yml) 會跑完測試，發到 npm（受信任發佈）
 和 MCP Registry，並建立 GitHub Release，不需要任何密碼或驗證碼。
+[桌面版工作流程](.github/workflows/desktop.yml)會在 Release 發布後把安裝檔附加上去。
 
 可以擴充：網站（放一個外掛檔到 `~/.driftnet/plugins`，像
 [`examples/plugins/hackernews.mjs`](examples/plugins/hackernews.mjs)，或用 `registerExtractor()`）、模型（`LlmProvider`）、判斷器（`Judge`）、聊天平台（`handleChatText()`）、
