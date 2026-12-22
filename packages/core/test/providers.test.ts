@@ -14,13 +14,21 @@ import { OpenAICompatibleProvider } from "../src/llm/openai.ts";
 const schema = z.object({ name: z.string(), n: z.number() });
 const req = { system: "SYS", user: "USER", schema, schemaName: "thing", maxTokens: 321 };
 
-interface Call { url: string; init: RequestInit; body: any }
+interface Call {
+  url: string;
+  init: RequestInit;
+  body: any;
+}
 function mockFetch(replies: (Response | ((c: Call) => Response))[]): { fetch: typeof fetch; calls: Call[] } {
   const calls: Call[] = [];
   const fn = async (url: string | URL | Request, init?: RequestInit) => {
     const raw = typeof init?.body === "string" ? init.body : "";
     let body: unknown = raw;
-    try { body = JSON.parse(raw); } catch { /* form body */ }
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      /* form body */
+    }
     const call = { url: String(url), init: init ?? {}, body };
     calls.push(call);
     const r = replies.shift();
@@ -60,11 +68,7 @@ test("anthropic: request headers, body, output_config, strictJsonSchema, and res
 });
 
 test("anthropic: image attachments, custom baseUrl, and stop_reason checks", async () => {
-  const m = mockFetch([
-    anth('{"name":"img","n":1}'),
-    anth('{"name":"cut"', "max_tokens"),
-    json({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "hmm" }] }),
-  ]);
+  const m = mockFetch([anth('{"name":"img","n":1}'), anth('{"name":"cut"', "max_tokens"), json({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "hmm" }] })]);
   const p = new AnthropicProvider("sk-ant-1234", "claude-haiku-4-5", undefined, {
     baseUrl: "https://proxy.example.com/",
     fetch: m.fetch,
@@ -107,10 +111,7 @@ test("anthropic: retries once on 500/429/network error; surfaces error and redac
   await assert.rejects(p.complete(req), (e: Error) => e instanceof IncompleteOutput && /HTTP 503: still down/.test(e.message));
   assert.equal(m.calls.length, 4, "retried once then failed on second 503");
 
-  await assert.rejects(
-    p.complete(req),
-    (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 401: bad key \*\*\*/.test(e.message) && !e.message.includes("secret"),
-  );
+  await assert.rejects(p.complete(req), (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 401: bad key \*\*\*/.test(e.message) && !e.message.includes("secret"));
   assert.equal(m.calls.length, 5, "did not retry 401");
 
   let attempts = 0;
@@ -160,10 +161,7 @@ test("gemini: model option, models/ prefix, thought parts ignored, incomplete ou
 });
 
 test("gemini: vendor message surfaces, key never does; 429/5xx are retryable", async () => {
-  const m = mockFetch([
-    json({ error: { message: "API key not valid: AIza-secret-key" } }, 400),
-    json({ error: { message: "overloaded" } }, 503),
-  ]);
+  const m = mockFetch([json({ error: { message: "API key not valid: AIza-secret-key" } }, 400), json({ error: { message: "overloaded" } }, 503)]);
   const p = new GeminiProvider({ apiKey: "AIza-secret-key", fetch: m.fetch });
   await assert.rejects(p.complete(req), (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 400: API key not valid: \*\*\*/.test(e.message) && !e.message.includes("secret"));
   await assert.rejects(p.complete(req), (e: Error) => e instanceof IncompleteOutput && /HTTP 503: overloaded/.test(e.message));
@@ -236,10 +234,7 @@ test("grok: other model ids omit effort unless set; incomplete output and redact
 
   await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /finish_reason=length/.test(e.message));
   await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /refused/.test(e.message));
-  await assert.rejects(
-    plain.complete(req),
-    (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 401: invalid key \*\*\*/.test(e.message) && !e.message.includes("secret"),
-  );
+  await assert.rejects(plain.complete(req), (e: Error) => !(e instanceof IncompleteOutput) && /HTTP 401: invalid key \*\*\*/.test(e.message) && !e.message.includes("secret"));
   await assert.rejects(plain.complete(req), (e: Error) => e instanceof IncompleteOutput && /HTTP 503: overloaded/.test(e.message));
 });
 
@@ -255,10 +250,7 @@ test("grok: createProvider reads DRIFTNET_LLM_API_KEY or XAI_API_KEY, ignores a 
   });
   assert.ok(p instanceof GrokProvider);
   assert.equal(p.label, "grok:grok-4.7 / low");
-  assert.equal(
-    createProvider({ DRIFTNET_LLM_PROVIDER: "grok", DRIFTNET_LLM_API_KEY: "xai-test-key", DRIFTNET_LLM_MODEL: "grok-4.6", DRIFTNET_LLM_EFFORT: "medium" })?.label,
-    "grok:grok-4.6 / medium",
-  );
+  assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "grok", DRIFTNET_LLM_API_KEY: "xai-test-key", DRIFTNET_LLM_MODEL: "grok-4.6", DRIFTNET_LLM_EFFORT: "medium" })?.label, "grok:grok-4.6 / medium");
 });
 
 // ---- SigV4 ----
@@ -294,11 +286,27 @@ test("sigv4: AWS documentation example (IAM ListUsers, signed content-type) and 
 });
 
 test("sigv4: session token is signed; the path is encoded twice", () => {
-  const a = signRequest({ method: "POST", url: "https://h.amazonaws.com/model/a%3Ab/converse", body: "{}", region: "r", service: "s", credentials: { accessKeyId: "A", secretAccessKey: "S", sessionToken: "T" }, date: new Date(0) });
+  const a = signRequest({
+    method: "POST",
+    url: "https://h.amazonaws.com/model/a%3Ab/converse",
+    body: "{}",
+    region: "r",
+    service: "s",
+    credentials: { accessKeyId: "A", secretAccessKey: "S", sessionToken: "T" },
+    date: new Date(0),
+  });
   assert.equal(a["x-amz-security-token"], "T");
   assert.match(a.authorization!, /SignedHeaders=host;x-amz-date;x-amz-security-token/);
   // Same request with the colon spelled out must sign differently from a literal-path variant only via encoding.
-  const b = signRequest({ method: "POST", url: "https://h.amazonaws.com/model/a/converse", body: "{}", region: "r", service: "s", credentials: { accessKeyId: "A", secretAccessKey: "S", sessionToken: "T" }, date: new Date(0) });
+  const b = signRequest({
+    method: "POST",
+    url: "https://h.amazonaws.com/model/a/converse",
+    body: "{}",
+    region: "r",
+    service: "s",
+    credentials: { accessKeyId: "A", secretAccessKey: "S", sessionToken: "T" },
+    date: new Date(0),
+  });
   assert.notEqual(a.authorization, b.authorization);
 });
 
@@ -320,7 +328,10 @@ test("bedrock: signed Converse request and response", async () => {
   const c = m.calls[0]!;
   assert.equal(c.url, "https://bedrock-runtime.us-west-2.amazonaws.com/model/anthropic.claude-x-v1%3A0/converse");
   const h = c.init.headers as Record<string, string>;
-  assert.match(h.authorization!, /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20260102\/us-west-2\/bedrock\/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$/);
+  assert.match(
+    h.authorization!,
+    /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20260102\/us-west-2\/bedrock\/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$/,
+  );
   assert.equal(h["x-amz-date"], "20260102T030405Z");
   assert.equal(h["x-amz-security-token"], "sess-token-value");
   assert.ok(!JSON.stringify(h).includes("very-secret-value"));
@@ -434,8 +445,14 @@ test("vertex: createProvider wiring (key file path, inline JSON, project, region
   assert.throws(() => createProvider({ ...base, DRIFTNET_LLM_API_KEY: "ya29.x" }), /project/);
   assert.throws(() => createProvider({ ...base }), /service-account key/);
   assert.throws(() => createProvider({ ...base, GOOGLE_APPLICATION_CREDENTIALS: join(dir, "missing.json") }), /can't be read/);
-  assert.throws(() => parseServiceAccount('{"private_key":"SECRET-KEY-MATERIAL"}'), (e: Error) => /client_email/.test(e.message) && !e.message.includes("SECRET"));
-  assert.throws(() => parseServiceAccount("SECRET-KEY-MATERIAL"), (e: Error) => !e.message.includes("SECRET"));
+  assert.throws(
+    () => parseServiceAccount('{"private_key":"SECRET-KEY-MATERIAL"}'),
+    (e: Error) => /client_email/.test(e.message) && !e.message.includes("SECRET"),
+  );
+  assert.throws(
+    () => parseServiceAccount("SECRET-KEY-MATERIAL"),
+    (e: Error) => !e.message.includes("SECRET"),
+  );
   assert.throws(() => createProvider({ ...base, DRIFTNET_VERTEX_CREDENTIALS: JSON.stringify(sa), DRIFTNET_LLM_REGION: "a.b/c" }), /not a valid region/);
 });
 
@@ -444,7 +461,10 @@ test("vertex: createProvider wiring (key file path, inline JSON, project, region
 test("registerProvider: DRIFTNET_LLM_PROVIDER=<name> uses the registered factory", async () => {
   registerProvider("Fake-Test", (env) => ({ label: `fake:${env.DRIFTNET_LLM_MODEL ?? "-"}`, complete: async () => ({}) as never }));
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "fake-test", DRIFTNET_LLM_MODEL: "m1" })?.label, "fake:m1");
-  assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "nope", DRIFTNET_LLM_MODEL: "m" }), /expected anthropic, openai, grok, gemini, bedrock, vertex, claude-cli, gemini-cli, .*fake-test.*off/);
+  assert.throws(
+    () => createProvider({ DRIFTNET_LLM_PROVIDER: "nope", DRIFTNET_LLM_MODEL: "m" }),
+    /expected anthropic, openai, grok, gemini, bedrock, vertex, claude-cli, gemini-cli, .*fake-test.*off/,
+  );
 });
 
 test("existing providers are unchanged", () => {

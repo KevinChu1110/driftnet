@@ -7,12 +7,18 @@ import { addSubscription, encryptPayload, endpointAllowed, pushToAll, removeSubs
 const u = (s: string) => Buffer.from(s, "base64url");
 
 test("push: encryption matches RFC 8291's worked example", () => {
-  const body = encryptPayload(Buffer.from("When I grow up, I want to be a watermelon"), {
-    p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
-    auth: "BTBZMqHH6r4Tts7J_aSIgg",
-  }, { salt: u("DGv6ra1nlYgDCS1FRnbzlw"), asPrivate: u("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw") });
-  assert.equal(body.toString("base64url"),
-    "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+  const body = encryptPayload(
+    Buffer.from("When I grow up, I want to be a watermelon"),
+    {
+      p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+      auth: "BTBZMqHH6r4Tts7J_aSIgg",
+    },
+    { salt: u("DGv6ra1nlYgDCS1FRnbzlw"), asPrivate: u("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw") },
+  );
+  assert.equal(
+    body.toString("base64url"),
+    "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+  );
 });
 
 /** What the browser does: decrypt with its own private key. */
@@ -44,10 +50,24 @@ test("push: subscriptions, VAPID and delivery to the device", async () => {
     assert.equal(u(keys.publicKey).length, 65);
 
     // Only the browsers' push services: anything else would make this server post wherever it's told.
-    for (const bad of ["http://fcm.googleapis.com/x", "https://127.0.0.1/x", "https://evil.test/x", "https://fcm.googleapis.com.evil.test/x", "https://google.com.evil.test/fcm/send/x", "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x"]) {
+    for (const bad of [
+      "http://fcm.googleapis.com/x",
+      "https://127.0.0.1/x",
+      "https://evil.test/x",
+      "https://fcm.googleapis.com.evil.test/x",
+      "https://google.com.evil.test/fcm/send/x",
+      "https://fcm.googleapis.com:8443/x",
+      "https://user@fcm.googleapis.com/x",
+    ]) {
       assert.equal(endpointAllowed(bad), false, bad);
     }
-    for (const ok of ["https://fcm.googleapis.com/fcm/send/abc", "https://jmt17.google.com/fcm/send/abc", "https://web.push.apple.com/QG", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://wns2-par02p.notify.windows.com/w/?token=x"]) {
+    for (const ok of [
+      "https://fcm.googleapis.com/fcm/send/abc",
+      "https://jmt17.google.com/fcm/send/abc",
+      "https://web.push.apple.com/QG",
+      "https://updates.push.services.mozilla.com/wpush/v2/x",
+      "https://wns2-par02p.notify.windows.com/w/?token=x",
+    ]) {
       assert.equal(endpointAllowed(ok), true, ok);
     }
 
@@ -60,7 +80,11 @@ test("push: subscriptions, VAPID and delivery to the device", async () => {
     addSubscription(dn.store, raw("https://fcm.googleapis.com/fcm/send/phone"), "Phone");
     addSubscription(dn.store, raw("https://web.push.apple.com/gone"), "Old iPad");
     addSubscription(dn.store, raw("https://fcm.googleapis.com/fcm/send/phone"), "Phone again");
-    assert.deepEqual(subscriptions(dn.store).map((s) => s.label), ["Old iPad", "Phone again"], "same device refreshed, not doubled");
+    assert.deepEqual(
+      subscriptions(dn.store).map((s) => s.label),
+      ["Old iPad", "Phone again"],
+      "same device refreshed, not doubled",
+    );
 
     // Delivery: the push service gets an encrypted body only the device can read, signed with our VAPID key.
     const seen: { url: string; headers: Record<string, string>; body: Buffer }[] = [];
@@ -71,11 +95,21 @@ test("push: subscriptions, VAPID and delivery to the device", async () => {
     }) as typeof fetch;
     try {
       const results = await pushToAll(dn.store, { title: "driftnet", body: "8 new this week", url: "/", tag: "digest" });
-      assert.deepEqual(results.map((r) => [r.label, r.ok]), [["Old iPad", false], ["Phone again", true]]);
+      assert.deepEqual(
+        results.map((r) => [r.label, r.ok]),
+        [
+          ["Old iPad", false],
+          ["Phone again", true],
+        ],
+      );
     } finally {
       globalThis.fetch = realFetch;
     }
-    assert.deepEqual(subscriptions(dn.store).map((s) => s.label), ["Phone again"], "a gone device is forgotten");
+    assert.deepEqual(
+      subscriptions(dn.store).map((s) => s.label),
+      ["Phone again"],
+      "a gone device is forgotten",
+    );
     const phone = seen.find((s) => s.url.includes("phone"))!;
     assert.equal(phone.headers["content-encoding"], "aes128gcm");
     assert.deepEqual(JSON.parse(decrypt(phone.body, device.getPrivateKey(), auth)), { title: "driftnet", body: "8 new this week", url: "/", tag: "digest" });
@@ -122,13 +156,19 @@ test("digest: goes to devices with notifications on, even with no chat target", 
     const env = { DRIFTNET_DIGEST: "weekly" };
     assert.equal((await runDigest(dn, env)).reason, "empty");
     dn.store.upsert({
-      url: "https://example.com/tool", aliases: [], title: "Toolio",
+      url: "https://example.com/tool",
+      aliases: [],
+      title: "Toolio",
       judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "must-see", engine: "llm", confidence: 1 },
       summary: { name: "Toolio", oneLiner: "does a thing", highlights: [], useCases: [], tags: [], primaryUrl: "https://toolio.dev" },
-      flags: [], source: "example.com",
+      flags: [],
+      source: "example.com",
     } as never);
     addSubscription(dn.store, { endpoint: "https://fcm.googleapis.com/fcm/send/p", keys: { p256dh: device.getPublicKey().toString("base64url"), auth: auth.toString("base64url") } }, "Phone");
-    globalThis.fetch = (async (_url: string, init: RequestInit) => { bodies.push(Buffer.from(init.body as Uint8Array)); return new Response(null, { status: 201 }); }) as typeof fetch;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(Buffer.from(init.body as Uint8Array));
+      return new Response(null, { status: 201 });
+    }) as typeof fetch;
     const run = await runDigest(dn, env);
     assert.deepEqual(run.results, [{ target: "push:Phone", ok: true }]);
     const msg = JSON.parse(decrypt(bodies[0]!, device.getPrivateKey(), auth));

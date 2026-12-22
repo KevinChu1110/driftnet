@@ -3,8 +3,15 @@ const $ = (id) => document.getElementById(id);
 
 document.documentElement.lang = chrome.i18n.getUILanguage();
 
-for (const [id, key] of [["title", "settingsTitle"], ["serverLabel", "serverUrl"], ["serverHint", "serverHint"],
-  ["tokenLabel", "token"], ["save", "save"], ["privacy", "privacy"]]) $(id).textContent = t(key);
+for (const [id, key] of [
+  ["title", "settingsTitle"],
+  ["serverLabel", "serverUrl"],
+  ["serverHint", "serverHint"],
+  ["tokenLabel", "token"],
+  ["save", "save"],
+  ["privacy", "privacy"],
+])
+  $(id).textContent = t(key);
 
 const saved = await chrome.storage.local.get(["serverUrl", "token"]);
 $("serverUrl").value = saved.serverUrl ?? "http://localhost:8787";

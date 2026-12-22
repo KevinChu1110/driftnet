@@ -8,7 +8,10 @@ import type { Store } from "./store.ts";
  */
 function secretOf(store: Store): string {
   let s = store.getState("pack_secret");
-  if (!s) { s = randomBytes(32).toString("base64url"); store.setState("pack_secret", s); }
+  if (!s) {
+    s = randomBytes(32).toString("base64url");
+    store.setState("pack_secret", s);
+  }
   return s;
 }
 
@@ -16,7 +19,8 @@ export const signLink = (store: Store, subject: string): string => createHmac("s
 
 export function linkSigOk(store: Store, subject: string, sig: string | null | undefined): boolean {
   if (!sig) return false;
-  const want = Buffer.from(signLink(store, subject)), got = Buffer.from(sig);
+  const want = Buffer.from(signLink(store, subject)),
+    got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }
 

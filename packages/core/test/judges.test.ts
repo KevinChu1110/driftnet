@@ -29,7 +29,9 @@ kind:paper -> coding
 `);
   assert.equal(rules.length, 5);
   assert.deepEqual(errors, ['line 8: expected "pattern -> folder"', 'line 9: unknown kind "paper" (use repo, product, video, article, post, other)']);
-  const j = new RulesJudge({ rules: "github.com/* -> coding\nyoutube.com -> Videos\ncontains:sourdough -> cooking\n*.example.org/blog -> cooking\nkind:video -> videos\nmissing.test -> deleted-folder" });
+  const j = new RulesJudge({
+    rules: "github.com/* -> coding\nyoutube.com -> Videos\ncontains:sourdough -> cooking\n*.example.org/blog -> cooking\nkind:video -> videos\nmissing.test -> deleted-folder",
+  });
   const cat = async (d: Digest) => (await j.judge(d, undefined, cats))?.judgement.category;
   assert.equal(await cat(digest("https://github.com/a/b")), "coding");
   assert.equal(await cat(digest("https://www.youtube.com/watch?v=1")), "videos");
@@ -105,10 +107,16 @@ test("Jev: the endpoint is a constructor option", async () => {
   const urls: string[] = [];
   const fake = async (u: string | URL) => {
     urls.push(String(u));
-    return new Response(JSON.stringify({ answers: {
-      ai_tool: { type: "noul", noul: 0.9 }, category: { type: "choice", choice: "coding", confidence: 0.9 },
-      kind: { type: "choice", choice: "repo", confidence: 0.9 }, worth: { type: "score", score: 2 },
-    } }));
+    return new Response(
+      JSON.stringify({
+        answers: {
+          ai_tool: { type: "noul", noul: 0.9 },
+          category: { type: "choice", choice: "coding", confidence: 0.9 },
+          kind: { type: "choice", choice: "repo", confidence: 0.9 },
+          worth: { type: "score", score: 2 },
+        },
+      }),
+    );
   };
   const r1 = await new JevJudge("k", 1000, "https://jev.example.test/x", fake).judge(digest("https://github.com/a/b"), undefined, cats);
   assert.equal(r1?.judgement.category, "coding");
@@ -120,11 +128,14 @@ test("plugins: { extractors, providers, judges } register; old shapes keep worki
   const home = tmp();
   const dir = join(home, "plugins");
   mkdirSync(dir);
-  writeFileSync(join(dir, "a.mjs"), `export default {
+  writeFileSync(
+    join(dir, "a.mjs"),
+    `export default {
     providers: { plugprov: (env) => ({ label: "plug:" + env.DRIFTNET_LLM_MODEL, complete: async () => ({}) }) },
     judges: { plugjudge: () => ({ name: "plugjudge", judge: async () => null }) },
     extractors: [{ name: "plug-ex", matches: () => false, extract: async () => null }],
-  };`);
+  };`,
+  );
   writeFileSync(join(dir, "b.mjs"), `export const judges = { named: () => ({ name: "named", judge: async () => null }) };`);
   writeFileSync(join(dir, "c.mjs"), `export default () => ({ judges: { fromfn: () => undefined } });`);
   writeFileSync(join(dir, "empty.mjs"), `export default {};`);
@@ -140,8 +151,13 @@ test("plugins: { extractors, providers, judges } register; old shapes keep worki
     console.warn = warn;
   }
   assert.deepEqual(loaded, [
-    "plug-ex (a.mjs)", "provider plugprov (a.mjs)", "judge plugjudge (a.mjs)",
-    "judge named (b.mjs)", "judge fromfn (c.mjs)", "hackernews (hn.mjs)", "judge rainbow (rainbow.mjs)",
+    "plug-ex (a.mjs)",
+    "provider plugprov (a.mjs)",
+    "judge plugjudge (a.mjs)",
+    "judge named (b.mjs)",
+    "judge fromfn (c.mjs)",
+    "hackernews (hn.mjs)",
+    "judge rainbow (rainbow.mjs)",
   ]); // load order is by file name: a, b, c, hn, rainbow
   assert.match(warned.join("\n"), /empty\.mjs not loaded: nothing to load/);
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "plugprov", DRIFTNET_LLM_MODEL: "m" })?.label, "plug:m");

@@ -17,9 +17,7 @@ export interface AnthropicOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-export type AnthropicContentBlock =
-  | { type: "image"; source: { type: "base64"; media_type: string; data: string } }
-  | { type: "text"; text: string };
+export type AnthropicContentBlock = { type: "image"; source: { type: "base64"; media_type: string; data: string } } | { type: "text"; text: string };
 
 interface MessagesResponse {
   stop_reason?: string | null;

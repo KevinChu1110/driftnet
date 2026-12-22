@@ -8,7 +8,14 @@ import { LATEST_VERSION, migrate, MigrationError, schemaVersion } from "../src/m
 import { Store } from "../src/store.ts";
 
 const tmp = () => join(mkdtempSync(join(tmpdir(), "dn-mig-")), "sub", "d.db");
-const version = (path: string) => { const d = new DatabaseSync(path); try { return schemaVersion(d); } finally { d.close(); } };
+const version = (path: string) => {
+  const d = new DatabaseSync(path);
+  try {
+    return schemaVersion(d);
+  } finally {
+    d.close();
+  }
+};
 
 // The 0.7.0 store, before any column was added later: what an old database looks like on disk.
 const OLD_SCHEMA = `
@@ -56,7 +63,11 @@ test("a pre-versioning database is caught up and stamped without losing data, af
   assert.equal(store.folders().find((f) => f.id === "news")!.builtin, true);
   assert.equal(store.folders().find((f) => f.id === "mine")!.builtin, false);
   assert.equal(store.setNote(1, "hello"), true, "columns added after 0.7.0 exist now");
-  assert.deepEqual(store.list({ q: "scans" }).map((i) => i.id), [1], "old rows are searchable after the backfill");
+  assert.deepEqual(
+    store.list({ q: "scans" }).map((i) => i.id),
+    [1],
+    "old rows are searchable after the backfill",
+  );
   // Second open: nothing pending, nothing changes.
   new Store(dir);
   assert.equal(version(dir), LATEST_VERSION);
@@ -67,8 +78,15 @@ test("migration 6 rebuilds a v5 search index with folder names, must-see and the
   const s = new Store(path);
   s.seedFolders({ "coding-agent": "c", other: "o" });
   const judgement = { isAiTool: 1, category: "coding-agent", kind: "repo" as const, worth: "must-see" as const, engine: "jev" as const, confidence: 1 };
-  const id = s.upsert({ url: "https://m6.test/a", aliases: [], title: "Aider", judgement, flags: [], source: "s",
-    summary: { name: "Aider", oneLiner: "design helper in the terminal", highlights: [], useCases: [], tags: [], primaryUrl: "https://m6.test/a" } }).id;
+  const id = s.upsert({
+    url: "https://m6.test/a",
+    aliases: [],
+    title: "Aider",
+    judgement,
+    flags: [],
+    source: "s",
+    summary: { name: "Aider", oneLiner: "design helper in the terminal", highlights: [], useCases: [], tags: [], primaryUrl: "https://m6.test/a" },
+  }).id;
   // What a 0.11 (schema 5) database holds: the 11-column index and no word table.
   const raw = new DatabaseSync(path);
   raw.exec(`DROP TABLE item_fts; DROP TABLE item_words_vocab; DROP TABLE item_words;
@@ -80,20 +98,46 @@ test("migration 6 rebuilds a v5 search index with folder names, must-see and the
   const store = new Store(path);
   assert.equal(version(path), LATEST_VERSION);
   assert.equal(existsSync(`${path}.bak-v5`), true, "backed up before the index is rebuilt");
-  assert.deepEqual(store.list({ q: "aider" }).map((i) => i.id), [id], "existing rows are still found");
-  assert.deepEqual(store.list({ q: "coding agents" }).map((i) => i.id), [id], "by the folder's label");
-  assert.deepEqual(store.list({ q: "寫程式" }).map((i) => i.id), [id], "by its zh-TW label");
-  assert.deepEqual(store.list({ q: "必看" }).map((i) => i.id), [id]);
+  assert.deepEqual(
+    store.list({ q: "aider" }).map((i) => i.id),
+    [id],
+    "existing rows are still found",
+  );
+  assert.deepEqual(
+    store.list({ q: "coding agents" }).map((i) => i.id),
+    [id],
+    "by the folder's label",
+  );
+  assert.deepEqual(
+    store.list({ q: "寫程式" }).map((i) => i.id),
+    [id],
+    "by its zh-TW label",
+  );
+  assert.deepEqual(
+    store.list({ q: "必看" }).map((i) => i.id),
+    [id],
+  );
   const out: { corrected?: string } = {};
-  assert.deepEqual(store.list({ q: "desgin" }, out).map((i) => i.id), [id], "the vocabulary is filled");
+  assert.deepEqual(
+    store.list({ q: "desgin" }, out).map((i) => i.id),
+    [id],
+    "the vocabulary is filled",
+  );
   assert.equal(out.corrected, "design");
 });
 
 test("migration 9 rebuilds a v8 CJK vocabulary up to 12 characters", () => {
   const path = tmp();
   const s = new Store(path);
-  const id = s.upsert({ url: "https://m9.test/a", aliases: [], title: "中文全文搜尋引擎優化指南", judgement: { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 }, flags: [], source: "s",
-    summary: { name: "中文全文搜尋引擎優化指南", oneLiner: "中文全文搜尋引擎優化指南", highlights: [], useCases: [], tags: [], primaryUrl: "https://m9.test/a" } }).id;
+  const id = s.upsert({
+    url: "https://m9.test/a",
+    aliases: [],
+    title: "中文全文搜尋引擎優化指南",
+    judgement: { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 },
+    flags: [],
+    source: "s",
+    summary: { name: "中文全文搜尋引擎優化指南", oneLiner: "中文全文搜尋引擎優化指南", highlights: [], useCases: [], tags: [], primaryUrl: "https://m9.test/a" },
+  }).id;
   // What a schema-8 database holds: the CJK vocabulary stops at 8 characters.
   const raw = new DatabaseSync(path);
   raw.exec(`DELETE FROM item_cjk WHERE length(term) > 8; PRAGMA user_version = 8`);
@@ -103,7 +147,10 @@ test("migration 9 rebuilds a v8 CJK vocabulary up to 12 characters", () => {
   const store = new Store(path);
   assert.equal(version(path), LATEST_VERSION);
   const out2: { corrected?: string } = {};
-  assert.deepEqual(store.list({ q: "中文全文搜尋引擎優話指南" }, out2).map((i) => i.id), [id]);
+  assert.deepEqual(
+    store.list({ q: "中文全文搜尋引擎優話指南" }, out2).map((i) => i.id),
+    [id],
+  );
   assert.equal(out2.corrected, "中文全文搜尋引擎優化指南");
 });
 
@@ -123,9 +170,19 @@ test("a failing migration rolls back, leaves the version, and reports clearly", 
   const before = schemaVersion(db);
   const migrations = [
     { version: before, description: "known", up() {} },
-    { version: before + 1, description: "boom", up(d: DatabaseSync) { d.exec("CREATE TABLE half_done (x)"); throw new Error("bad data"); } },
+    {
+      version: before + 1,
+      description: "boom",
+      up(d: DatabaseSync) {
+        d.exec("CREATE TABLE half_done (x)");
+        throw new Error("bad data");
+      },
+    },
   ];
-  assert.throws(() => migrate(db, { path, migrations }), (e: unknown) => e instanceof MigrationError && /migration \d+ \(boom\) failed and was rolled back: bad data/.test(e.message));
+  assert.throws(
+    () => migrate(db, { path, migrations }),
+    (e: unknown) => e instanceof MigrationError && /migration \d+ \(boom\) failed and was rolled back: bad data/.test(e.message),
+  );
   assert.equal(schemaVersion(db), before);
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'half_done'").get(), undefined);
   assert.equal(existsSync(`${path}.bak-v${before}`), true);
@@ -135,7 +192,14 @@ test("a failing migration rolls back, leaves the version, and reports clearly", 
 test("later migrations apply in order inside their own transaction", () => {
   const db = new DatabaseSync(":memory:");
   const seen: number[] = [];
-  const migrations = [1, 2, 3].map((version) => ({ version, description: `m${version}`, up(d: DatabaseSync) { seen.push(version); d.exec(`CREATE TABLE t${version} (x)`); } }));
+  const migrations = [1, 2, 3].map((version) => ({
+    version,
+    description: `m${version}`,
+    up(d: DatabaseSync) {
+      seen.push(version);
+      d.exec(`CREATE TABLE t${version} (x)`);
+    },
+  }));
   migrate(db, { migrations });
   assert.deepEqual(seen, [1, 2, 3]);
   assert.equal(schemaVersion(db), 3);

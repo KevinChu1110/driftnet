@@ -26,13 +26,19 @@ Some text and a fenced one:
 
 test("README images: relative paths resolved, badges/svg/tiny/code skipped, order kept", () => {
   const m = readmeImages(README, "o", "r", "main");
-  assert.deepEqual(m.map((x) => x.url), [
-    "https://raw.githubusercontent.com/o/r/main/docs/demo.gif",
-    "https://raw.githubusercontent.com/o/r/main/assets/ui.png",
-    "https://user-images.githubusercontent.com/1/abc.png",
-    "https://github.com/o/r/raw/main/shot.jpg",
-  ]);
-  assert.deepEqual(m.map((x) => x.kind), ["gif", "image", "image", "image"]);
+  assert.deepEqual(
+    m.map((x) => x.url),
+    [
+      "https://raw.githubusercontent.com/o/r/main/docs/demo.gif",
+      "https://raw.githubusercontent.com/o/r/main/assets/ui.png",
+      "https://user-images.githubusercontent.com/1/abc.png",
+      "https://github.com/o/r/raw/main/shot.jpg",
+    ],
+  );
+  assert.deepEqual(
+    m.map((x) => x.kind),
+    ["gif", "image", "image", "image"],
+  );
   assert.equal(m[0]!.alt, "demo");
 });
 
@@ -61,7 +67,10 @@ test("web pages: og:image (made absolute) first, then large body pictures", asyn
   try {
     const d = await extractWeb(`http://127.0.0.1:${port}/post`);
     const base = `http://127.0.0.1:${port}`;
-    assert.deepEqual(d?.media?.map((m) => m.url), [`${base}/cover.png`, `${base}/fig1.jpg`, `${base}/fig2.gif`]);
+    assert.deepEqual(
+      d?.media?.map((m) => m.url),
+      [`${base}/cover.png`, `${base}/fig1.jpg`, `${base}/fig2.gif`],
+    );
     assert.equal(d?.media?.[2]?.kind, "gif");
   } finally {
     server.close();

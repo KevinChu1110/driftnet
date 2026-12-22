@@ -58,10 +58,18 @@ export function startCloudTelegram(opts: CloudTelegramOptions): CloudTelegram {
   /** One chat's messages in order; different chats at once (one slow summary mustn't hold up everyone). */
   const queues = new Map<string, Promise<void>>();
 
-  const wait = (ms: number) => new Promise<void>((r) => {
-    const t = setTimeout(r, ms);
-    abort.signal.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true });
-  });
+  const wait = (ms: number) =>
+    new Promise<void>((r) => {
+      const t = setTimeout(r, ms);
+      abort.signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(t);
+          r();
+        },
+        { once: true },
+      );
+    });
 
   /** Runs `fn` in the chat owner's catalogue; nothing when the chat isn't linked. */
   async function inOwner<T>(owner: User, fn: (t: Awaited<ReturnType<TenantPool["get"]>>) => Promise<T>): Promise<T | undefined> {
@@ -75,8 +83,7 @@ export function startCloudTelegram(opts: CloudTelegramOptions): CloudTelegram {
     }
   }
 
-  const titleOf = (chat: any): string =>
-    String(chat?.title ?? (chat?.username ? `@${chat.username}` : [chat?.first_name, chat?.last_name].filter(Boolean).join(" ")) ?? "");
+  const titleOf = (chat: any): string => String(chat?.title ?? (chat?.username ? `@${chat.username}` : [chat?.first_name, chat?.last_name].filter(Boolean).join(" ")) ?? "");
 
   async function isChatAdmin(chatId: string, userId: number | undefined): Promise<boolean> {
     if (!userId) return false;
@@ -177,11 +184,11 @@ export function startCloudTelegram(opts: CloudTelegramOptions): CloudTelegram {
       else if (u.message_reaction) await onReaction(u.message_reaction);
       else if (u.my_chat_member) onMembership(u.my_chat_member);
     };
-    const next = (queues.get(key) ?? Promise.resolve())
-      .then(job)
-      .catch((err) => console.warn("[cloud telegram] update", u.update_id, (err as Error).message));
+    const next = (queues.get(key) ?? Promise.resolve()).then(job).catch((err) => console.warn("[cloud telegram] update", u.update_id, (err as Error).message));
     queues.set(key, next);
-    void next.finally(() => { if (queues.get(key) === next) queues.delete(key); });
+    void next.finally(() => {
+      if (queues.get(key) === next) queues.delete(key);
+    });
   }
 
   (async () => {
@@ -216,7 +223,12 @@ export function startCloudTelegram(opts: CloudTelegramOptions): CloudTelegram {
   })();
 
   return {
-    get username() { return username; },
-    stop() { running = false; abort.abort(); },
+    get username() {
+      return username;
+    },
+    stop() {
+      running = false;
+      abort.abort();
+    },
   };
 }

@@ -21,7 +21,10 @@ test("bulk move, then undo, puts every card back exactly", () => {
   assert.equal(r.body.previous, undefined, "the snapshot stays on the server");
   assert.equal(store.folders().find((f) => f.id === "coding")!.uses, 3);
   assert.equal(bulkUndo(store, { undo: r.body.undo }).status, 200);
-  assert.deepEqual(ids.map((id) => store.get(id)!.category), ["news", "news", "news"]);
+  assert.deepEqual(
+    ids.map((id) => store.get(id)!.category),
+    ["news", "news", "news"],
+  );
   assert.equal(store.folders().find((f) => f.id === "coding")!.uses, 0, "undo takes the count back down");
   assert.equal(bulkUndo(store, { undo: r.body.undo }).status, 404, "one-shot");
 });

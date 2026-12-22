@@ -10,14 +10,27 @@ import { createEmbedder, isLocalUrl, normalize, type Embedder } from "../src/llm
 
 const j = { isAiTool: 1, category: "coding", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string, extra: Record<string, unknown> = {}) => ({
-  name, oneLiner: `${name} one-liner`, highlights: [], useCases: [], tags: [], primaryUrl: "https://x.test", category: "coding", worth: "normal" as const, ...extra,
+  name,
+  oneLiner: `${name} one-liner`,
+  highlights: [],
+  useCases: [],
+  tags: [],
+  primaryUrl: "https://x.test",
+  category: "coding",
+  worth: "normal" as const,
+  ...extra,
 });
 function add(store: Store, url: string, title: string, summary: ReturnType<typeof sum> | null, category = "coding") {
   return store.upsert({ url, aliases: [], title, judgement: { ...j, category }, summary, flags: [], source: "s" });
 }
 
 /** Deterministic "meaning": each concept is one axis, a text's vector counts its concept words. No network. */
-const CONCEPTS = [["oauth", "login", "sso", "auth", "signin"], ["pdf", "markdown", "convert"], ["video", "reel", "caption"], ["database", "sql", "sqlite"]];
+const CONCEPTS = [
+  ["oauth", "login", "sso", "auth", "signin"],
+  ["pdf", "markdown", "convert"],
+  ["video", "reel", "caption"],
+  ["database", "sql", "sqlite"],
+];
 function vec(text: string): Float32Array {
   const t = text.toLowerCase();
   const v = CONCEPTS.map((words) => words.reduce((n, w) => n + t.split(w).length - 1, 0));
@@ -25,7 +38,9 @@ function vec(text: string): Float32Array {
 }
 function fake(o: { model?: string; local?: boolean; calls?: { texts: string[]; kind: string }[]; fail?: () => boolean; hang?: boolean } = {}): Embedder {
   return {
-    label: `fake:${o.model ?? "m1"}`, model: o.model ?? "m1", local: o.local ?? true,
+    label: `fake:${o.model ?? "m1"}`,
+    model: o.model ?? "m1",
+    local: o.local ?? true,
     async embed(texts, kind) {
       o.calls?.push({ texts, kind });
       if (o.hang) return new Promise<never>(() => {});
@@ -82,7 +97,10 @@ test("filters, paging and the total stay consistent in hybrid mode", async () =>
   await sem.idle();
   const q = (await sem.queryVec("login"))!;
   const out: { total?: number } = {};
-  assert.deepEqual(store.list({ q: "login", semantic: q, category: "coding" }, out).map((i) => i.category), ["coding", "coding"]);
+  assert.deepEqual(
+    store.list({ q: "login", semantic: q, category: "coding" }, out).map((i) => i.category),
+    ["coding", "coding"],
+  );
   assert.equal(out.total, 2);
   const p1 = store.list({ q: "login", semantic: q, limit: 2, offset: 0 }, out).map((i) => i.id);
   const p2 = store.list({ q: "login", semantic: q, limit: 2, offset: 2 }, out).map((i) => i.id);
@@ -137,9 +155,11 @@ test("query embeddings are cached (LRU)", async () => {
   sem.use(fake({ calls }));
   await sem.idle();
   const n = () => calls.filter((c) => c.kind === "query").length;
-  await sem.queryVec("login"); await sem.queryVec("Login "); // same after trim/lowercase
+  await sem.queryVec("login");
+  await sem.queryVec("Login "); // same after trim/lowercase
   assert.equal(n(), 1);
-  await sem.queryVec("pdf"); await sem.queryVec("sqlite"); // evicts "login"
+  await sem.queryVec("pdf");
+  await sem.queryVec("sqlite"); // evicts "login"
   await sem.queryVec("login");
   assert.equal(n(), 4);
 });
@@ -161,7 +181,10 @@ test("vectors are recomputed when the summary text changes and not otherwise", a
   await sem.idle();
   assert.equal(calls.length, 2);
   assert.notEqual(store.vectors.meta(a.id)!.hash, before);
-  assert.deepEqual([...store.vectors.vectorOf(a.id)!].map((x) => +x.toFixed(3)), [...vec(embedText(store.get(a.id)!, { includeNote: true }))].map((x) => +x.toFixed(3)));
+  assert.deepEqual(
+    [...store.vectors.vectorOf(a.id)!].map((x) => +x.toFixed(3)),
+    [...vec(embedText(store.get(a.id)!, { includeNote: true }))].map((x) => +x.toFixed(3)),
+  );
 });
 
 test("items added after startup are embedded in the background, batched, one request at a time", async () => {
@@ -211,7 +234,17 @@ test("private notes and chat text never reach a cloud embedder; a local one may 
     assert.ok(!sent.includes("https://"), "only the host, not the full URL");
     assert.ok(sent.length <= 400, "tiny input");
     // a note written later on a cloud embedder: still not sent
-    if (!local) { calls.length = 0; store.setNote(a.id, "another private note"); await sem.idle(); assert.ok(!calls.flatMap((c) => c.texts).join("").includes("another private")); }
+    if (!local) {
+      calls.length = 0;
+      store.setNote(a.id, "another private note");
+      await sem.idle();
+      assert.ok(
+        !calls
+          .flatMap((c) => c.texts)
+          .join("")
+          .includes("another private"),
+      );
+    }
   }
 });
 
@@ -251,7 +284,9 @@ test("migration 4 creates the vector table and is the latest schema version here
   try {
     assert.ok((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version >= 4);
     assert.deepEqual((db.prepare("PRAGMA table_info(item_vec)").all() as { name: string }[]).map((c) => c.name).sort(), ["dim", "hash", "item_id", "model", "updated_at", "vec"]);
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 });
 
 test("embedding providers: request shapes, keys only in headers, same-vendor key reuse", async () => {
@@ -260,7 +295,13 @@ test("embedding providers: request shapes, keys only in headers, same-vendor key
     seen.push({ url, headers: init.headers as Record<string, string>, body: init.body ? JSON.parse(init.body as string) : undefined });
     if (url.endsWith("/api/tags")) return Response.json({ models: [{ name: "nomic-embed-text:latest" }] });
     if (url.endsWith("/api/embed")) return Response.json({ embeddings: [[3, 4]] });
-    if (url.endsWith("/embeddings")) return Response.json({ data: [{ index: 1, embedding: [0, 2] }, { index: 0, embedding: [2, 0] }] });
+    if (url.endsWith("/embeddings"))
+      return Response.json({
+        data: [
+          { index: 1, embedding: [0, 2] },
+          { index: 0, embedding: [2, 0] },
+        ],
+      });
     return Response.json({ embeddings: [{ values: [1, 0] }] });
   };
   // openai with its own key
@@ -285,7 +326,10 @@ test("embedding providers: request shapes, keys only in headers, same-vendor key
   assert.equal(seen.at(-1)!.headers.authorization, undefined);
   assert.match(seen.at(-1)!.body.input[0], /^search_query: /, "nomic prompt prefix only for nomic models");
   const o4 = (await createEmbedder({ DRIFTNET_EMBED_PROVIDER: "ollama" }, { fetch: stub }))!;
-  assert.deepEqual([...(await o4.embed(["a"], "document"))[0]!].map((x) => +x.toFixed(1)), [0.6, 0.8]);
+  assert.deepEqual(
+    [...(await o4.embed(["a"], "document"))[0]!].map((x) => +x.toFixed(1)),
+    [0.6, 0.8],
+  );
   assert.equal(seen.at(-1)!.url, "http://127.0.0.1:11434/api/embed");
   assert.match(seen.at(-1)!.body.input[0], /^search_document: /);
   // gemini: key in a header, never in the URL
@@ -301,7 +345,9 @@ test("embedding providers: request shapes, keys only in headers, same-vendor key
 test("auto mode turns on only for a local Ollama that has the model; off means off", async () => {
   const has = async (url: string) => (url.endsWith("/api/tags") ? Response.json({ models: [{ name: "nomic-embed-text:latest" }] }) : new Response("", { status: 404 }));
   const hasNot = async () => Response.json({ models: [{ name: "llama3" }] });
-  const down = async () => { throw new Error("ECONNREFUSED"); };
+  const down = async () => {
+    throw new Error("ECONNREFUSED");
+  };
   assert.equal((await createEmbedder({}, { fetch: has }))?.label, "ollama:nomic-embed-text");
   assert.equal(await createEmbedder({}, { fetch: hasNot }), undefined);
   assert.equal(await createEmbedder({}, { fetch: down }), undefined);
@@ -313,7 +359,7 @@ test("auto mode turns on only for a local Ollama that has the model; off means o
 
 test("benchmark: search latency with 2,000 and 10,000 embedded items", { skip: process.env.DRIFTNET_BENCH !== "1" }, async () => {
   const DIM = 768;
-  const rnd = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const rnd = (seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
   const rows: Record<number, { ms: number; keywordMs: number; tot: number }> = {};
   for (const n of [2000, 10000]) {
     const dir = mkdtempSync(join(tmpdir(), "driftnet-bench-"));
@@ -328,25 +374,47 @@ test("benchmark: search latency with 2,000 and 10,000 embedded items", { skip: p
       }
     });
     const r2 = rnd(11);
-    store.transaction(() => { for (let i = 1; i <= n; i++) store.vectors.put(i, "bench", "h", normalize(Array.from({ length: DIM }, () => r2() - 0.5))); });
+    store.transaction(() => {
+      for (let i = 1; i <= n; i++) store.vectors.put(i, "bench", "h", normalize(Array.from({ length: DIM }, () => r2() - 0.5)));
+    });
     // Reopen the file: a cold start, as after a restart (vectors must be read back from the BLOBs).
     store = new Store(file);
-    const cold = performance.now(); store.vectors.setModel("bench"); store.vectors.count();
+    const cold = performance.now();
+    store.vectors.setModel("bench");
+    store.vectors.count();
     const coldMs = performance.now() - cold;
     const q = normalize(Array.from({ length: DIM }, () => r2() - 0.5));
-    const time = (fn: () => void, reps = 20) => { fn(); const t0 = performance.now(); for (let k = 0; k < reps; k++) fn(); return (performance.now() - t0) / reps; };
+    const time = (fn: () => void, reps = 20) => {
+      fn();
+      const t0 = performance.now();
+      for (let k = 0; k < reps; k++) fn();
+      return (performance.now() - t0) / reps;
+    };
     const tot: { total?: number } = {};
     const keywordMs = time(() => store.list({ q: "oauth agent" }));
     const ms = time(() => store.list({ q: "oauth agent", semantic: { vec: q, floor: 0.0 } }, tot));
     rows[n] = { ms, keywordMs, tot: tot.total ?? 0 };
-    console.log(`bench ${n}: keyword ${keywordMs.toFixed(2)} ms, hybrid ${ms.toFixed(2)} ms (total ${tot.total}), cold vector load ${coldMs.toFixed(1)} ms, related ${time(() => store.related(5, 5)).toFixed(2)} ms`);
+    console.log(
+      `bench ${n}: keyword ${keywordMs.toFixed(2)} ms, hybrid ${ms.toFixed(2)} ms (total ${tot.total}), cold vector load ${coldMs.toFixed(1)} ms, related ${time(() => store.related(5, 5)).toFixed(2)} ms`,
+    );
   }
   assert.ok(rows[10000]!.ms < 250);
 });
 
 test("isLocalUrl: exactly this machine, never a look-alike host", () => {
   for (const u of ["http://localhost:11434", "http://127.0.0.1:11434/v1", "http://127.1.2.3", "http://[::1]:8080", "http://LOCALHOST"]) assert.equal(isLocalUrl(u), true, u);
-  for (const u of ["http://127.0.0.1.evil.com", "http://127.0.0.1.evil.com:11434/v1", "http://localhost.evil.com", "http://127.0.0.256", "http://127.evil.com", "http://10.0.0.1", "http://[::2]", "not a url", ""]) assert.equal(isLocalUrl(u), false, u);
+  for (const u of [
+    "http://127.0.0.1.evil.com",
+    "http://127.0.0.1.evil.com:11434/v1",
+    "http://localhost.evil.com",
+    "http://127.0.0.256",
+    "http://127.evil.com",
+    "http://10.0.0.1",
+    "http://[::2]",
+    "not a url",
+    "",
+  ])
+    assert.equal(isLocalUrl(u), false, u);
 });
 
 test("changing only the API key (same provider, model and URL) builds a fresh embedder", async () => {
@@ -387,7 +455,10 @@ test("query embeddings are rate limited (token bucket) and identical in-flight q
   // distinct queries drain the bucket (2 left), then search is keyword-only (null)
   const got = [];
   for (const q of ["sso one", "sso two", "sso three", "sso four"]) got.push(await sem.queryVec(q));
-  assert.deepEqual(got.map((r) => r !== null), [true, true, false, false]);
+  assert.deepEqual(
+    got.map((r) => r !== null),
+    [true, true, false, false],
+  );
   assert.equal(queries(), 3);
   assert.notEqual(await sem.queryVec("login"), null, "a cached query still costs no token");
   assert.equal(queries(), 3);
@@ -397,14 +468,28 @@ test("nearest keeps only the best few while scanning, same order as sorting ever
   const store = new Store(":memory:");
   const sem = new Semantic(store);
   sem.use(fake());
-  const r = ((seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32))(3);
-  store.transaction(() => { for (let i = 1; i <= 60; i++) { add(store, `https://n.test/${i}`, `t${i}`, null); store.vectors.put(i, "m1", "h", normalize([i % 3, i % 5 === 0 ? 1 : 0, r() < 0.5 ? 0 : 1, 1])); } });
+  const r = (
+    (seed) => () =>
+      (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
+  )(3);
+  store.transaction(() => {
+    for (let i = 1; i <= 60; i++) {
+      add(store, `https://n.test/${i}`, `t${i}`, null);
+      store.vectors.put(i, "m1", "h", normalize([i % 3, i % 5 === 0 ? 1 : 0, r() < 0.5 ? 0 : 1, 1]));
+    }
+  });
   const q = normalize([1, 0, 1, 1]);
   const all = store.vectors.nearest(q, { floor: -1, max: 1000 });
   assert.equal(all.length, 60);
-  assert.deepEqual(all.map((h) => h.id), [...all].sort((a, b) => b.sim - a.sim || a.id - b.id).map((h) => h.id));
+  assert.deepEqual(
+    all.map((h) => h.id),
+    [...all].sort((a, b) => b.sim - a.sim || a.id - b.id).map((h) => h.id),
+  );
   for (const k of [1, 5, 17]) assert.deepEqual(store.vectors.nearest(q, { floor: -1, max: k }), all.slice(0, k));
-  assert.deepEqual(store.vectors.nearest(q, { floor: -1, max: 5, exclude: all[0]!.id, allowed: new Set(all.map((h) => h.id)) }).map((h) => h.id), all.slice(1, 6).map((h) => h.id));
+  assert.deepEqual(
+    store.vectors.nearest(q, { floor: -1, max: 5, exclude: all[0]!.id, allowed: new Set(all.map((h) => h.id)) }).map((h) => h.id),
+    all.slice(1, 6).map((h) => h.id),
+  );
 });
 
 test("hybrid and related still exclude trashed and flagged cards when they crowd the nearest list", async () => {
@@ -413,8 +498,10 @@ test("hybrid and related still exclude trashed and flagged cards when they crowd
   store.transaction(() => {
     // 250 trashed or flagged cards that are closer to "login" than any live card
     for (let i = 0; i < 250; i++) {
-      const it = i % 2 ? add(store, `https://c.test/t${i}`, `t${i}`, sum(`Trashed ${i}`, { oneLiner: "oauth login" }))
-        : store.upsert({ url: `https://c.test/f${i}`, aliases: [], title: `f${i}`, judgement: j, summary: sum(`Flagged ${i}`, { oneLiner: "oauth login" }), flags: ["injection"], source: "s" });
+      const it =
+        i % 2
+          ? add(store, `https://c.test/t${i}`, `t${i}`, sum(`Trashed ${i}`, { oneLiner: "oauth login" }))
+          : store.upsert({ url: `https://c.test/f${i}`, aliases: [], title: `f${i}`, judgement: j, summary: sum(`Flagged ${i}`, { oneLiner: "oauth login" }), flags: ["injection"], source: "s" });
       if (i % 2) store.setTrashed(it.id, true);
     }
     for (let i = 0; i < 6; i++) live.push(add(store, `https://c.test/l${i}`, `l${i}`, sum(`Live ${i}`, { oneLiner: "sso and pdf" })).id);
@@ -422,9 +509,18 @@ test("hybrid and related still exclude trashed and flagged cards when they crowd
   sem.use(embedder);
   await sem.idle();
   const q = (await sem.queryVec("login"))!;
-  assert.deepEqual(ids(store, "login", q).sort((a, b) => a - b), [...live].sort((a, b) => a - b));
+  assert.deepEqual(
+    ids(store, "login", q).sort((a, b) => a - b),
+    [...live].sort((a, b) => a - b),
+  );
   const out: { total?: number } = {};
   store.list({ q: "login", semantic: q }, out);
   assert.equal(out.total, 6);
-  assert.deepEqual(store.related(live[0]!, 10).map((r) => r.id).sort((a, b) => a - b), live.slice(1).sort((a, b) => a - b));
+  assert.deepEqual(
+    store
+      .related(live[0]!, 10)
+      .map((r) => r.id)
+      .sort((a, b) => a - b),
+    live.slice(1).sort((a, b) => a - b),
+  );
 });

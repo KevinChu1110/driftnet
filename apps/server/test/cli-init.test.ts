@@ -12,11 +12,19 @@ const TOKEN = "dnt_secret_token_123";
 
 function setup(opts: { claude?: "none" | "fresh" | "exists"; tty?: boolean; answer?: boolean; platform?: NodeJS.Platform; env?: Record<string, string> } = {}) {
   const home = mkdtempSync(join(tmpdir(), "driftnet-init-"));
-  const out: string[] = [], err: string[] = [], calls: string[][] = [];
+  const out: string[] = [],
+    err: string[] = [],
+    calls: string[][] = [];
   const ctx: InitCtx = {
     env: { HOME: home, DRIFTNET_HOME: join(home, ".driftnet"), ...opts.env },
-    out: (s) => out.push(s), err: (s) => err.push(s), writeBytes: () => {}, fetch,
-    isTTY: opts.tty ?? false, confirm: async () => opts.answer ?? true, open: () => {}, sleep: async () => {},
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    writeBytes: () => {},
+    fetch,
+    isTTY: opts.tty ?? false,
+    confirm: async () => opts.answer ?? true,
+    open: () => {},
+    sleep: async () => {},
     platform: opts.platform ?? "darwin",
     skillSource: join(ROOT, "skills", "driftnet", "SKILL.md"),
     run: async (cmd, args): Promise<RunResult> => {
@@ -166,8 +174,21 @@ test("init: Claude Code remote args, existing entry untouched, token scrubbed fr
   const t = setup({ claude: "fresh" });
   assert.equal(await t.run("--yes", "--client", "claude-code", "--remote", "https://dn.example.com", "--token", TOKEN), 0);
   const add = t.calls.find((c) => c[2] === "add")!;
-  assert.deepEqual(add, ["claude", "mcp", "add", "--transport", "http", "driftnet", "https://dn.example.com/mcp", "--scope", "user",
-    "--header", `Authorization: Bearer ${TOKEN}`, "--header", "X-Driftnet-Agent: claude-code"]);
+  assert.deepEqual(add, [
+    "claude",
+    "mcp",
+    "add",
+    "--transport",
+    "http",
+    "driftnet",
+    "https://dn.example.com/mcp",
+    "--scope",
+    "user",
+    "--header",
+    `Authorization: Bearer ${TOKEN}`,
+    "--header",
+    "X-Driftnet-Agent: claude-code",
+  ]);
   assert.ok(!t.text().includes(TOKEN));
 
   const e = setup({ claude: "exists" });

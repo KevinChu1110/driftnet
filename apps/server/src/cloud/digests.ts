@@ -31,7 +31,11 @@ export function startDigestSweep(control: ControlDb, pool: TenantPool, tenantUrl
   const step = () => {
     if (busy) return;
     busy = true;
-    sweepDigests(control, pool, tenantUrl).catch((err) => console.warn("[cloud digest]", (err as Error).message)).finally(() => { busy = false; });
+    sweepDigests(control, pool, tenantUrl)
+      .catch((err) => console.warn("[cloud digest]", (err as Error).message))
+      .finally(() => {
+        busy = false;
+      });
   };
   const timer = setInterval(step, everyMs);
   timer.unref();

@@ -7,12 +7,7 @@ const WORTH_MARK = { skip: "🗑", low: "·", normal: "📌", "must-see": "⭐" 
  * Plain-text reply that works on every chat platform. Adapters may render richer
  * components (Slack blocks, LINE Flex, Discord embeds) from the same IngestResult.
  */
-export function renderText(
-  r: IngestResult,
-  baseUrl?: string | CardLinker,
-  t: Messages = messages(),
-  label: (folder: string) => string = (f) => categoryLabel(f, t.locale),
-): string {
+export function renderText(r: IngestResult, baseUrl?: string | CardLinker, t: Messages = messages(), label: (folder: string) => string = (f) => categoryLabel(f, t.locale)): string {
   const { item } = r;
   const s = item.summary;
   const lines = [`${WORTH_MARK[item.worth]} ${s?.name ?? item.title}｜${label(item.category)}`];
@@ -37,12 +32,7 @@ export function renderText(
  * web page; a group chat only needs to know the link was caught. Repos found
  * inside a post are named on the same line.
  */
-export function renderLink(
-  r: IngestResult,
-  baseUrl?: string | CardLinker,
-  t: Messages = messages(),
-  label: (folder: string) => string = (f) => categoryLabel(f, t.locale),
-): string {
+export function renderLink(r: IngestResult, baseUrl?: string | CardLinker, t: Messages = messages(), label: (folder: string) => string = (f) => categoryLabel(f, t.locale)): string {
   const { item } = r;
   const name = (item.summary?.name ?? item.title).slice(0, 80);
   const where = linkTo(baseUrl, item.id) ?? (item.summary?.primaryUrl || item.url);
@@ -64,7 +54,10 @@ export function renderLink(
  */
 export function cardLink(baseUrl: string, id: number, sig?: string): string {
   const u = new URL(baseUrl.replace(/\/$/, "") + (baseUrl.includes("?") ? "" : "/"));
-  if (sig) { u.searchParams.set("card", String(id)); u.searchParams.set("s", sig); }
+  if (sig) {
+    u.searchParams.set("card", String(id));
+    u.searchParams.set("s", sig);
+  }
   u.hash = `item-${id}`;
   return u.toString();
 }

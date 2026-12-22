@@ -5,17 +5,54 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { normalizeMedia } from "./media.ts";
 import type { Health, Item, Judgement, Kind, MediaRef, ShareContext, Suggestion, Summary, Worth } from "./types.ts";
 import { migrate } from "./migrations.ts";
-import { correctCjkTerm, correctMixedTerm, correctTerm, cjkDocs, folderNames, ftsMatchQuery, FTS_WEIGHTS, isCjkTerm, isMixedTerm, refreshFolderText, refreshItemFolders, reindexItem, suggestCjkTerm, suggestMixedTerm, suggestTerm, unindexItem } from "./search-index.ts";
+import {
+  correctCjkTerm,
+  correctMixedTerm,
+  correctTerm,
+  cjkDocs,
+  folderNames,
+  ftsMatchQuery,
+  FTS_WEIGHTS,
+  isCjkTerm,
+  isMixedTerm,
+  refreshFolderText,
+  refreshItemFolders,
+  reindexItem,
+  suggestCjkTerm,
+  suggestMixedTerm,
+  suggestTerm,
+  unindexItem,
+} from "./search-index.ts";
 import { VectorIndex, type Hit } from "./vectors.ts";
 import { categoryLabel, LOCALES } from "./i18n.ts";
 import { guard } from "./guard.ts";
 
 interface ItemRow {
-  id: number; url: string; title: string; kind: string; category: string; worth: string;
-  is_ai_tool: number; summary: string | null; judge_engine: string; enriched_by: string | null;
-  trashed_at: string | null; favorite: number; note: string | null; user_placed: number; suggestions: string | null; media: string | null;
-  flags: string; source: string; share_count: number; created_at: string; updated_at: string;
-  health: string | null; health_checked_at: string | null; stars: number | null; pushed_at: string | null;
+  id: number;
+  url: string;
+  title: string;
+  kind: string;
+  category: string;
+  worth: string;
+  is_ai_tool: number;
+  summary: string | null;
+  judge_engine: string;
+  enriched_by: string | null;
+  trashed_at: string | null;
+  favorite: number;
+  note: string | null;
+  user_placed: number;
+  suggestions: string | null;
+  media: string | null;
+  flags: string;
+  source: string;
+  share_count: number;
+  created_at: string;
+  updated_at: string;
+  health: string | null;
+  health_checked_at: string | null;
+  stars: number | null;
+  pushed_at: string | null;
 }
 
 export interface Reputation {
@@ -41,25 +78,47 @@ export interface Folder {
   uses: number;
 }
 
-export interface FolderRow { id: string; parent: string | null; name: string | null; description: string; position: number; builtin: number }
+export interface FolderRow {
+  id: string;
+  parent: string | null;
+  name: string | null;
+  description: string;
+  position: number;
+  builtin: number;
+}
 
 export class FolderError extends Error {}
 /** A bulk action named an item that doesn't exist; nothing was changed. */
 export class ItemError extends Error {}
 /** A history version that cannot be shown or applied; `status` is the HTTP code the route answers with. */
 export class HistoryError extends ItemError {
-  constructor(message: string, readonly status: 404 | 409 | 422) { super(message); }
+  constructor(
+    message: string,
+    readonly status: 404 | 409 | 422,
+  ) {
+    super(message);
+  }
 }
 
 /** The card fields a change can touch, grouped the way the reader thinks of them. */
 const HISTORY_GROUPS = {
-  note: ["note"], summary: ["summary"], title: ["title"], folder: ["category", "user_placed"],
-  favorite: ["favorite"], trashed: ["trashed_at"],
+  note: ["note"],
+  summary: ["summary"],
+  title: ["title"],
+  folder: ["category", "user_placed"],
+  favorite: ["favorite"],
+  trashed: ["trashed_at"],
 } as const;
 type HistoryField = keyof typeof HISTORY_GROUPS;
 export const HISTORY_KEEP = 20;
 export const HISTORY_DAYS = 180;
-export interface HistoryEntry { v: number; at: string; actor: string; fields: HistoryField[]; before: Record<string, unknown> }
+export interface HistoryEntry {
+  v: number;
+  at: string;
+  actor: string;
+  fields: HistoryField[];
+  before: Record<string, unknown>;
+}
 
 export interface ShareEvent {
   platform: string;
@@ -217,18 +276,23 @@ export class Store {
     }
     if (!fields.length) return;
     const now = new Date();
-    this.db.prepare("INSERT INTO item_history (item_id, at, actor, field_set, before) VALUES (?, ?, ?, ?, ?)")
-      .run(id, now.toISOString(), actor || "system", fields.join(","), JSON.stringify(old));
-    this.db.prepare(
-      `DELETE FROM item_history WHERE item_id = ? AND (at < ? OR id NOT IN (SELECT id FROM item_history WHERE item_id = ? ORDER BY id DESC LIMIT ${HISTORY_KEEP}))`,
-    ).run(id, new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString(), id);
+    this.db.prepare("INSERT INTO item_history (item_id, at, actor, field_set, before) VALUES (?, ?, ?, ?, ?)").run(id, now.toISOString(), actor || "system", fields.join(","), JSON.stringify(old));
+    this.db
+      .prepare(`DELETE FROM item_history WHERE item_id = ? AND (at < ? OR id NOT IN (SELECT id FROM item_history WHERE item_id = ? ORDER BY id DESC LIMIT ${HISTORY_KEEP}))`)
+      .run(id, new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString(), id);
   }
 
   /** A card's saved versions, newest first (at most 20). `v` is what {@link restoreVersion} takes. */
   history(id: number): HistoryEntry[] {
-    return (this.db.prepare("SELECT id, at, actor, field_set, before FROM item_history WHERE item_id = ? ORDER BY id DESC LIMIT ?")
-      .all(id, HISTORY_KEEP) as { id: number; at: string; actor: string; field_set: string; before: string }[])
-      .map((r) => ({ v: r.id, at: r.at, actor: r.actor, fields: r.field_set.split(",") as HistoryField[], before: JSON.parse(r.before) as Record<string, unknown> }));
+    return (
+      this.db.prepare("SELECT id, at, actor, field_set, before FROM item_history WHERE item_id = ? ORDER BY id DESC LIMIT ?").all(id, HISTORY_KEEP) as {
+        id: number;
+        at: string;
+        actor: string;
+        field_set: string;
+        before: string;
+      }[]
+    ).map((r) => ({ v: r.id, at: r.at, actor: r.actor, fields: r.field_set.split(",") as HistoryField[], before: JSON.parse(r.before) as Record<string, unknown> }));
   }
 
   /** Forget every saved version of one card (the card itself is untouched). Returns how many were removed. */
@@ -255,7 +319,12 @@ export class Store {
     if ("summary" in b) {
       if (b.summary !== null) {
         let ok = false;
-        try { const o = JSON.parse(String(b.summary)); ok = !!o && typeof o === "object" && !Array.isArray(o) && typeof o.name === "string"; } catch { /* not JSON */ }
+        try {
+          const o = JSON.parse(String(b.summary));
+          ok = !!o && typeof o === "object" && !Array.isArray(o) && typeof o.name === "string";
+        } catch {
+          /* not JSON */
+        }
         if (!ok) throw new HistoryError("that version's summary is not valid", 422);
         const g = guard(String(b.summary));
         if (g.flags.length) throw new HistoryError(`Rejected: ${g.flags.join(", ")} in the summary.`, 422);
@@ -272,23 +341,35 @@ export class Store {
 
     this.transaction(() => {
       const cols = Object.keys(patch);
-      const row = this.db.prepare(`UPDATE items SET ${cols.map((c) => `${c} = ?`).join(", ")}, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? RETURNING title, summary, category, user_placed, note, favorite, trashed_at`)
+      const row = this.db
+        .prepare(
+          `UPDATE items SET ${cols.map((c) => `${c} = ?`).join(", ")}, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? RETURNING title, summary, category, user_placed, note, favorite, trashed_at`,
+        )
         .get(...(cols.map((c) => patch[c]) as (string | number | null)[]), id) as Record<string, unknown>;
       this.log(id, actor, cur, row);
       if (patch.note !== undefined || patch.summary !== undefined || patch.title !== undefined) this.reindex(id);
-      else if (patch.category !== undefined) { refreshItemFolders(this.db, [id]); this.moved(id); }
+      else if (patch.category !== undefined) {
+        refreshItemFolders(this.db, [id]);
+        this.moved(id);
+      }
     });
     if ("trashed_at" in patch && (patch.trashed_at === null) !== (cur.trashed_at === null)) {
       const trashed = patch.trashed_at !== null;
-      setImmediate(() => { try { if (!!this.get(id)?.trashedAt === trashed) this.onTrash?.(id, trashed); } catch { /* a hook must not break the store */ } });
+      setImmediate(() => {
+        try {
+          if (!!this.get(id)?.trashedAt === trashed) this.onTrash?.(id, trashed);
+        } catch {
+          /* a hook must not break the store */
+        }
+      });
     }
     return this.get(id)!;
   }
 
   /** Looks up by canonical URL or any URL that previously resolved to the same item. */
   findByUrl(url: string): Item | null {
-    const row = (this.db.prepare("SELECT * FROM items WHERE url = ?").get(url)
-      ?? this.db.prepare("SELECT i.* FROM aliases a JOIN items i ON i.id = a.item_id WHERE a.url = ?").get(url)) as ItemRow | undefined;
+    const row = (this.db.prepare("SELECT * FROM items WHERE url = ?").get(url) ?? this.db.prepare("SELECT i.* FROM aliases a JOIN items i ON i.id = a.item_id WHERE a.url = ?").get(url)) as
+      ItemRow | undefined;
     return row ? toItem(row) : null;
   }
 
@@ -302,12 +383,22 @@ export class Store {
     return row ? toItem(row) : null;
   }
 
-  upsert(input: {
-    url: string; aliases: string[]; title: string; judgement: Judgement; summary: Summary | null;
-    flags: string[]; source: string; suggestions?: Suggestion[]; media?: MediaRef[];
-    /** Repo facts the extractor already fetched: stars, last push, archived (stored as health 'archived'). */
-    repo?: RepoFacts;
-  }, actor = "system"): Item {
+  upsert(
+    input: {
+      url: string;
+      aliases: string[];
+      title: string;
+      judgement: Judgement;
+      summary: Summary | null;
+      flags: string[];
+      source: string;
+      suggestions?: Suggestion[];
+      media?: MediaRef[];
+      /** Repo facts the extractor already fetched: stars, last push, archived (stored as health 'archived'). */
+      repo?: RepoFacts;
+    },
+    actor = "system",
+  ): Item {
     return this.transaction(() => this.upsertRow(input, actor));
   }
 
@@ -329,8 +420,16 @@ export class Store {
          RETURNING *`,
       )
       .get(
-        input.url, input.title, j.kind, j.category, j.worth, j.isAiTool,
-        input.summary ? JSON.stringify(input.summary) : null, j.engine, input.flags.join(","), input.source,
+        input.url,
+        input.title,
+        j.kind,
+        j.category,
+        j.worth,
+        j.isAiTool,
+        input.summary ? JSON.stringify(input.summary) : null,
+        j.engine,
+        input.flags.join(","),
+        input.source,
         input.suggestions?.length ? JSON.stringify(input.suggestions) : null,
         input.media?.length ? JSON.stringify(input.media) : null,
         ...repoArgs(input.repo),
@@ -346,9 +445,19 @@ export class Store {
    * Overwrite what a fresh fetch decides (content, summary, judgement), keep what the
    * reader owns: shares, note, favorite, trash state, and a folder they placed.
    */
-  refreshItem(id: number, input: {
-    title: string; judgement: Judgement; summary: Summary | null; flags: string[]; source: string; suggestions?: Suggestion[]; media?: MediaRef[]; repo?: RepoFacts;
-  }): Item | null {
+  refreshItem(
+    id: number,
+    input: {
+      title: string;
+      judgement: Judgement;
+      summary: Summary | null;
+      flags: string[];
+      source: string;
+      suggestions?: Suggestion[];
+      media?: MediaRef[];
+      repo?: RepoFacts;
+    },
+  ): Item | null {
     return this.transaction(() => this.refreshRow(id, input));
   }
 
@@ -372,11 +481,28 @@ export class Store {
          WHERE id = ? RETURNING *`,
       )
       .get(
-        keep, input.title, j.kind, keep, j.category, keep, j.worth, keep, j.isAiTool,
-        input.summary ? JSON.stringify(input.summary) : null, keep, j.engine,
-        input.flags.join(","), input.source, keep, input.suggestions?.length ? JSON.stringify(input.suggestions) : null,
+        keep,
+        input.title,
+        j.kind,
+        keep,
+        j.category,
+        keep,
+        j.worth,
+        keep,
+        j.isAiTool,
+        input.summary ? JSON.stringify(input.summary) : null,
+        keep,
+        j.engine,
+        input.flags.join(","),
+        input.source,
+        keep,
+        input.suggestions?.length ? JSON.stringify(input.suggestions) : null,
         input.media?.length ? JSON.stringify(input.media) : null,
-        ...repoArgs(input.repo), keep, keep, keep, id,
+        ...repoArgs(input.repo),
+        keep,
+        keep,
+        keep,
+        id,
       ) as unknown as ItemRow | undefined;
     if (row && old) this.log(id, "system:refresh", old, row as unknown as Record<string, unknown>);
     if (row) this.reindex(row.id);
@@ -385,13 +511,21 @@ export class Store {
 
   /** A card changed folder: its embedding text names the folder, so the vector may need redoing (the text hash decides). */
   private moved(id: number): void {
-    try { this.onIndexed?.(id); } catch { /* a hook must not break the store */ }
+    try {
+      this.onIndexed?.(id);
+    } catch {
+      /* a hook must not break the store */
+    }
   }
 
   /** Rebuild one item's search row; every writer of an indexed field (title, summary, note, share notes) calls this. */
   private reindex(id: number): void {
     reindexItem(this.db, id);
-    try { this.onIndexed?.(id); } catch { /* a hook must not break the store */ }
+    try {
+      this.onIndexed?.(id);
+    } catch {
+      /* a hook must not break the store */
+    }
   }
 
   /** Replace an item's pictures (empty list keeps what is there: a page that is down must not wipe them). */
@@ -403,19 +537,25 @@ export class Store {
 
   /** Record a link check. `health` null leaves the state as it was (inconclusive); stars/pushedAt only overwrite when given. */
   setHealth(id: number, r: { health?: Health | null; stars?: number | null; pushedAt?: string | null; checkedAt?: string }): Item | null {
-    const row = this.db.prepare(
-      `UPDATE items SET health = COALESCE(?, health), health_checked_at = ?, stars = COALESCE(?, stars), pushed_at = COALESCE(?, pushed_at)
+    const row = this.db
+      .prepare(
+        `UPDATE items SET health = COALESCE(?, health), health_checked_at = ?, stars = COALESCE(?, stars), pushed_at = COALESCE(?, pushed_at)
        WHERE id = ? RETURNING *`,
-    ).get(r.health ?? null, r.checkedAt ?? new Date().toISOString(), r.stars ?? null, r.pushedAt ?? null, id) as ItemRow | undefined;
+      )
+      .get(r.health ?? null, r.checkedAt ?? new Date().toISOString(), r.stars ?? null, r.pushedAt ?? null, id) as ItemRow | undefined;
     return row ? toItem(row) : null;
   }
 
   /** Items whose link was never checked or last checked before `olderThan` (ISO), never-checked and oldest first. Trash is skipped. */
   healthDue(limit: number, olderThan: string): Item[] {
-    return (this.db.prepare(
-      `SELECT * FROM items WHERE trashed_at IS NULL AND (health_checked_at IS NULL OR health_checked_at < ?)
+    return (
+      this.db
+        .prepare(
+          `SELECT * FROM items WHERE trashed_at IS NULL AND (health_checked_at IS NULL OR health_checked_at < ?)
        ORDER BY health_checked_at IS NOT NULL, health_checked_at, id LIMIT ?`,
-    ).all(olderThan, clampInt(limit, 1, 500, 20)) as unknown as ItemRow[]).map(toItem);
+        )
+        .all(olderThan, clampInt(limit, 1, 500, 20)) as unknown as ItemRow[]
+    ).map(toItem);
   }
 
   recordShare(itemId: number, ctx: ShareContext, sourceUrl?: string): void {
@@ -433,30 +573,45 @@ export class Store {
 
   /** The latest share events for the catalogue owner, newest first. */
   shareTimeline(itemId: number, limit = 100): ShareEvent[] {
-    return this.db.prepare(
-      `SELECT platform, chat_id AS chatId, user_id AS userId, note, at, source_url AS sourceUrl
+    return this.db
+      .prepare(
+        `SELECT platform, chat_id AS chatId, user_id AS userId, note, at, source_url AS sourceUrl
        FROM shares WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?`,
-    ).all(itemId, clampInt(limit, 1, 100, 100)) as unknown as ShareEvent[];
+      )
+      .all(itemId, clampInt(limit, 1, 100, 100)) as unknown as ShareEvent[];
   }
 
   /** Direct, owner-confirmed card links; both cards and their metadata stay independent. */
   sourceLinks(itemId: number): Item[] {
-    return (this.db.prepare(`SELECT i.* FROM source_links s JOIN items i
+    return (
+      this.db
+        .prepare(
+          `SELECT i.* FROM source_links s JOIN items i
       ON i.id = CASE WHEN s.item_a = ? THEN s.item_b ELSE s.item_a END
-      WHERE s.item_a = ? OR s.item_b = ? ORDER BY i.id`).all(itemId, itemId, itemId) as unknown as ItemRow[]).map(toItem);
+      WHERE s.item_a = ? OR s.item_b = ? ORDER BY i.id`,
+        )
+        .all(itemId, itemId, itemId) as unknown as ItemRow[]
+    ).map(toItem);
   }
 
   sourceGroupIds(itemId: number): number[] {
-    return (this.db.prepare(`WITH RECURSIVE linked(id) AS (
+    return (
+      this.db
+        .prepare(
+          `WITH RECURSIVE linked(id) AS (
       SELECT ? UNION SELECT CASE WHEN s.item_a = linked.id THEN s.item_b ELSE s.item_a END
       FROM source_links s JOIN linked ON s.item_a = linked.id OR s.item_b = linked.id
-    ) SELECT id FROM linked ORDER BY id`).all(itemId) as { id: number }[]).map((row) => row.id);
+    ) SELECT id FROM linked ORDER BY id`,
+        )
+        .all(itemId) as { id: number }[]
+    ).map((row) => row.id);
   }
 
   linkSources(first: number, second: number): void {
     if (first === second) throw new ItemError("a card cannot be linked to itself");
     this.transaction(() => {
-      const a = this.get(first), b = this.get(second);
+      const a = this.get(first),
+        b = this.get(second);
       if (!a || !b || a.trashedAt || b.trashedAt || a.flags.includes("injection") || b.flags.includes("injection")) throw new ItemError("card not found");
       const combined = new Set([...this.sourceGroupIds(first), ...this.sourceGroupIds(second)]);
       if (combined.size > 50) throw new ItemError("a source group cannot contain more than 50 cards");
@@ -469,9 +624,15 @@ export class Store {
   }
 
   releaseWatch(itemId: number): ReleaseWatch | null {
-    return (this.db.prepare(`SELECT item_id AS itemId, repo, initialized, latest_id AS latestId, latest_published_at AS latestPublishedAt, latest_ids AS latestIds, next_check AS nextCheck,
+    return (
+      (this.db
+        .prepare(
+          `SELECT item_id AS itemId, repo, initialized, latest_id AS latestId, latest_published_at AS latestPublishedAt, latest_ids AS latestIds, next_check AS nextCheck,
       checked_at AS checkedAt, last_error AS lastError, lease_id AS leaseId, lease_until AS leaseUntil
-      FROM release_watches WHERE item_id = ?`).get(itemId) as ReleaseWatch | undefined) ?? null;
+      FROM release_watches WHERE item_id = ?`,
+        )
+        .get(itemId) as ReleaseWatch | undefined) ?? null
+    );
   }
 
   setReleaseWatch(itemId: number, repo: string | null): void {
@@ -480,22 +641,33 @@ export class Store {
   }
 
   releaseEvents(itemId: number): ReleaseEvent[] {
-    return this.db.prepare(`SELECT release_id AS releaseId, tag, name, url, published_at AS publishedAt, body
-      FROM release_events WHERE item_id = ? ORDER BY published_at DESC, release_id DESC LIMIT 50`).all(itemId) as unknown as ReleaseEvent[];
+    return this.db
+      .prepare(
+        `SELECT release_id AS releaseId, tag, name, url, published_at AS publishedAt, body
+      FROM release_events WHERE item_id = ? ORDER BY published_at DESC, release_id DESC LIMIT 50`,
+      )
+      .all(itemId) as unknown as ReleaseEvent[];
   }
 
   /** Claim one due watch atomically across server processes. */
   claimReleaseWatch(now: number, leaseMs: number): ReleaseWatch | null {
     const leaseId = randomUUID();
-    const row = this.db.prepare(`UPDATE release_watches SET lease_id = ?, lease_until = ?
+    const row = this.db
+      .prepare(
+        `UPDATE release_watches SET lease_id = ?, lease_until = ?
       WHERE item_id = (SELECT w.item_id FROM release_watches w JOIN items i ON i.id = w.item_id
         WHERE w.next_check <= ? AND w.lease_until <= ? AND i.trashed_at IS NULL
         ORDER BY w.next_check, w.item_id LIMIT 1)
-      RETURNING item_id AS itemId`).get(leaseId, now + leaseMs, now, now) as { itemId: number } | undefined;
+      RETURNING item_id AS itemId`,
+      )
+      .get(leaseId, now + leaseMs, now, now) as { itemId: number } | undefined;
     return row ? this.releaseWatch(row.itemId) : null;
   }
 
-  finishReleaseWatch(watch: ReleaseWatch, update: { now: number; nextCheck: number; latestId?: string | null; latestPublishedAt?: string | null; latestIds?: string[]; events?: ReleaseEvent[]; error?: string | null }): boolean {
+  finishReleaseWatch(
+    watch: ReleaseWatch,
+    update: { now: number; nextCheck: number; latestId?: string | null; latestPublishedAt?: string | null; latestIds?: string[]; events?: ReleaseEvent[]; error?: string | null },
+  ): boolean {
     return this.transaction(() => {
       const current = this.releaseWatch(watch.itemId);
       if (!current || !watch.leaseId || current.leaseId !== watch.leaseId) return false;
@@ -504,14 +676,21 @@ export class Store {
           (item_id, release_id, tag, name, url, published_at, body) VALUES (?, ?, ?, ?, ?, ?, ?)`);
         for (const e of update.events) insert.run(watch.itemId, e.releaseId, e.tag, e.name, e.url, e.publishedAt, e.body);
       }
-      this.db.prepare(`UPDATE release_watches SET initialized = ?, latest_id = ?, latest_published_at = ?, latest_ids = ?, checked_at = ?, next_check = ?,
-        last_error = ?, lease_id = NULL, lease_until = 0 WHERE item_id = ?`).run(
-        update.latestId === undefined ? current.initialized : 1,
-        update.latestId === undefined ? current.latestId : update.latestId,
-        update.latestPublishedAt === undefined ? current.latestPublishedAt : update.latestPublishedAt,
-        update.latestIds === undefined ? current.latestIds : JSON.stringify(update.latestIds),
-        new Date(update.now).toISOString(), update.nextCheck, update.error ?? null, watch.itemId,
-      );
+      this.db
+        .prepare(
+          `UPDATE release_watches SET initialized = ?, latest_id = ?, latest_published_at = ?, latest_ids = ?, checked_at = ?, next_check = ?,
+        last_error = ?, lease_id = NULL, lease_until = 0 WHERE item_id = ?`,
+        )
+        .run(
+          update.latestId === undefined ? current.initialized : 1,
+          update.latestId === undefined ? current.latestId : update.latestId,
+          update.latestPublishedAt === undefined ? current.latestPublishedAt : update.latestPublishedAt,
+          update.latestIds === undefined ? current.latestIds : JSON.stringify(update.latestIds),
+          new Date(update.now).toISOString(),
+          update.nextCheck,
+          update.error ?? null,
+          watch.itemId,
+        );
       return true;
     });
   }
@@ -553,19 +732,33 @@ export class Store {
       )
       .all() as unknown as Folder[];
     const uses = this.folderUses();
-    return rows.map((r) => ({ id: r.id, parent: r.parent ?? null, name: r.name ?? null, description: r.description, position: r.position, builtin: Number(r.builtin) === 1, count: r.count, uses: uses[r.id] ?? 0 }));
+    return rows.map((r) => ({
+      id: r.id,
+      parent: r.parent ?? null,
+      name: r.name ?? null,
+      description: r.description,
+      position: r.position,
+      builtin: Number(r.builtin) === 1,
+      count: r.count,
+      uses: uses[r.id] ?? 0,
+    }));
   }
 
   /** The move counter per folder: one JSON object in the state table. */
   private folderUses(): Record<string, number> {
-    try { return JSON.parse(this.getState("folder_uses") ?? "{}") || {}; } catch { return {}; }
+    try {
+      return JSON.parse(this.getState("folder_uses") ?? "{}") || {};
+    } catch {
+      return {};
+    }
   }
 
   /** Count a move into (or, with a negative `by`, an undone move out of) a folder. Never goes below 0. */
   bumpFolderUse(folderId: string, by = 1): void {
     const uses = this.folderUses();
     const n = Math.max(0, (uses[folderId] ?? 0) + by);
-    if (n > 0) uses[folderId] = n; else delete uses[folderId];
+    if (n > 0) uses[folderId] = n;
+    else delete uses[folderId];
     this.setState("folder_uses", JSON.stringify(uses));
   }
 
@@ -574,10 +767,17 @@ export class Store {
     const all = this.folders();
     const order = new Map<string, number>();
     const walk = (parent: string | null) => {
-      for (const f of all) if (f.parent === parent && !order.has(f.id)) { order.set(f.id, order.size); walk(f.id); }
+      for (const f of all)
+        if (f.parent === parent && !order.has(f.id)) {
+          order.set(f.id, order.size);
+          walk(f.id);
+        }
     };
     walk(null);
-    return all.filter((f) => f.uses > 0).sort((a, b) => b.uses - a.uses || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).slice(0, limit);
+    return all
+      .filter((f) => f.uses > 0)
+      .sort((a, b) => b.uses - a.uses || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+      .slice(0, limit);
   }
 
   /** A folder and every folder below it. */
@@ -599,12 +799,15 @@ export class Store {
     if (this.folders().some((f) => (f.parent ?? null) === parent && names(f).includes(name.toLowerCase()))) {
       throw new FolderError(`there is already a folder called “${name}” here`);
     }
-    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const base = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40);
     let id = base.length >= 2 ? base : `f-${Math.random().toString(36).slice(2, 8)}`;
     while (this.folderExists(id)) id = `${base || "f"}-${Math.random().toString(36).slice(2, 6)}`;
     const position = (this.db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM folders WHERE parent_id IS ?").get(parent) as { p: number }).p;
-    this.db.prepare("INSERT INTO folders (id, parent_id, name, description, position) VALUES (?, ?, ?, ?, ?)")
-      .run(id, parent, name, (input.description ?? "").trim().slice(0, 300), position);
+    this.db.prepare("INSERT INTO folders (id, parent_id, name, description, position) VALUES (?, ?, ?, ?, ?)").run(id, parent, name, (input.description ?? "").trim().slice(0, 300), position);
     return this.folders().find((f) => f.id === id)!;
   }
 
@@ -623,10 +826,7 @@ export class Store {
              parent_id = CASE WHEN ? THEN ? ELSE parent_id END, position = COALESCE(?, position)
            WHERE id = ?`,
         )
-        .run(
-          patch.name?.trim().slice(0, 60) ?? null, patch.description?.trim().slice(0, 300) ?? null,
-          patch.parent !== undefined ? 1 : 0, patch.parent ?? null, patch.position ?? null, id,
-        );
+        .run(patch.name?.trim().slice(0, 60) ?? null, patch.description?.trim().slice(0, 300) ?? null, patch.parent !== undefined ? 1 : 0, patch.parent ?? null, patch.position ?? null, id);
       // A new name or place changes the folder path of every card below it, which search matches.
       if (patch.name !== undefined || patch.parent !== undefined) refreshFolderText(this.db, this.descendants(id));
     });
@@ -654,7 +854,11 @@ export class Store {
     const moved = this.transaction(() => {
       const old = this.db.prepare("SELECT category, user_placed FROM items WHERE id = ?").get(itemId) as Record<string, unknown> | undefined;
       const did = this.db.prepare("UPDATE items SET category = ?, user_placed = 1, moved_by = ? WHERE id = ?").run(folderId, actor ?? null, itemId).changes > 0;
-      if (did) { this.log(itemId, actor, old!, { category: folderId, user_placed: 1 }); refreshItemFolders(this.db, [itemId]); this.moved(itemId); }
+      if (did) {
+        this.log(itemId, actor, old!, { category: folderId, user_placed: 1 });
+        refreshItemFolders(this.db, [itemId]);
+        this.moved(itemId);
+      }
       return did;
     });
     if (moved) this.bumpFolderUse(folderId);
@@ -667,7 +871,8 @@ export class Store {
     const before = this.inTransaction(ids, "category, user_placed", (id, before) => {
       this.db.prepare("UPDATE items SET category = ?, user_placed = 1, moved_by = ? WHERE id = ?").run(folderId, actor ?? null, id);
       this.log(id, actor, before, { category: folderId, user_placed: 1 });
-      refreshItemFolders(this.db, [id]); this.moved(id);
+      refreshItemFolders(this.db, [id]);
+      this.moved(id);
       return { id, category: String(before.category), user_placed: Number(before.user_placed) };
     });
     this.bumpFolderUse(folderId, ids.length);
@@ -682,13 +887,18 @@ export class Store {
     const undone = new Map<string, number>();
     this.inTransaction(ids, "category, user_placed, trashed_at, favorite", (id, before) => {
       const r = byId.get(id)!;
-      const after = { category: r.category ?? before.category, user_placed: r.category !== undefined ? (r.user_placed ?? 0) : before.user_placed,
-        trashed_at: r.trashed_at !== undefined ? r.trashed_at : before.trashed_at, favorite: r.favorite !== undefined ? (r.favorite ? 1 : 0) : before.favorite };
+      const after = {
+        category: r.category ?? before.category,
+        user_placed: r.category !== undefined ? (r.user_placed ?? 0) : before.user_placed,
+        trashed_at: r.trashed_at !== undefined ? r.trashed_at : before.trashed_at,
+        favorite: r.favorite !== undefined ? (r.favorite ? 1 : 0) : before.favorite,
+      };
       this.log(id, actor, before, after);
       if (r.category !== undefined) undone.set(String(before.category), (undone.get(String(before.category)) ?? 0) + 1);
       if (r.category !== undefined) {
         this.db.prepare("UPDATE items SET category = ?, user_placed = ? WHERE id = ?").run(r.category, r.user_placed ?? 0, id);
-        refreshItemFolders(this.db, [id]); this.moved(id);
+        refreshItemFolders(this.db, [id]);
+        this.moved(id);
       }
       if (r.trashed_at !== undefined) this.db.prepare("UPDATE items SET trashed_at = ? WHERE id = ?").run(r.trashed_at, id);
       if (r.favorite !== undefined) this.db.prepare("UPDATE items SET favorite = ? WHERE id = ?").run(r.favorite ? 1 : 0, id);
@@ -720,11 +930,13 @@ export class Store {
   /** Run `fn` for every id in one transaction; an unknown id rolls the whole batch back. `cols` are read first and passed in. */
   private inTransaction<T>(ids: number[], cols: string, fn: (id: number, before: Record<string, unknown>) => T): T[] {
     const read = this.db.prepare(`SELECT ${cols} FROM items WHERE id = ?`);
-    return this.transaction(() => ids.map((id) => {
-      const before = read.get(id) as Record<string, unknown> | undefined;
-      if (!before) throw new ItemError(`no item ${id}`);
-      return fn(id, before);
-    }));
+    return this.transaction(() =>
+      ids.map((id) => {
+        const before = read.get(id) as Record<string, unknown> | undefined;
+        if (!before) throw new ItemError(`no item ${id}`);
+        return fn(id, before);
+      }),
+    );
   }
 
   /** The whole folder table as stored, for an undo snapshot. */
@@ -754,7 +966,10 @@ export class Store {
       }
       if (!done.has("other")) this.db.prepare("INSERT INTO folders (id, description, position, builtin) VALUES ('other', 'Anything that fits none of the above', 9999, 1)").run();
       this.db.prepare("UPDATE items SET category = 'other' WHERE category NOT IN (SELECT id FROM folders)").run();
-      refreshFolderText(this.db, (this.db.prepare("SELECT id FROM folders").all() as { id: string }[]).map((f) => f.id));
+      refreshFolderText(
+        this.db,
+        (this.db.prepare("SELECT id FROM folders").all() as { id: string }[]).map((f) => f.id),
+      );
     });
   }
 
@@ -798,7 +1013,10 @@ export class Store {
       refreshFolderText(this.db, this.descendants(into));
     });
     const n = this.folderUses()[from] ?? 0;
-    if (n) { this.bumpFolderUse(from, -Infinity); this.bumpFolderUse(into, n); }
+    if (n) {
+      this.bumpFolderUse(from, -Infinity);
+      this.bumpFolderUse(into, n);
+    }
   }
 
   /** Is this a shelf that came with driftnet (not one the reader or an AI plan made)? */
@@ -828,8 +1046,7 @@ export class Store {
 
   /** Every parent → children pair, for building the tree. */
   foundLinks(): { parent: number; child: number }[] {
-    return (this.db.prepare("SELECT parent_id AS parent, child_id AS child FROM found_in").all() as { parent: number; child: number }[])
-      .map(({ parent, child }) => ({ parent, child }));
+    return (this.db.prepare("SELECT parent_id AS parent, child_id AS child FROM found_in").all() as { parent: number; child: number }[]).map(({ parent, child }) => ({ parent, child }));
   }
 
   // ── Notes ────────────────────────────────────────────────────────────────
@@ -840,7 +1057,10 @@ export class Store {
     return this.transaction(() => {
       const old = this.db.prepare("SELECT note FROM items WHERE id = ?").get(id) as { note: string | null } | undefined;
       const changed = this.db.prepare("UPDATE items SET note = ? WHERE id = ?").run(text || null, id).changes > 0;
-      if (changed) { this.log(id, actor, old!, { note: text || null }); this.reindex(id); }
+      if (changed) {
+        this.log(id, actor, old!, { note: text || null });
+        this.reindex(id);
+      }
       return changed;
     });
   }
@@ -866,9 +1086,9 @@ export class Store {
 
   listNotes(q?: string): Note[] {
     const like = q ? `%${q}%` : null;
-    return (this.db
-      .prepare(`SELECT * FROM notes ${like ? "WHERE title LIKE ? OR body LIKE ?" : ""} ORDER BY updated_at DESC, id DESC`)
-      .all(...(like ? [like, like] : [])) as unknown as NoteRow[]).map(toNote);
+    return (this.db.prepare(`SELECT * FROM notes ${like ? "WHERE title LIKE ? OR body LIKE ?" : ""} ORDER BY updated_at DESC, id DESC`).all(...(like ? [like, like] : [])) as unknown as NoteRow[]).map(
+      toNote,
+    );
   }
 
   getNote(id: number): Note | null {
@@ -878,8 +1098,7 @@ export class Store {
 
   /** Every item worth keeping in an export: not trashed, not flagged for prompt injection. */
   exportable(): Item[] {
-    return (this.db.prepare(`SELECT * FROM items WHERE trashed_at IS NULL AND flags NOT LIKE '%injection%' ORDER BY ${WORTH_ORDER} DESC, id`)
-      .all() as unknown as ItemRow[]).map(toItem);
+    return (this.db.prepare(`SELECT * FROM items WHERE trashed_at IS NULL AND flags NOT LIKE '%injection%' ORDER BY ${WORTH_ORDER} DESC, id`).all() as unknown as ItemRow[]).map(toItem);
   }
 
   /** New note without an id; null when updating a note that doesn't exist. */
@@ -900,16 +1119,21 @@ export class Store {
   setTrashed(id: number, trashed: boolean, actor?: string): boolean {
     const changed = this.transaction(() => {
       const old = this.db.prepare("SELECT trashed_at FROM items WHERE id = ?").get(id) as { trashed_at: string | null } | undefined;
-      const did = this.db
-        .prepare("UPDATE items SET trashed_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE NULL END WHERE id = ? AND (trashed_at IS NOT NULL) <> ?")
-        .run(trashed ? 1 : 0, id, trashed ? 1 : 0).changes > 0;
+      const did =
+        this.db
+          .prepare("UPDATE items SET trashed_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE NULL END WHERE id = ? AND (trashed_at IS NOT NULL) <> ?")
+          .run(trashed ? 1 : 0, id, trashed ? 1 : 0).changes > 0;
       if (did) this.log(id, actor, old!, { trashed_at: trashed ? "now" : null });
       return did;
     });
     if (changed) {
       // Announced after the (possibly enclosing) transaction has settled; a rolled-back change is not announced.
       setImmediate(() => {
-        try { if (!!this.get(id)?.trashedAt === trashed) this.onTrash?.(id, trashed); } catch { /* a hook must not break the store */ }
+        try {
+          if (!!this.get(id)?.trashedAt === trashed) this.onTrash?.(id, trashed);
+        } catch {
+          /* a hook must not break the store */
+        }
       });
     }
     return changed || this.db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) !== undefined;
@@ -934,7 +1158,12 @@ export class Store {
       const old = this.db.prepare("SELECT summary FROM items WHERE id = ?").get(id) as { summary: string | null } | undefined;
       if (!old) return false;
       let s: Record<string, unknown> | null = null;
-      try { const p = JSON.parse(old.summary ?? "null"); if (p && typeof p === "object" && !Array.isArray(p)) s = p as Record<string, unknown>; } catch { /* no usable summary */ }
+      try {
+        const p = JSON.parse(old.summary ?? "null");
+        if (p && typeof p === "object" && !Array.isArray(p)) s = p as Record<string, unknown>;
+      } catch {
+        /* no usable summary */
+      }
       if (!s) throw new ItemError("no summary yet");
       const next = JSON.stringify({ ...s, tags: clean });
       this.db.prepare("UPDATE items SET summary = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?").run(next, id);
@@ -970,9 +1199,14 @@ export class Store {
 
   private dropItem(id: number): void {
     for (const sql of [
-      "DELETE FROM aliases WHERE item_id = ?", "DELETE FROM shares WHERE item_id = ?", "DELETE FROM feedback WHERE item_id = ?",
-      "DELETE FROM found_in WHERE parent_id = ? OR child_id = ?", "DELETE FROM item_history WHERE item_id = ?", "DELETE FROM items WHERE id = ?",
-    ]) this.db.prepare(sql).run(...(sql.includes("OR") ? [id, id] : [id]));
+      "DELETE FROM aliases WHERE item_id = ?",
+      "DELETE FROM shares WHERE item_id = ?",
+      "DELETE FROM feedback WHERE item_id = ?",
+      "DELETE FROM found_in WHERE parent_id = ? OR child_id = ?",
+      "DELETE FROM item_history WHERE item_id = ?",
+      "DELETE FROM items WHERE id = ?",
+    ])
+      this.db.prepare(sql).run(...(sql.includes("OR") ? [id, id] : [id]));
     unindexItem(this.db, id);
     this.vectors.remove(id);
   }
@@ -1043,8 +1277,17 @@ export class Store {
 
   /** Active tokens, and ones revoked in the last 30 days (they show greyed out); never the hash. */
   listAgentTokens(): AgentToken[] {
-    const rows = this.db.prepare("SELECT id, name, scope, created_at, last_used_at, revoked_at FROM agent_tokens WHERE revoked_at IS NULL OR revoked_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days') ORDER BY created_at DESC, rowid DESC").all() as {
-      id: string; name: string; scope: "read" | "write"; created_at: string; last_used_at: string | null; revoked_at: string | null;
+    const rows = this.db
+      .prepare(
+        "SELECT id, name, scope, created_at, last_used_at, revoked_at FROM agent_tokens WHERE revoked_at IS NULL OR revoked_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-30 days') ORDER BY created_at DESC, rowid DESC",
+      )
+      .all() as {
+      id: string;
+      name: string;
+      scope: "read" | "write";
+      created_at: string;
+      last_used_at: string | null;
+      revoked_at: string | null;
     }[];
     return rows.map((r) => ({ id: r.id, name: r.name, scope: r.scope, createdAt: r.created_at, lastUsedAt: r.last_used_at, revokedAt: r.revoked_at }));
   }
@@ -1060,7 +1303,8 @@ export class Store {
 
   /** The active token with this sha256, if any. An OAuth access token past its expiry is not active. */
   findAgentToken(hash: string, now = Date.now()): { id: string; name: string; scope: "read" | "write" } | null {
-    const r = this.db.prepare("SELECT id, name, scope FROM agent_tokens WHERE hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)").get(hash, new Date(now).toISOString()) as { id: string; name: string; scope: "read" | "write" } | undefined;
+    const r = this.db.prepare("SELECT id, name, scope FROM agent_tokens WHERE hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)").get(hash, new Date(now).toISOString()) as
+      { id: string; name: string; scope: "read" | "write" } | undefined;
     return r ? { id: r.id, name: r.name, scope: r.scope } : null;
   }
 
@@ -1071,23 +1315,28 @@ export class Store {
    */
   createOAuthToken(input: { name: string; scope: "read" | "write" }, now = Date.now()): { id: string; token: string; refreshToken: string; expiresIn: number } {
     // Connections whose refresh token ran out are over: mark them revoked so Settings shows them greyed, not live.
-    this.db.prepare("UPDATE agent_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE refresh_expires_at IS NOT NULL AND refresh_expires_at <= ? AND revoked_at IS NULL").run(new Date(now).toISOString());
+    this.db
+      .prepare("UPDATE agent_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE refresh_expires_at IS NOT NULL AND refresh_expires_at <= ? AND revoked_at IS NULL")
+      .run(new Date(now).toISOString());
     const made = this.createAgentToken(input);
     const refreshToken = `dnr_${randomBytes(32).toString("base64url")}`;
-    this.db.prepare("UPDATE agent_tokens SET expires_at = ?, refresh_hash = ?, refresh_expires_at = ? WHERE id = ?")
+    this.db
+      .prepare("UPDATE agent_tokens SET expires_at = ?, refresh_hash = ?, refresh_expires_at = ? WHERE id = ?")
       .run(new Date(now + OAUTH_ACCESS_TTL_MS).toISOString(), hashToken(refreshToken), new Date(now + OAUTH_REFRESH_TTL_MS).toISOString(), made.id);
     return { id: made.id, token: made.token, refreshToken, expiresIn: Math.floor(OAUTH_ACCESS_TTL_MS / 1000) };
   }
 
   /** Swap a live refresh token for a new access + refresh pair. Null for unknown, rotated-away, expired and revoked alike. */
   refreshOAuthToken(refreshToken: string, now = Date.now()): { id: string; scope: "read" | "write"; token: string; refreshToken: string; expiresIn: number } | null {
-    const row = this.db.prepare("SELECT id, scope FROM agent_tokens WHERE refresh_hash = ? AND revoked_at IS NULL AND refresh_expires_at > ?")
+    const row = this.db
+      .prepare("SELECT id, scope FROM agent_tokens WHERE refresh_hash = ? AND revoked_at IS NULL AND refresh_expires_at > ?")
       .get(hashToken(refreshToken), new Date(now).toISOString()) as { id: string; scope: "read" | "write" } | undefined;
     if (!row) return null;
     const token = `dn_${randomBytes(24).toString("base64url")}`;
     const next = `dnr_${randomBytes(32).toString("base64url")}`;
     // The old refresh hash in the WHERE clause is the lock: of two racing refreshes only one changes a row.
-    const done = this.db.prepare("UPDATE agent_tokens SET hash = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ? WHERE id = ? AND refresh_hash = ?")
+    const done = this.db
+      .prepare("UPDATE agent_tokens SET hash = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ? WHERE id = ? AND refresh_hash = ?")
       .run(hashToken(token), hashToken(next), new Date(now + OAUTH_ACCESS_TTL_MS).toISOString(), new Date(now + OAUTH_REFRESH_TTL_MS).toISOString(), row.id, hashToken(refreshToken));
     if (done.changes !== 1) return null;
     return { id: row.id, scope: row.scope, token, refreshToken: next, expiresIn: Math.floor(OAUTH_ACCESS_TTL_MS / 1000) };
@@ -1098,7 +1347,8 @@ export class Store {
     const iso = new Date(now).toISOString();
     this.db.prepare("DELETE FROM oauth_clients WHERE last_used_at < ?").run(new Date(now - 30 * 86_400_000).toISOString());
     this.db.prepare("DELETE FROM oauth_clients WHERE client_id IN (SELECT client_id FROM oauth_clients ORDER BY last_used_at DESC LIMIT -1 OFFSET 499)").run();
-    this.db.prepare("INSERT OR REPLACE INTO oauth_clients (client_id, name, redirect_uris, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)")
+    this.db
+      .prepare("INSERT OR REPLACE INTO oauth_clients (client_id, name, redirect_uris, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)")
       .run(c.client_id, c.name, JSON.stringify(c.redirect_uris), iso, iso);
   }
 
@@ -1106,7 +1356,11 @@ export class Store {
     const r = this.db.prepare("SELECT client_id, name, redirect_uris FROM oauth_clients WHERE client_id = ?").get(clientId) as { client_id: string; name: string; redirect_uris: string } | undefined;
     if (!r) return null;
     this.db.prepare("UPDATE oauth_clients SET last_used_at = ? WHERE client_id = ?").run(new Date(now).toISOString(), clientId);
-    try { return { client_id: r.client_id, name: r.name, redirect_uris: JSON.parse(r.redirect_uris) as string[] }; } catch { return null; }
+    try {
+      return { client_id: r.client_id, name: r.name, redirect_uris: JSON.parse(r.redirect_uris) as string[] };
+    } catch {
+      return null;
+    }
   }
 
   countOAuthClients(): number {
@@ -1116,7 +1370,9 @@ export class Store {
   /** Remember when a token was last used, at most once a minute: a write per request would be wasteful. */
   touchAgentToken(id: string): void {
     this.db
-      .prepare("UPDATE agent_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 minute'))")
+      .prepare(
+        "UPDATE agent_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 minute'))",
+      )
       .run(id);
   }
 
@@ -1150,9 +1406,7 @@ export class Store {
   }
 
   stateWithPrefix(prefix: string): { key: string; value: string }[] {
-    return this.db.prepare("SELECT key, value FROM state WHERE key LIKE ? ESCAPE '\\'").all(
-      prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + "%",
-    ) as { key: string; value: string }[];
+    return this.db.prepare("SELECT key, value FROM state WHERE key LIKE ? ESCAPE '\\'").all(prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + "%") as { key: string; value: string }[];
   }
 
   setState(key: string, value: string): void {
@@ -1247,7 +1501,10 @@ export class Store {
     const counted: { total?: number } = {};
     const again = this.listOnce({ ...query, q: corrected }, counted);
     if (!counted.total) return items;
-    if (out) { out.total = counted.total; out.corrected = corrected; }
+    if (out) {
+      out.total = counted.total;
+      out.corrected = corrected;
+    }
     return again;
   }
 
@@ -1261,7 +1518,12 @@ export class Store {
    */
   private suggestQuery(q: string): string | null {
     if (/^\s*#\d{1,9}\s*$/.test(q)) return null;
-    const terms = q.slice(0, 200).split(/\s+/).map((t) => t.replace(/"/g, "")).filter(Boolean).slice(0, 8);
+    const terms = q
+      .slice(0, 200)
+      .split(/\s+/)
+      .map((t) => t.replace(/"/g, ""))
+      .filter(Boolean)
+      .slice(0, 8);
     const hits = this.db.prepare("SELECT 1 FROM item_fts WHERE item_fts MATCH ? LIMIT 1");
     let folderWords: string[] | undefined;
     let changed = false;
@@ -1296,7 +1558,12 @@ export class Store {
    */
   private correctQuery(q: string): string | null {
     if (/^\s*#\d{1,9}\s*$/.test(q)) return null;
-    const terms = q.slice(0, 200).split(/\s+/).map((t) => t.replace(/"/g, "")).filter(Boolean).slice(0, 8);
+    const terms = q
+      .slice(0, 200)
+      .split(/\s+/)
+      .map((t) => t.replace(/"/g, ""))
+      .filter(Boolean)
+      .slice(0, 8);
     const hits = this.db.prepare("SELECT 1 FROM item_fts WHERE item_fts MATCH ? LIMIT 1");
     let folderWords: string[] | undefined;
     let changed = false;
@@ -1326,7 +1593,17 @@ export class Store {
   /** Every word of every folder name (labels in all languages for built-in ones): part of the vocabulary. */
   private folderWords(): string[] {
     const rows = this.db.prepare("SELECT id, name FROM folders").all() as { id: string; name: string | null }[];
-    return [...new Set(rows.flatMap((r) => folderNames(r.id, r.name).join(" ").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []))];
+    return [
+      ...new Set(
+        rows.flatMap(
+          (r) =>
+            folderNames(r.id, r.name)
+              .join(" ")
+              .toLowerCase()
+              .match(/[\p{L}\p{N}]+/gu) ?? [],
+        ),
+      ),
+    ];
   }
 
   private listOnce(query: ListQuery, out?: { total?: number }): Item[] {
@@ -1344,8 +1621,14 @@ export class Store {
       where.push(`category IN (${ids.map(() => "?").join(",")})`);
       args.push(...ids);
     }
-    if (query.kind) { where.push("kind = ?"); args.push(query.kind); }
-    if (query.since) { where.push("created_at >= ?"); args.push(query.since); }
+    if (query.kind) {
+      where.push("kind = ?");
+      args.push(query.kind);
+    }
+    if (query.since) {
+      where.push("created_at >= ?");
+      args.push(query.since);
+    }
     if (query.minWorth) {
       where.push(`${WORTH_ORDER} >= ${["skip", "low", "normal", "must-see"].indexOf(query.minWorth)}`);
     }
@@ -1354,8 +1637,18 @@ export class Store {
     }
     // "#47" is a card number, as printed on every card and used in notes.
     const byId = /^#(\d{1,9})$/.exec((query.q ?? "").trim());
-    if (byId) { where.push("items.id = ?"); args.push(Number(byId[1])); }
-    const terms = byId ? [] : (query.q ?? "").slice(0, 200).split(/\s+/).map((t) => t.replace(/"/g, "")).filter(Boolean).slice(0, 8);
+    if (byId) {
+      where.push("items.id = ?");
+      args.push(Number(byId[1]));
+    }
+    const terms = byId
+      ? []
+      : (query.q ?? "")
+          .slice(0, 200)
+          .split(/\s+/)
+          .map((t) => t.replace(/"/g, ""))
+          .filter(Boolean)
+          .slice(0, 8);
     // Terms of 3+ characters go to the trigram index (substring match, CJK included); shorter ones
     // cannot be looked up there and keep the LIKE scan.
     const ftsTerms = terms.filter((t) => [...t].length >= 3);
@@ -1374,24 +1667,34 @@ export class Store {
       // one by one: matching the raw JSON would make "tags" or "name" hit every item.
       const f = (path: string) => `json_extract(summary, '$.${path}')`;
       const like = (col: string) => `${col} LIKE ? ESCAPE '\\'`;
-      where.push(`(${[
-        like("title"), like("url"), like("note"),
-        ...(query.excludeShareNotes ? [] : [`EXISTS (SELECT 1 FROM shares s WHERE s.item_id = items.id AND ${like("s.note")})`]),
-        ...["name", "oneLiner", "demo", "why"].map((k) => like(f(k))),
-        ...["highlights", "tags", "useCases"].map((k) => `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(summary) THEN summary ELSE '{}' END, '$.${k}') e WHERE ${like("e.value")})`),
-        // The folder path and "must-see" live only in the index row ("必看" is too short for the trigrams).
-        `EXISTS (SELECT 1 FROM item_fts x WHERE x.rowid = items.id AND (${like("x.folder")} OR ${like("x.worth")}))`,
-      ].join(" OR ")})`);
+      where.push(
+        `(${[
+          like("title"),
+          like("url"),
+          like("note"),
+          ...(query.excludeShareNotes ? [] : [`EXISTS (SELECT 1 FROM shares s WHERE s.item_id = items.id AND ${like("s.note")})`]),
+          ...["name", "oneLiner", "demo", "why"].map((k) => like(f(k))),
+          ...["highlights", "tags", "useCases"].map((k) => `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(summary) THEN summary ELSE '{}' END, '$.${k}') e WHERE ${like("e.value")})`),
+          // The folder path and "must-see" live only in the index row ("必看" is too short for the trigrams).
+          `EXISTS (SELECT 1 FROM item_fts x WHERE x.rowid = items.id AND (${like("x.folder")} OR ${like("x.worth")}))`,
+        ].join(" OR ")})`,
+      );
       const pat = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
       args.push(...Array<string>(query.excludeShareNotes ? 12 : 13).fill(pat));
     }
     // The trash lists what was removed last first; elsewhere the best comes first.
-    const order = query.view === "trash" ? "trashed_at DESC"
-      : query.view === "inbox" ? "created_at DESC, id DESC"
-      : query.sort === "newest" ? "created_at DESC, id DESC"
-      : query.sort === "shared" ? `share_count DESC, ${WORTH_ORDER} DESC, updated_at DESC`
-      : join ? `f.rank, ${WORTH_ORDER} DESC, updated_at DESC`
-      : `${WORTH_ORDER} DESC, updated_at DESC`;
+    const order =
+      query.view === "trash"
+        ? "trashed_at DESC"
+        : query.view === "inbox"
+          ? "created_at DESC, id DESC"
+          : query.sort === "newest"
+            ? "created_at DESC, id DESC"
+            : query.sort === "shared"
+              ? `share_count DESC, ${WORTH_ORDER} DESC, updated_at DESC`
+              : join
+                ? `f.rank, ${WORTH_ORDER} DESC, updated_at DESC`
+                : `${WORTH_ORDER} DESC, updated_at DESC`;
     const sem = query.semantic;
     if (sem && terms.length && this.vectors.count() > 0 && (!query.sort || query.sort === "best") && (!query.view || query.view === "all" || query.view === "favorites")) {
       return this.hybrid(sem, { join, joinArgs, where, args, baseWhere, baseArgs, order }, query, out);
@@ -1409,14 +1712,17 @@ export class Store {
   private hybrid(
     sem: { vec: Float32Array; floor?: number },
     q: { join: string; joinArgs: string[]; where: string[]; args: (string | number)[]; baseWhere: number; baseArgs: number; order: string },
-    query: ListQuery, out?: { total?: number },
+    query: ListQuery,
+    out?: { total?: number },
   ): Item[] {
-    const lex = (this.db.prepare(`SELECT items.id FROM items ${q.join} WHERE ${q.where.join(" AND ")} ORDER BY ${q.order}`)
-      .all(...q.joinArgs, ...q.args) as { id: number }[]).map((r) => r.id);
+    const lex = (this.db.prepare(`SELECT items.id FROM items ${q.join} WHERE ${q.where.join(" AND ")} ORDER BY ${q.order}`).all(...q.joinArgs, ...q.args) as { id: number }[]).map((r) => r.id);
     const near = this.nearestAllowed(sem.vec, sem.floor ?? DEFAULT_FLOOR, SEMANTIC_MAX, q.where.slice(0, q.baseWhere).join(" AND "), q.args.slice(0, q.baseArgs));
     const score = new Map<number, number>();
     const lexRank = new Map<number, number>();
-    lex.forEach((id, i) => { lexRank.set(id, i); score.set(id, 1 / (RRF_K + i + 1)); });
+    lex.forEach((id, i) => {
+      lexRank.set(id, i);
+      score.set(id, 1 / (RRF_K + i + 1));
+    });
     near.forEach((h, i) => score.set(h.id, (score.get(h.id) ?? 0) + 1 / (RRF_K + i + 1)));
     const merged = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)! || (lexRank.get(a) ?? 1e9) - (lexRank.get(b) ?? 1e9) || a - b);
     if (out) out.total = merged.length;
@@ -1437,7 +1743,8 @@ export class Store {
     for (let k = want * 4; ; k *= 4) {
       const near = this.vectors.nearest(vec, exclude === undefined ? { floor, max: k } : { floor, max: k, exclude });
       const ok = new Set<number>();
-      for (let i = 0; i < near.length; i += 500) { // chunks stay under SQLite's variable limit
+      for (let i = 0; i < near.length; i += 500) {
+        // chunks stay under SQLite's variable limit
         const part = near.slice(i, i + 500).map((h) => h.id);
         for (const r of this.db.prepare(`SELECT id FROM items WHERE id IN (${part.map(() => "?").join(",")}) AND ${filter}`).all(...part, ...args) as { id: number }[]) ok.add(r.id);
       }
@@ -1461,7 +1768,8 @@ export class Store {
       for (const c of this.relatedByWords(id, clean)) if (picked.length < limit && !picked.includes(c)) picked.push(c);
     }
     if (!picked.length) return [];
-    const rows = this.db.prepare(`SELECT id, title, json_extract(CASE WHEN json_valid(summary) THEN summary ELSE '{}' END, '$.name') AS name FROM items WHERE id IN (${picked.map(() => "?").join(",")})`)
+    const rows = this.db
+      .prepare(`SELECT id, title, json_extract(CASE WHEN json_valid(summary) THEN summary ELSE '{}' END, '$.name') AS name FROM items WHERE id IN (${picked.map(() => "?").join(",")})`)
       .all(...picked) as { id: number; title: string; name: string | null }[];
     const byId = new Map(rows.map((r) => [r.id, r]));
     return picked.map((pid) => byId.get(pid)!).map((r) => ({ id: r.id, name: r.name || r.title }));
@@ -1473,7 +1781,14 @@ export class Store {
     if (!item) return [];
     const tags = [...new Set((item.summary?.tags ?? []).map((t) => t.replace(/"/g, "").trim()).filter((t) => [...t].length >= 3))].slice(0, 8);
     const name = item.summary?.name ?? item.title;
-    const words = [...new Set(name.split(/[\s\-_/:.,()]+/).map((w) => w.replace(/"/g, "")).filter((w) => [...w].length >= 3))].slice(0, 3);
+    const words = [
+      ...new Set(
+        name
+          .split(/[\s\-_/:.,()]+/)
+          .map((w) => w.replace(/"/g, ""))
+          .filter((w) => [...w].length >= 3),
+      ),
+    ].slice(0, 3);
     const score = new Map<number, number>();
     const find = (col: string, term: string, weight: number) => {
       for (const r of this.db.prepare("SELECT rowid FROM item_fts WHERE item_fts MATCH ? LIMIT 500").all(`${col} : ${ftsMatchQuery([term])}`) as { rowid: number }[]) {
@@ -1490,14 +1805,19 @@ export class Store {
 
   /** Items shared at least `min` times since `since` (counting share events, not the lifetime total), most first. */
   sharedSince(since: string, min = 2, limit = 10): { id: number; shares: number }[] {
-    return this.db
-      .prepare("SELECT item_id AS id, COUNT(*) AS shares FROM shares WHERE at >= ? GROUP BY item_id HAVING COUNT(*) >= ? ORDER BY shares DESC, item_id LIMIT ?")
-      .all(since, min, limit) as { id: number; shares: number }[];
+    return this.db.prepare("SELECT item_id AS id, COUNT(*) AS shares FROM shares WHERE at >= ? GROUP BY item_id HAVING COUNT(*) >= ? ORDER BY shares DESC, item_id LIMIT ?").all(since, min, limit) as {
+      id: number;
+      shares: number;
+    }[];
   }
 
   /** Cards the link check marked dead, archived or stale (the "Needs review" view). */
   reviewCount(): number {
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM items WHERE health IN ('dead','archived','stale') AND trashed_at IS NULL AND flags NOT LIKE '%injection%' AND ${Store.NET_VOTES} > -2`).get() as { n: number }).n;
+    return (
+      this.db.prepare(`SELECT COUNT(*) AS n FROM items WHERE health IN ('dead','archived','stale') AND trashed_at IS NULL AND flags NOT LIKE '%injection%' AND ${Store.NET_VOTES} > -2`).get() as {
+        n: number;
+      }
+    ).n;
   }
 
   /** Cards waiting in the Inbox: not filed by hand, not trashed. */
@@ -1516,7 +1836,8 @@ export class Store {
       )
       .get() as { items: number; shares: number; favorites: number; trash: number };
     const rows = this.db.prepare("SELECT category, COUNT(*) AS n FROM items WHERE trashed_at IS NULL GROUP BY category").all() as {
-      category: string; n: number;
+      category: string;
+      n: number;
     }[];
     return {
       items: t.items,
@@ -1529,19 +1850,19 @@ export class Store {
 }
 
 /** SQL twin of isPending(). */
-const PENDING_SQL =
-  "summary IS NULL AND worth <> 'skip' AND flags NOT LIKE '%injection%' AND flags NOT LIKE '%low-reputation%' AND trashed_at IS NULL";
+const PENDING_SQL = "summary IS NULL AND worth <> 'skip' AND flags NOT LIKE '%injection%' AND flags NOT LIKE '%low-reputation%' AND trashed_at IS NULL";
 
 /** Worth reading, not blocked, and nobody has summarised it yet. */
 /** What a repo extractor already knows at ingest time. */
-export interface RepoFacts { stars?: number; pushedAt?: string; archived?: boolean }
+export interface RepoFacts {
+  stars?: number;
+  pushedAt?: string;
+  archived?: boolean;
+}
 
 /** Bind values for (stars, pushed_at, health, health_checked_at) in that order. */
 function repoArgs(r?: RepoFacts): (string | number | null)[] {
-  return [
-    r?.stars ?? null, r?.pushedAt ?? null,
-    r?.archived ? "archived" : null, r?.archived ? new Date().toISOString() : null,
-  ];
+  return [r?.stars ?? null, r?.pushedAt ?? null, r?.archived ? "archived" : null, r?.archived ? new Date().toISOString() : null];
 }
 
 function isPending(r: ItemRow): boolean {
@@ -1581,7 +1902,11 @@ function toItem(r: ItemRow): Item {
 
 function parseMedia(raw: string | null): MediaRef[] {
   if (!raw) return [];
-  try { return normalizeMedia(JSON.parse(raw)); } catch { return []; }
+  try {
+    return normalizeMedia(JSON.parse(raw));
+  } catch {
+    return [];
+  }
 }
 
 function parseSuggestions(raw: string | null): Suggestion[] {
@@ -1589,10 +1914,18 @@ function parseSuggestions(raw: string | null): Suggestion[] {
   try {
     const v = JSON.parse(raw) as Suggestion[];
     return Array.isArray(v) ? v.filter((s) => s && typeof s.folder === "string").slice(0, 3) : [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
-interface NoteRow { id: number; title: string; body: string; created_at: string; updated_at: string }
+interface NoteRow {
+  id: number;
+  title: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
 
 function toNote(r: NoteRow): Note {
   return { id: r.id, title: r.title, body: r.body, createdAt: r.created_at, updatedAt: r.updated_at };

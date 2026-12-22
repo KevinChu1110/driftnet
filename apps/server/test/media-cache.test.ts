@@ -20,7 +20,10 @@ before(async () => {
   await new Promise<void>((r) => img.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(img.address() as { port: number }).port}`;
 });
-after(() => { img.close(); delete process.env.DRIFTNET_ALLOW_PRIVATE_URLS; });
+after(() => {
+  img.close();
+  delete process.env.DRIFTNET_ALLOW_PRIVATE_URLS;
+});
 
 const tmp = () => mkdtempSync(join(tmpdir(), "dn-media-cache-"));
 

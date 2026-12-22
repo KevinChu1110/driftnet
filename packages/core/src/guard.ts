@@ -73,10 +73,67 @@ const INJECTION_PATTERNS = [
  * Folded only for matching; the stored text is untouched.
  */
 const CONFUSABLES: Record<string, string> = {
-  а: "a", в: "b", с: "c", е: "e", һ: "h", і: "i", ј: "j", к: "k", м: "m", н: "h", о: "o", р: "p", ѕ: "s", т: "t", у: "y", х: "x", ԁ: "d", ӏ: "l", ɡ: "g",
-  α: "a", β: "b", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x", γ: "y", ϲ: "c", ѵ: "v",
-  А: "a", В: "b", С: "c", Е: "e", Н: "h", І: "i", Ј: "j", К: "k", М: "m", О: "o", Р: "p", Ѕ: "s", Т: "t", Х: "x", Υ: "y",
-  Α: "a", Β: "b", Ε: "e", Ζ: "z", Η: "h", Ι: "i", Κ: "k", Μ: "m", Ν: "n", Ο: "o", Ρ: "p", Τ: "t", Χ: "x",
+  а: "a",
+  в: "b",
+  с: "c",
+  е: "e",
+  һ: "h",
+  і: "i",
+  ј: "j",
+  к: "k",
+  м: "m",
+  н: "h",
+  о: "o",
+  р: "p",
+  ѕ: "s",
+  т: "t",
+  у: "y",
+  х: "x",
+  ԁ: "d",
+  ӏ: "l",
+  ɡ: "g",
+  α: "a",
+  β: "b",
+  ε: "e",
+  ι: "i",
+  κ: "k",
+  ν: "v",
+  ο: "o",
+  ρ: "p",
+  τ: "t",
+  υ: "u",
+  χ: "x",
+  γ: "y",
+  ϲ: "c",
+  ѵ: "v",
+  А: "a",
+  В: "b",
+  С: "c",
+  Е: "e",
+  Н: "h",
+  І: "i",
+  Ј: "j",
+  К: "k",
+  М: "m",
+  О: "o",
+  Р: "p",
+  Ѕ: "s",
+  Т: "t",
+  Х: "x",
+  Υ: "y",
+  Α: "a",
+  Β: "b",
+  Ε: "e",
+  Ζ: "z",
+  Η: "h",
+  Ι: "i",
+  Κ: "k",
+  Μ: "m",
+  Ν: "n",
+  Ο: "o",
+  Ρ: "p",
+  Τ: "t",
+  Χ: "x",
 };
 const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLES).join("")}]`, "gu");
 
@@ -92,8 +149,12 @@ const SPACED = /(?<![\p{L}\p{N}])(?:\p{L}[\s._*-]){3,}\p{L}(?![\p{L}\p{N}])/gu;
  * The stored text is untouched.
  */
 const forMatching = (s: string): string =>
-  s.normalize("NFKC").replace(NOTHING, "").replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c)
-    .replace(SPACED, (run) => run.replace(/[\s._*-]/g, "")).replace(/\s+/g, " ");
+  s
+    .normalize("NFKC")
+    .replace(NOTHING, "")
+    .replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c)
+    .replace(SPACED, (run) => run.replace(/[\s._*-]/g, ""))
+    .replace(/\s+/g, " ");
 
 export interface GuardResult {
   text: string;

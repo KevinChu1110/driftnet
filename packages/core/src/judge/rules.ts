@@ -62,8 +62,14 @@ function hostAndPath(url: string): string {
 }
 
 function urlPattern(pattern: string): RegExp {
-  const p = pattern.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
-  const esc = p.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  const p = pattern
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "");
+  const esc = p
+    .split("*")
+    .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
   if (!p.includes("/")) {
     // A bare host: that host or any subdomain of it, any path.
     const host = esc.replace(/^\.\*\\\./, "(?:.*\\.)?");

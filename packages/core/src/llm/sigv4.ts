@@ -40,13 +40,19 @@ export function signRequest(input: SignInput): Record<string, string> {
   const headers: Record<string, string> = { ...(input.headers ?? {}), host: url.host, "x-amz-date": amzDate };
   if (input.credentials.sessionToken) headers["x-amz-security-token"] = input.credentials.sessionToken;
 
-  const names = Object.keys(headers).map((h) => h.toLowerCase()).sort();
+  const names = Object.keys(headers)
+    .map((h) => h.toLowerCase())
+    .sort();
   const byLower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim().replace(/\s+/g, " ")]));
   const canonicalHeaders = names.map((n) => `${n}:${byLower[n]}\n`).join("");
   const signedHeaders = names.join(";");
 
   // Every service but S3 encodes the (already encoded) path a second time.
-  const canonicalUri = url.pathname.split("/").map((seg) => awsEncode(seg)).join("/") || "/";
+  const canonicalUri =
+    url.pathname
+      .split("/")
+      .map((seg) => awsEncode(seg))
+      .join("/") || "/";
   const query = [...url.searchParams.entries()]
     .map(([k, v]) => [awsEncode(k), awsEncode(v)] as const)
     .sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1))
@@ -56,7 +62,9 @@ export function signRequest(input: SignInput): Record<string, string> {
   const canonical = [input.method.toUpperCase(), canonicalUri, query, canonicalHeaders, signedHeaders, sha256hex(input.body ?? "")].join("\n");
   const scope = `${day}/${input.region}/${input.service}/aws4_request`;
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonical)].join("\n");
-  const signature = createHmac("sha256", signingKey(input.credentials.secretAccessKey, day, input.region, input.service)).update(toSign).digest("hex");
+  const signature = createHmac("sha256", signingKey(input.credentials.secretAccessKey, day, input.region, input.service))
+    .update(toSign)
+    .digest("hex");
   headers.authorization = `AWS4-HMAC-SHA256 Credential=${input.credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   return headers;
 }

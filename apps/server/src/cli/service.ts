@@ -51,7 +51,13 @@ export interface ServiceCtx extends Ctx {
 
 const realFiles: Files = {
   exists: existsSync,
-  realpath: (p) => { try { return realpathSync(p); } catch { return p; } },
+  realpath: (p) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  },
   read: (p) => readFileSync(p, "utf8"),
   write: (p, c) => {
     mkdirSync(p.replace(/[\\/][^\\/]*$/, ""), { recursive: true });
@@ -63,15 +69,25 @@ const realFiles: Files = {
 
 function thisVersion(): string {
   if (process.env.DRIFTNET_VERSION) return process.env.DRIFTNET_VERSION;
-  try { return (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version; } catch { return "dev"; }
+  try {
+    return (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
+  } catch {
+    return "dev";
+  }
 }
 
 /** Is something listening on the port, and is it driftnet? */
 async function realProbe(ctx: Ctx, port: number): Promise<PortState> {
   const open = await new Promise<boolean>((resolve) => {
     const s = connect({ host: "127.0.0.1", port });
-    s.setTimeout(1500, () => { s.destroy(); resolve(false); });
-    s.on("connect", () => { s.destroy(); resolve(true); });
+    s.setTimeout(1500, () => {
+      s.destroy();
+      resolve(false);
+    });
+    s.on("connect", () => {
+      s.destroy();
+      resolve(true);
+    });
     s.on("error", () => resolve(false));
   });
   if (!open) return "free";
@@ -132,7 +148,13 @@ function resolveEnv(ctx: ServiceCtx): Env {
   if (ctx.env.PORT) vars.push(["PORT", ctx.env.PORT]);
   vars.push(["DRIFTNET_OPEN", "0"], ["DRIFTNET_SERVICE", "1"]);
   return {
-    platform, path, home, dataHome, dir, logs, vars,
+    platform,
+    path,
+    home,
+    dataHome,
+    dir,
+    logs,
+    vars,
     cli: path.join(dir, "node_modules", "driftnet", "dist", "cli.mjs"),
     node: stableNode(ctx.env, platform, path, files, ctx.execPath ?? process.execPath),
     log: path.join(logs, "driftnet.log"),
@@ -237,7 +259,10 @@ function plan(ctx: ServiceCtx, e: Env): Plan {
     return {
       where: file,
       writes: [{ path: file, content: plist(e) }],
-      start: [["launchctl", "bootout", `gui/${e.uid}/${LABEL}`], ["launchctl", "bootstrap", `gui/${e.uid}`, file]],
+      start: [
+        ["launchctl", "bootout", `gui/${e.uid}/${LABEL}`],
+        ["launchctl", "bootstrap", `gui/${e.uid}`, file],
+      ],
     };
   }
   if (e.platform === "linux") {
@@ -245,7 +270,11 @@ function plan(ctx: ServiceCtx, e: Env): Plan {
     return {
       where: file,
       writes: [{ path: file, content: unit(e) }],
-      start: [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", UNIT], ["systemctl", "--user", "restart", UNIT]],
+      start: [
+        ["systemctl", "--user", "daemon-reload"],
+        ["systemctl", "--user", "enable", UNIT],
+        ["systemctl", "--user", "restart", UNIT],
+      ],
       manual: `To keep it running when you are not logged in (a server), run once: loginctl enable-linger ${ctx.env.USER || "$USER"}`,
     };
   }
@@ -255,7 +284,10 @@ function plan(ctx: ServiceCtx, e: Env): Plan {
     const vbs = e.path.join(startupDir(ctx, e), STARTUP_FILE);
     return {
       where: vbs,
-      writes: [{ path: cmd, content: windowsCmd(e) }, { path: vbs, content: windowsVbs(cmd) }],
+      writes: [
+        { path: cmd, content: windowsCmd(e) },
+        { path: vbs, content: windowsVbs(cmd) },
+      ],
       start: [["wscript.exe", vbs]],
     };
   }
@@ -276,7 +308,11 @@ function npmCli(ctx: ServiceCtx, e: Env): string | undefined {
 
 function installedVersion(e: Env): string | undefined {
   const pkg = e.path.join(e.dir, "node_modules", "driftnet", "package.json");
-  try { return e.files.exists(pkg) ? (JSON.parse(e.files.read(pkg)) as { version?: string }).version : undefined; } catch { return undefined; }
+  try {
+    return e.files.exists(pkg) ? (JSON.parse(e.files.read(pkg)) as { version?: string }).version : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const show = (argv: string[]) => argv.map((a) => (/[\s"'$`\\]/.test(a) || a === "" ? JSON.stringify(a) : a)).join(" ");
@@ -299,11 +335,22 @@ async function install(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number> {
   if (dry) {
     ctx.out(`driftnet service install (dry run; nothing is written or started):`);
     ctx.out(copy ? `  run: ${show(copy)}` : `  keep: driftnet ${e.version} already in ${e.dir}`);
-    for (const w of p.writes) ctx.out(`  write ${w.path}:\n${w.content.replace(/\r\n/g, "\n").trimEnd().split("\n").map((l) => `    | ${l}`).join("\n")}`);
+    for (const w of p.writes)
+      ctx.out(
+        `  write ${w.path}:\n${w.content
+          .replace(/\r\n/g, "\n")
+          .trimEnd()
+          .split("\n")
+          .map((l) => `    | ${l}`)
+          .join("\n")}`,
+      );
     for (const c of p.start) ctx.out(`  run: ${show(c)}`);
     ctx.out(`  the service runs: ${show(runs)}\n  logs: ${e.log}`);
     if (p.manual) ctx.out(`  ${p.manual}`);
-    if (copy && !npm) { ctx.err("driftnet: npm was not found next to node; the real install would stop here."); return 1; }
+    if (copy && !npm) {
+      ctx.err("driftnet: npm was not found next to node; the real install would stop here.");
+      return 1;
+    }
     return 0;
   }
 
@@ -326,9 +373,15 @@ async function install(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number> {
   if (e.platform === "darwin") {
     await e.run("launchctl", p.start[0]!.slice(1)); // not loaded yet is fine
     let r = await e.run("launchctl", p.start[1]!.slice(1));
-    if (r.code !== 0) { await ctx.sleep(1000); r = await e.run("launchctl", p.start[1]!.slice(1)); } // bootout can lag
+    if (r.code !== 0) {
+      await ctx.sleep(1000);
+      r = await e.run("launchctl", p.start[1]!.slice(1));
+    } // bootout can lag
     if (r.code !== 0) r = await e.run("launchctl", ["load", "-w", p.where]); // older macOS
-    if (r.code !== 0) { ctx.err(`driftnet: launchctl could not load ${p.where}: ${firstLine(r)}`); return 1; }
+    if (r.code !== 0) {
+      ctx.err(`driftnet: launchctl could not load ${p.where}: ${firstLine(r)}`);
+      return 1;
+    }
     if (e.files.exists(e.path.join(e.home, "Library", "LaunchAgents", `${OLD_LABEL}.plist`))) {
       ctx.err(`note: the source checkout's agent (${OLD_LABEL}) is installed too and uses the same port; remove it with \`pnpm service:uninstall\`.`);
     }
@@ -346,7 +399,8 @@ async function install(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number> {
   ctx.out(`It runs: ${show(runs)}\nLogs: ${e.log}\nOpen http://localhost:${e.port}`);
   if (p.manual) ctx.out(p.manual);
   const port = await (ctx.probe ?? ((n: number) => realProbe(ctx, n)))(e.port);
-  if (port !== "free") ctx.out(`Note: something already listens on port ${e.port}${port === "driftnet" ? " (a driftnet, maybe one in a terminal window)" : ""}. Stop it; the service retries every 10 s and takes over.`);
+  if (port !== "free")
+    ctx.out(`Note: something already listens on port ${e.port}${port === "driftnet" ? " (a driftnet, maybe one in a terminal window)" : ""}. Stop it; the service retries every 10 s and takes over.`);
   ctx.out("Update later with `npx driftnet@latest service install`; remove with `npx driftnet service uninstall`.");
   return 0;
 }
@@ -354,9 +408,11 @@ async function install(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number> {
 async function uninstall(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number> {
   const p = plan(ctx, e);
   const stop: string[][] =
-    e.platform === "darwin" ? [["launchctl", "bootout", `gui/${e.uid}/${LABEL}`]]
-    : e.platform === "linux" ? [["systemctl", "--user", "disable", "--now", UNIT]]
-    : [["powershell", "-NoProfile", "-NonInteractive", "-Command", stopWindows(e.dir)]];
+    e.platform === "darwin"
+      ? [["launchctl", "bootout", `gui/${e.uid}/${LABEL}`]]
+      : e.platform === "linux"
+        ? [["systemctl", "--user", "disable", "--now", UNIT]]
+        : [["powershell", "-NoProfile", "-NonInteractive", "-Command", stopWindows(e.dir)]];
   const after: string[][] = e.platform === "linux" ? [["systemctl", "--user", "daemon-reload"]] : [];
   const remove = [...p.writes.map((w) => w.path), e.dir];
   const installed = p.writes.some((w) => e.files.exists(w.path)) || e.files.exists(e.dir);
@@ -369,10 +425,15 @@ async function uninstall(ctx: ServiceCtx, e: Env, dry: boolean): Promise<number>
     ctx.out(`  kept: your data in ${e.dataHome}`);
     return 0;
   }
-  if (!installed) { ctx.out("driftnet service is not installed; nothing to do."); return 0; }
+  if (!installed) {
+    ctx.out("driftnet service is not installed; nothing to do.");
+    return 0;
+  }
   for (const c of stop) await e.run(c[0]!, c.slice(1)); // not running is fine
   for (const f of remove) {
-    try { e.files.remove(f); } catch (err) {
+    try {
+      e.files.remove(f);
+    } catch (err) {
       ctx.err(`driftnet: could not delete ${f}: ${(err as NodeJS.ErrnoException).code ?? err}`);
       return 1;
     }
@@ -400,8 +461,12 @@ async function managerState(e: Env): Promise<string> {
     const r = await e.run("systemctl", ["--user", "is-active", UNIT]);
     return r.stdout.trim() || firstLine(r);
   }
-  const r = await e.run("powershell", ["-NoProfile", "-NonInteractive", "-Command",
-    `@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${e.cli.replace(/'/g, "''")}') }).Count`]);
+  const r = await e.run("powershell", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    `@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${e.cli.replace(/'/g, "''")}') }).Count`,
+  ]);
   const n = Number(r.stdout.trim());
   return r.code !== 0 || Number.isNaN(n) ? "unknown" : n > 0 ? "running" : "not running";
 }

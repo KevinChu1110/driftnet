@@ -80,10 +80,13 @@ export function verifyPaddleSignature(header: string | undefined, raw: string, s
   if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > SIGNATURE_TOLERANCE_S) return false;
   const want = createHmac("sha256", secret).update(`${parts.ts}:${raw}`).digest("hex");
   // Paddle may send several h1 values while a secret is being rotated.
-  return header.split(";").filter((p) => p.startsWith("h1=")).some((p) => {
-    const got = p.slice(3);
-    return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
-  });
+  return header
+    .split(";")
+    .filter((p) => p.startsWith("h1="))
+    .some((p) => {
+      const got = p.slice(3);
+      return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
+    });
 }
 
 /**
@@ -109,7 +112,7 @@ export function applyPaddleEvent(control: ControlDb, event: any, proAiDaily: num
     subscriptionId,
     status,
     periodEnd: d.current_billing_period?.ends_at ?? null,
-    cancelAt: d.scheduled_change?.action === "cancel" ? d.scheduled_change.effective_at ?? null : null,
+    cancelAt: d.scheduled_change?.action === "cancel" ? (d.scheduled_change.effective_at ?? null) : null,
     at: String(event.occurred_at ?? d.updated_at ?? new Date().toISOString()),
   });
   if (!applied) return "stale";

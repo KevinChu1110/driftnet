@@ -83,7 +83,13 @@ export const SETTINGS: readonly Setting[] = [
   { key: "DRIFTNET_WHISPER", group: "rules", max: 500, ...toolPath("whisper") },
   // A cookies.txt for yt-dlp (sites that show anonymous visitors nothing). A file path, never the cookies themselves.
   // A browser for yt-dlp to impersonate (TLS fingerprint): sites that answer a bare client with 403/400. Needs curl_cffi (`yt-dlp --list-impersonate-targets`).
-  { key: "DRIFTNET_YTDLP_IMPERSONATE", group: "rules", max: 40, pattern: /^[a-z][a-z0-9]{1,19}(?:[-:][\w.]{1,20}){0,2}$/i, shape: "is a browser name yt-dlp knows, e.g. chrome, safari, firefox or chrome-136:macos" },
+  {
+    key: "DRIFTNET_YTDLP_IMPERSONATE",
+    group: "rules",
+    max: 40,
+    pattern: /^[a-z][a-z0-9]{1,19}(?:[-:][\w.]{1,20}){0,2}$/i,
+    shape: "is a browser name yt-dlp knows, e.g. chrome, safari, firefox or chrome-136:macos",
+  },
   { key: "DRIFTNET_YTDLP_COOKIES", group: "rules", max: 500, pattern: ABS_FILE_PATH, shape: "is the full path of a cookies.txt file (Netscape format), e.g. /Users/me/cookies.txt" },
   // Cloud providers (bedrock, vertex) and the rules judge. Keys are write-only like the other secrets;
   // the credentials setting is a file path, never the key itself.
@@ -120,8 +126,7 @@ export const SETTINGS: readonly Setting[] = [
  * Anything that grants access or reaches another service. The flag on the entry is the
  * rule; the name test is the net for keys that forgot it (the share key, a credentials path).
  */
-export const isSecretSetting = (key: string): boolean =>
-  !!SETTINGS.find((s) => s.key === key)?.secret || /TOKEN|KEY|SECRET|PASSWORD|CREDENTIALS/i.test(key);
+export const isSecretSetting = (key: string): boolean => !!SETTINGS.find((s) => s.key === key)?.secret || /TOKEN|KEY|SECRET|PASSWORD|CREDENTIALS/i.test(key);
 
 export class SettingsError extends Error {}
 
@@ -138,7 +143,11 @@ export class Settings {
    * `locked`: keys the process environment already sets (systemd, Docker, the shell) — the file can't override them.
    * `allowed`: when given, the only keys this page shows or changes (driftnet cloud: the platform owns the rest).
    */
-  constructor(private readonly env: NodeJS.ProcessEnv, private readonly locked: ReadonlySet<string>, private readonly allowed?: ReadonlySet<string>) {
+  constructor(
+    private readonly env: NodeJS.ProcessEnv,
+    private readonly locked: ReadonlySet<string>,
+    private readonly allowed?: ReadonlySet<string>,
+  ) {
     this.file = join(driftnetHome(env), ".env");
   }
 
@@ -202,7 +211,9 @@ export class Settings {
     if (!next.size) return [];
     if (check) {
       const preview: NodeJS.ProcessEnv = { ...this.env };
-      for (const [key, value] of next) if (value === null) delete preview[key]; else preview[key] = value;
+      for (const [key, value] of next)
+        if (value === null) delete preview[key];
+        else preview[key] = value;
       check(preview);
     }
     this.write(next);
@@ -220,7 +231,10 @@ export class Settings {
     const done = new Set<string>();
     for (let i = 0; i < lines.length; i++) {
       const key = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(lines[i]!)?.[1];
-      if (!key || !changes.has(key)) { out.push(lines[i]!); continue; }
+      if (!key || !changes.has(key)) {
+        out.push(lines[i]!);
+        continue;
+      }
       // A multi-line value (backtick-quoted) spans several lines: skip all of them.
       const rest = lines[i]!.slice(lines[i]!.indexOf("=") + 1).trim();
       if (rest.startsWith("`") && !(rest.length > 1 && rest.endsWith("`"))) while (i + 1 < lines.length && !lines[++i]!.trimEnd().endsWith("`"));

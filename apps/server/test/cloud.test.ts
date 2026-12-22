@@ -34,7 +34,16 @@ const call = (port: number, method: string, host: string, path: string, headers:
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 const FORM = { "content-type": "application/x-www-form-urlencoded", origin: APEX };
 
-async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; aiDaily?: number; telegram?: { readonly username: string | undefined }; social?: SocialProvider[]; billing?: NonNullable<Parameters<typeof createFront>[0]["billing"]> } = {}) {
+async function start(
+  opts: {
+    maxOpen?: number;
+    platformEnv?: NodeJS.ProcessEnv;
+    aiDaily?: number;
+    telegram?: { readonly username: string | undefined };
+    social?: SocialProvider[];
+    billing?: NonNullable<Parameters<typeof createFront>[0]["billing"]>;
+  } = {},
+) {
   const dataDir = mkdtempSync(join(tmpdir(), "driftnet-cloud-"));
   const control = new ControlDb(":memory:");
   const platformEnv = opts.platformEnv ?? { PATH: process.env.PATH, DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_PLUGINS: "/tmp/evil.js" };
@@ -46,16 +55,44 @@ async function start(opts: { maxOpen?: number; platformEnv?: NodeJS.ProcessEnv; 
     minIdleMs: 0,
     signOutUrl: hosted.signOut,
     signInUrl: hosted.signIn,
-    aiGate: (userId) => () => { if (!control.useAi(userId)) throw new Error("allowance used up"); },
+    aiGate: (userId) => () => {
+      if (!control.useAi(userId)) throw new Error("allowance used up");
+    },
   });
   const shell = createShell(dataDir, platformEnv, hosted);
   const sent: { to: string; text: string }[] = [];
-  const mailer: Mailer = { async send(to, _s, text) { sent.push({ to, text }); } };
-  const onSignUp = (u: { id: string }) => { if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily); };
-  const server: Server = createServer(createFront({ control, pool, mailer, domain: DOMAIN, scheme: "https", shell, env: {}, onSignUp, ...(opts.telegram ? { telegram: opts.telegram } : {}), ...(opts.social ? { social: opts.social } : {}), ...(opts.billing ? { billing: opts.billing } : {}) }));
+  const mailer: Mailer = {
+    async send(to, _s, text) {
+      sent.push({ to, text });
+    },
+  };
+  const onSignUp = (u: { id: string }) => {
+    if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily);
+  };
+  const server: Server = createServer(
+    createFront({
+      control,
+      pool,
+      mailer,
+      domain: DOMAIN,
+      scheme: "https",
+      shell,
+      env: {},
+      onSignUp,
+      ...(opts.telegram ? { telegram: opts.telegram } : {}),
+      ...(opts.social ? { social: opts.social } : {}),
+      ...(opts.billing ? { billing: opts.billing } : {}),
+    }),
+  );
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
-  const stop = () => new Promise<void>((ok) => { pool.closeAll(); shell.dn.store.close(); control.close(); server.close(() => ok()); });
+  const stop = () =>
+    new Promise<void>((ok) => {
+      pool.closeAll();
+      shell.dn.store.close();
+      control.close();
+      server.close(() => ok());
+    });
   return { port, control, pool, sent, dataDir, stop };
 }
 
@@ -95,7 +132,11 @@ test("cloud: sign-up link works once, only by POST, only from the sign-in page",
     // Chrome checks form-action against the redirect after signing in, which lands on <handle>.<domain>.
     assert.match(String(peek.headers["content-security-policy"]), new RegExp(`form-action 'self' https://\\*\\.${DOMAIN.replace(".", "\\.")}`));
 
-    assert.equal((await call(c.port, "POST", DOMAIN, "/auth", { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" }, form({ code }))).status, 403, "login CSRF refused");
+    assert.equal(
+      (await call(c.port, "POST", DOMAIN, "/auth", { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" }, form({ code }))).status,
+      403,
+      "login CSRF refused",
+    );
     assert.equal((await call(c.port, "POST", DOMAIN, "/auth", FORM, form({ code }))).status, 303);
     assert.equal((await call(c.port, "POST", DOMAIN, "/auth", FORM, form({ code }))).status, 400, "second use refused");
     assert.equal(c.control.userByHandle("alice")?.email, "a@x.io");
@@ -169,13 +210,19 @@ test("cloud release sweep opens only opted-in idle catalogues", async () => {
     const b = c.control.userByHandle("releaseb")!;
     const tenant = c.pool.get(a.id, c.control.tenantSecret(a.id)!, `https://releasea.${DOMAIN}`);
     const item = tenant.dn.store.upsert({
-      url: "https://github.com/acme/project", aliases: [], title: "repo", summary: null, flags: [], source: "s",
+      url: "https://github.com/acme/project",
+      aliases: [],
+      title: "repo",
+      summary: null,
+      flags: [],
+      source: "s",
       judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "normal", engine: "rules", confidence: 1 },
     });
     tenant.dn.store.setReleaseWatch(item.id, "acme/project");
     assert.equal((await call(c.port, "GET", `releasea.${DOMAIN}`, `/api/items/${item.id}/releases`, { cookie })).status, 200);
     assert.equal((await call(c.port, "GET", `releasea.${DOMAIN}`, `/api/items/${item.id}/releases`)).status, 401);
-    const now = Date.now(), watch = tenant.dn.store.claimReleaseWatch(now, 60_000)!;
+    const now = Date.now(),
+      watch = tenant.dn.store.claimReleaseWatch(now, 60_000)!;
     tenant.dn.store.finishReleaseWatch(watch, { now, nextCheck: now + 86_400_000, latestId: null });
     c.pool.close(a.id);
     c.pool.close(b.id);
@@ -219,7 +266,12 @@ test("cloud: server-changing routes are closed even to the owner", async () => {
   try {
     const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
     const A = `alice.${DOMAIN}`;
-    for (const [method, path] of [["POST", "/api/settings/test-ai"], ["POST", "/api/backup/restore"], ["POST", "/api/tunnel"], ["POST", "/webhooks/line"]] as const) {
+    for (const [method, path] of [
+      ["POST", "/api/settings/test-ai"],
+      ["POST", "/api/backup/restore"],
+      ["POST", "/api/tunnel"],
+      ["POST", "/webhooks/line"],
+    ] as const) {
       const r = await call(c.port, method, A, path, { cookie: alice, "content-type": "application/json" }, "{}");
       assert.equal(r.status, 403, `${method} ${path}`);
     }
@@ -243,7 +295,16 @@ test("cloud: an account changes only its own settings, and they survive a reopen
     assert.deepEqual(view.settings.map((x) => x.key).sort(), [...CLOUD_SETTINGS].sort(), "only the account's own settings are shown");
     assert.equal(view.access.tunnel.available, false);
 
-    for (const key of ["DRIFTNET_LLM_PROVIDER", "DRIFTNET_LLM_BASE_URL", "DRIFTNET_TOKEN", "DRIFTNET_ACCESS", "DRIFTNET_ALLOW_PRIVATE_URLS", "DRIFTNET_YTDLP", "TELEGRAM_BOT_TOKEN", "DRIFTNET_LINKS_PER_HOUR"]) {
+    for (const key of [
+      "DRIFTNET_LLM_PROVIDER",
+      "DRIFTNET_LLM_BASE_URL",
+      "DRIFTNET_TOKEN",
+      "DRIFTNET_ACCESS",
+      "DRIFTNET_ALLOW_PRIVATE_URLS",
+      "DRIFTNET_YTDLP",
+      "TELEGRAM_BOT_TOKEN",
+      "DRIFTNET_LINKS_PER_HOUR",
+    ]) {
       const r = await put({ [key]: "x" });
       assert.equal(r.status, 400, `${key} must be refused`);
     }
@@ -254,7 +315,10 @@ test("cloud: an account changes only its own settings, and they survive a reopen
 
     // A hand-edited settings file can't reach past the allowed keys.
     const home = c.pool.homeOf(c.control.userByHandle("alice")!.id);
-    writeFileSync(join(home, ".env"), `DRIFTNET_LANGUAGE="Traditional Chinese"\nDRIFTNET_READ_KEY=${readKey}\nDRIFTNET_TOKEN=hijacked-password\nDRIFTNET_ACCESS=public\nDRIFTNET_PLUGINS=/tmp/evil.js\n`);
+    writeFileSync(
+      join(home, ".env"),
+      `DRIFTNET_LANGUAGE="Traditional Chinese"\nDRIFTNET_READ_KEY=${readKey}\nDRIFTNET_TOKEN=hijacked-password\nDRIFTNET_ACCESS=public\nDRIFTNET_PLUGINS=/tmp/evil.js\n`,
+    );
 
     // Bob's visit closes Alice's catalogue (one open at a time); hers reopens from disk.
     assert.equal((await call(c.port, "GET", `bob.${DOMAIN}`, "/api/folders", { cookie: bob })).status, 200);
@@ -306,9 +370,17 @@ test("cloud: idle catalogues close to make room", async () => {
 test("cloud: a catalogue inherits the platform's model settings, never ones that reach this machine", () => {
   const env = tenantEnv(
     {
-      PATH: "/bin", HOME: "/root", ANTHROPIC_API_KEY: "k", DRIFTNET_LLM_MODEL: "m", DRIFTNET_PLUGINS: "/x.js",
-      DRIFTNET_ALLOW_PRIVATE_URLS: "1", DRIFTNET_YTDLP_COOKIES: "/c.txt", DRIFTNET_TOKEN: "platform", DRIFTNET_CLOUD_MEDIA_SECRET: "s",
-      TELEGRAM_BOT_TOKEN: "t", AWS_SECRET_ACCESS_KEY: "aws",
+      PATH: "/bin",
+      HOME: "/root",
+      ANTHROPIC_API_KEY: "k",
+      DRIFTNET_LLM_MODEL: "m",
+      DRIFTNET_PLUGINS: "/x.js",
+      DRIFTNET_ALLOW_PRIVATE_URLS: "1",
+      DRIFTNET_YTDLP_COOKIES: "/c.txt",
+      DRIFTNET_TOKEN: "platform",
+      DRIFTNET_CLOUD_MEDIA_SECRET: "s",
+      TELEGRAM_BOT_TOKEN: "t",
+      AWS_SECRET_ACCESS_KEY: "aws",
     },
     { home: "/data/tenants/u", secret: "tenant", publicUrl: "https://u.cloud.test" },
   );
@@ -363,8 +435,8 @@ test("cloud: a connector signs in with OAuth, approved by the owner's session", 
     assert.match(consent.body, /Signed in as <strong>alice\.cloud\.test<\/strong>/);
     assert.doesNotMatch(consent.body, /type="password"/);
     const csrf = /name="csrf" value="([^"]+)"/.exec(consent.body)![1]!;
-    const approve = (headers: Record<string, string>) => call(c.port, "POST", A, "/oauth/authorize", { "content-type": "application/x-www-form-urlencoded", ...headers },
-      new URLSearchParams({ csrf, action: "approve", scope: "write" }).toString());
+    const approve = (headers: Record<string, string>) =>
+      call(c.port, "POST", A, "/oauth/authorize", { "content-type": "application/x-www-form-urlencoded", ...headers }, new URLSearchParams({ csrf, action: "approve", scope: "write" }).toString());
     assert.equal((await approve({ cookie: alice })).status, 401, "no Origin");
     assert.equal((await approve({ cookie: alice, origin: `https://bob.${DOMAIN}` })).status, 401, "a sibling subdomain's page");
     assert.equal((await approve({ cookie: bob, origin: `https://${A}` })).status, 401, "another account's session");
@@ -373,8 +445,18 @@ test("cloud: a connector signs in with OAuth, approved by the owner's session", 
     assert.equal(ok.status, 302, ok.body);
     const code = new URL(String(ok.headers.location)).searchParams.get("code")!;
 
-    const tok = JSON.parse((await call(c.port, "POST", A, "/oauth/token", { "content-type": "application/x-www-form-urlencoded" },
-      new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString())).body);
+    const tok = JSON.parse(
+      (
+        await call(
+          c.port,
+          "POST",
+          A,
+          "/oauth/token",
+          { "content-type": "application/x-www-form-urlencoded" },
+          new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString(),
+        )
+      ).body,
+    );
     assert.ok(tok.access_token, JSON.stringify(tok));
     const init = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
     const mcpH = { authorization: `Bearer ${tok.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
@@ -393,26 +475,54 @@ test("cloud: a connector signs in with OAuth, approved by the owner's session", 
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const redirect = "https://claude.ai/api/mcp/auth_callback";
   const servers = ["a", "b"].map((n) => {
-    const env = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), `driftnet-oauth-${n}-`)), DRIFTNET_JUDGE: "off", DRIFTNET_OAUTH: "1", DRIFTNET_TOKEN: `pw-${n}`, DRIFTNET_ACCESS: "private", DRIFTNET_PUBLIC_URL: `https://${n}.test` };
+    const env = {
+      DRIFTNET_HOME: mkdtempSync(join(tmpdir(), `driftnet-oauth-${n}-`)),
+      DRIFTNET_JUDGE: "off",
+      DRIFTNET_OAUTH: "1",
+      DRIFTNET_TOKEN: `pw-${n}`,
+      DRIFTNET_ACCESS: "private",
+      DRIFTNET_PUBLIC_URL: `https://${n}.test`,
+    };
     const dn = createDriftnet(env);
     return { dn, server: createServer(createHandler({ dn, env })) };
   });
   try {
-    const [A, B] = await Promise.all(servers.map(async (s) => { await new Promise<void>((ok) => s.server.listen(0, "127.0.0.1", ok)); return (s.server.address() as { port: number }).port; }));
+    const [A, B] = await Promise.all(
+      servers.map(async (s) => {
+        await new Promise<void>((ok) => s.server.listen(0, "127.0.0.1", ok));
+        return (s.server.address() as { port: number }).port;
+      }),
+    );
     const reg = JSON.parse((await call(A!, "POST", "a.test", "/oauth/register", { "content-type": "application/json" }, JSON.stringify({ client_name: "x", redirect_uris: [redirect] }))).body);
     const q = new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "s" });
     const consent = await call(A!, "GET", "a.test", `/oauth/authorize?${q}`);
     const csrf = /name="csrf" value="([^"]+)"/.exec(consent.body)![1]!;
-    const ok = await call(A!, "POST", "a.test", "/oauth/authorize", { "content-type": "application/x-www-form-urlencoded" },
-      new URLSearchParams({ csrf, action: "approve", scope: "write", password: "pw-a", confirm: "yes" }).toString());
+    const ok = await call(
+      A!,
+      "POST",
+      "a.test",
+      "/oauth/authorize",
+      { "content-type": "application/x-www-form-urlencoded" },
+      new URLSearchParams({ csrf, action: "approve", scope: "write", password: "pw-a", confirm: "yes" }).toString(),
+    );
     const code = new URL(String(ok.headers.location ?? /href="([^"]+)"/.exec(ok.body)?.[1])).searchParams.get("code")!;
     assert.ok(code, ok.body);
-    const exchange = (port: number, host: string) => call(port, "POST", host, "/oauth/token", { "content-type": "application/x-www-form-urlencoded" },
-      new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString());
+    const exchange = (port: number, host: string) =>
+      call(
+        port,
+        "POST",
+        host,
+        "/oauth/token",
+        { "content-type": "application/x-www-form-urlencoded" },
+        new URLSearchParams({ grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: redirect, code_verifier: verifier }).toString(),
+      );
     assert.equal((await exchange(B!, "b.test")).status, 400, "another catalogue's code");
     assert.equal((await exchange(A!, "a.test")).status, 200, "its own catalogue");
   } finally {
-    for (const s of servers) { s.server.close(); s.dn.store.close(); }
+    for (const s of servers) {
+      s.server.close();
+      s.dn.store.close();
+    }
   }
 });
 
@@ -474,13 +584,27 @@ test("cloud: picture links are signed per account", async () => {
   const sig = (scope: string) => new URL(withMediaScope(scope, () => publicMedia(1, [{ url, kind: "image", alt: "" }]))[0]!.src, "https://x").searchParams.get("s");
   assert.notEqual(sig("alice"), sig("bob"), "same item id and picture, different accounts");
   const bobs = sig("bob");
-  assert.equal(withMediaScope("alice", () => mediaSigOk(1, 0, url, bobs)), false, "bob's link opens nothing at alice");
-  assert.equal(withMediaScope("bob", () => mediaSigOk(1, 0, url, bobs)), true);
+  assert.equal(
+    withMediaScope("alice", () => mediaSigOk(1, 0, url, bobs)),
+    false,
+    "bob's link opens nothing at alice",
+  );
+  assert.equal(
+    withMediaScope("bob", () => mediaSigOk(1, 0, url, bobs)),
+    true,
+  );
   setMediaSecret("");
 });
 
 test("cloud: the process keeps none of the platform's settings that would reach every account", () => {
-  const proc: NodeJS.ProcessEnv = { DRIFTNET_LANGUAGE: "French", DRIFTNET_WEBHOOK_URL: "https://ops.test/hook", TELEGRAM_BOT_TOKEN: "t", DRIFTNET_LLM_PROVIDER: "openai", PATH: "/bin", DRIFTNET_CLOUD_TELEGRAM_TOKEN: "123:shared" };
+  const proc: NodeJS.ProcessEnv = {
+    DRIFTNET_LANGUAGE: "French",
+    DRIFTNET_WEBHOOK_URL: "https://ops.test/hook",
+    TELEGRAM_BOT_TOKEN: "t",
+    DRIFTNET_LLM_PROVIDER: "openai",
+    PATH: "/bin",
+    DRIFTNET_CLOUD_TELEGRAM_TOKEN: "123:shared",
+  };
   const platform = takePlatformEnv(proc);
   assert.equal(platform.DRIFTNET_CLOUD_TELEGRAM_TOKEN, "123:shared");
   assert.deepEqual(Object.keys(proc).sort(), ["DRIFTNET_LLM_PROVIDER", "PATH"]);
@@ -574,7 +698,10 @@ test("cloud: an unknown name locks out guessers exactly like a real one, and onl
   try {
     await signUp(c.port, c.sent, "a@x.io", "alice");
     const guess = (host: string) => call(c.port, "GET", `${host}.${DOMAIN}`, "/api/folders?key=bad", { "x-forwarded-for": "198.51.100.2" });
-    for (let i = 0; i < 20; i++) { await guess("alice"); await guess("nobody"); }
+    for (let i = 0; i < 20; i++) {
+      await guess("alice");
+      await guess("nobody");
+    }
     assert.equal((await guess("alice")).status, 429);
     assert.equal((await guess("nobody")).status, 429);
     assert.equal((await guess("someone")).status, 401, "another unknown name is counted on its own, as another catalogue would be");
@@ -633,10 +760,20 @@ test("cloud: agents with tokens get their tier, and a model tool says no model i
       return JSON.parse(r.body).token as string;
     };
     const rpc = async (token: string, method: string, params: unknown = {}) => {
-      const r = await call(c.port, "POST", A, "/mcp", { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
-        JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
+      const r = await call(
+        c.port,
+        "POST",
+        A,
+        "/mcp",
+        { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      );
       assert.equal(r.status, 200, r.body);
-      const data = r.body.split("\n").find((l) => l.startsWith("data:"))?.slice(5) ?? r.body;
+      const data =
+        r.body
+          .split("\n")
+          .find((l) => l.startsWith("data:"))
+          ?.slice(5) ?? r.body;
       return JSON.parse(data).result;
     };
     const write = await mint("write");
@@ -665,7 +802,10 @@ async function fakeTelegram() {
     for await (const c of req) chunks.push(c as Buffer);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
     const method = (req.url ?? "").split("/").pop()!;
-    const reply = (result: unknown) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ ok: true, result })); };
+    const reply = (result: unknown) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, result }));
+    };
     if (method === "getMe") return reply({ id: 1, is_bot: true, username: "driftnet_test_bot" });
     if (method === "getUpdates") {
       const due = queue.filter((u) => u.update_id >= (body.offset ?? 0));
@@ -697,8 +837,14 @@ async function fakeTelegram() {
 test("cloud: one Telegram bot, each chat tied to the account that linked it", async () => {
   const tg = await fakeTelegram();
   const holder: { bot?: { username: string | undefined } } = {};
-  const c = await start({ telegram: { get username() { return holder.bot?.username; } } });
-  const bot = holder.bot = startCloudTelegram({ token: "123:abc", control: c.control, pool: c.pool, tenantUrl: (h) => `https://${h}.${DOMAIN}`, apiBase: tg.base, pollSeconds: 0 });
+  const c = await start({
+    telegram: {
+      get username() {
+        return holder.bot?.username;
+      },
+    },
+  });
+  const bot = (holder.bot = startCloudTelegram({ token: "123:abc", control: c.control, pool: c.pool, tenantUrl: (h) => `https://${h}.${DOMAIN}`, apiBase: tg.base, pollSeconds: 0 }));
   try {
     const alice = await signUp(c.port, c.sent, "a@x.io", "alice");
     const bob = await signUp(c.port, c.sent, "b@x.io", "bob");
@@ -724,7 +870,10 @@ test("cloud: one Telegram bot, each chat tied to the account that linked it", as
     assert.match(await tg.next(502, 0), /wrong or has expired/, "a code works once");
 
     const list = JSON.parse((await call(c.port, "GET", A, "/_cloud/chats", { cookie: alice })).body);
-    assert.deepEqual(list.telegram.chats.map((x: { chatId: string }) => x.chatId), ["501"]);
+    assert.deepEqual(
+      list.telegram.chats.map((x: { chatId: string }) => x.chatId),
+      ["501"],
+    );
     assert.equal(list.telegram.bot, "driftnet_test_bot");
     assert.equal(JSON.parse((await call(c.port, "GET", `bob.${DOMAIN}`, "/_cloud/chats", { cookie: bob })).body).telegram.chats.length, 0);
 
@@ -757,7 +906,6 @@ test("cloud: one Telegram bot, each chat tied to the account that linked it", as
   }
 });
 
-
 /** Fake Google and GitHub: a code names the account it signs in as; PKCE is checked like the real ones. */
 async function fakeProviders() {
   const codes = new Map<string, { email: string; verified: boolean; challenge: string }>();
@@ -769,7 +917,10 @@ async function fakeProviders() {
     const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
     const path = (req.url ?? "").split("?")[0]!;
     seen.push({ path, form });
-    const json = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    const json = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
     if (path.endsWith("/token")) {
       const c = codes.get(form.get("code") ?? "");
       if (!c || challengeOf(form.get("code_verifier") ?? "") !== c.challenge || form.get("client_secret") !== "sec") return json(400, { error: "invalid_grant" });
@@ -781,15 +932,25 @@ async function fakeProviders() {
     const who = tokens.get((req.headers.authorization ?? "").replace(/^Bearer /, ""));
     if (!who) return json(401, {});
     if (path === "/google/userinfo") return json(200, { sub: "1", email: who.email, email_verified: who.verified });
-    if (path === "/github/emails") return json(200, [{ email: "public@else.io", primary: false, verified: true }, { email: who.email, primary: true, verified: who.verified }]);
+    if (path === "/github/emails")
+      return json(200, [
+        { email: "public@else.io", primary: false, verified: true },
+        { email: who.email, primary: true, verified: who.verified },
+      ]);
     json(404, {});
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const providers = socialProviders(
     { DRIFTNET_CLOUD_GOOGLE_CLIENT_ID: "gid", DRIFTNET_CLOUD_GOOGLE_CLIENT_SECRET: "sec", DRIFTNET_CLOUD_GITHUB_CLIENT_ID: "hid", DRIFTNET_CLOUD_GITHUB_CLIENT_SECRET: "sec" },
-    { googleAuthorize: `${base}/google/auth`, googleToken: `${base}/google/token`, googleUserinfo: `${base}/google/userinfo`,
-      githubAuthorize: `${base}/github/auth`, githubToken: `${base}/github/token`, githubEmails: `${base}/github/emails` },
+    {
+      googleAuthorize: `${base}/google/auth`,
+      googleToken: `${base}/google/token`,
+      googleUserinfo: `${base}/google/userinfo`,
+      githubAuthorize: `${base}/github/auth`,
+      githubToken: `${base}/github/token`,
+      githubEmails: `${base}/github/emails`,
+    },
   );
   /** What the provider does when the person signs in: a code bound to the challenge it was sent. */
   const approve = (authorizeUrl: string, email: string, verified = true) => {
@@ -880,13 +1041,14 @@ test("cloud: Continue with Google or GitHub, by verified email, state bound to t
     try {
       assert.equal((await call(none.port, "GET", DOMAIN, "/auth/google/start")).status, 404);
       assert.doesNotMatch((await call(none.port, "GET", DOMAIN, "/")).body, /Continue with/);
-    } finally { await none.stop(); }
+    } finally {
+      await none.stop();
+    }
   } finally {
     fp.close();
     await c.stop();
   }
 });
-
 
 /** A fake Paddle API: customers (409 naming the existing one, like Paddle), transactions, portal sessions. */
 async function fakePaddle() {
@@ -896,7 +1058,10 @@ async function fakePaddle() {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
-    const json = (status: number, b: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(b)); };
+    const json = (status: number, b: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(b));
+    };
     if (req.headers.authorization !== "Bearer pdl_key") return json(403, { error: { code: "forbidden" } });
     if (req.url === "/customers") {
       const id = customers.get(body.email);
@@ -919,8 +1084,7 @@ async function fakePaddle() {
 }
 
 const WEBHOOK_SECRET = "pdl_ntfset_secret";
-const signed = (body: string, secret = WEBHOOK_SECRET, ts = Math.floor(Date.now() / 1000)) =>
-  `ts=${ts};h1=${createHmac("sha256", secret).update(`${ts}:${body}`).digest("hex")}`;
+const signed = (body: string, secret = WEBHOOK_SECRET, ts = Math.floor(Date.now() / 1000)) => `ts=${ts};h1=${createHmac("sha256", secret).update(`${ts}:${body}`).digest("hex")}`;
 
 test("cloud: Paddle checkout per account, signed webhooks turn AI on and off", async () => {
   const fp = await fakePaddle();
@@ -952,7 +1116,9 @@ test("cloud: Paddle checkout per account, signed webhooks turn AI on and off", a
       return call(c.port, "POST", DOMAIN, "/billing/paddle/webhook", { "content-type": "application/json", "paddle-signature": sig ?? signed(body) }, body);
     };
     const sub = (id: string, status: string, at: string, user = aliceId, extra: Record<string, unknown> = {}) => ({
-      event_id: `evt_${Math.random()}`, event_type: `subscription.${status === "active" ? "activated" : "updated"}`, occurred_at: at,
+      event_id: `evt_${Math.random()}`,
+      event_type: `subscription.${status === "active" ? "activated" : "updated"}`,
+      occurred_at: at,
       data: { id: "sub_1", status, customer_id: "ctm_1abc", custom_data: { user_id: user }, current_billing_period: { ends_at: "2027-01-09T00:00:00Z" }, ...extra },
     });
     const ev = sub("sub_1", "active", "2026-12-09T10:00:00Z");
@@ -1045,29 +1211,54 @@ test("cloud: notifications are the owner's, the sweep sends each account's diges
     const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/alice-phone", keys: { p256dh: device.getPublicKey().toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } };
     const add = await call(c.port, "POST", A, "/api/push", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" }, JSON.stringify({ subscription: sub, label: "Phone" }));
     assert.equal(add.status, 200, add.body);
-    const evil = await call(c.port, "POST", A, "/api/push", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
-      JSON.stringify({ subscription: { ...sub, endpoint: "https://10.0.0.1/steal" }, label: "x" }));
+    const evil = await call(
+      c.port,
+      "POST",
+      A,
+      "/api/push",
+      { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ subscription: { ...sub, endpoint: "https://10.0.0.1/steal" }, label: "x" }),
+    );
     assert.equal(evil.status, 400, "no internal addresses");
 
     // The digest settings are the account's own on the cloud, time zone included.
-    const save = await call(c.port, "PUT", A, "/api/settings", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
-      JSON.stringify({ values: { DRIFTNET_DIGEST: "daily", DRIFTNET_DIGEST_AT: "09:00", DRIFTNET_TIMEZONE: "Asia/Taipei" } }));
+    const save = await call(
+      c.port,
+      "PUT",
+      A,
+      "/api/settings",
+      { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ values: { DRIFTNET_DIGEST: "daily", DRIFTNET_DIGEST_AT: "09:00", DRIFTNET_TIMEZONE: "Asia/Taipei" } }),
+    );
     assert.equal(save.status, 200, save.body);
-    const bad = await call(c.port, "PUT", A, "/api/settings", { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
-      JSON.stringify({ values: { DRIFTNET_TIMEZONE: "Mars/Olympus" } }));
+    const bad = await call(
+      c.port,
+      "PUT",
+      A,
+      "/api/settings",
+      { cookie: alice, origin: `https://${A}`, "content-type": "application/json" },
+      JSON.stringify({ values: { DRIFTNET_TIMEZONE: "Mars/Olympus" } }),
+    );
     assert.equal(bad.status, 400);
 
     // A card for the digest, then the sweep: the first one seeds, the next past 09:00 Taipei sends.
     const aliceId = c.control.userByHandle("alice")!.id;
     const t = c.pool.get(aliceId, c.control.tenantSecret(aliceId)!, `https://${A}`);
     t.dn.store.upsert({
-      url: "https://example.com/t", aliases: [], title: "Toolio",
+      url: "https://example.com/t",
+      aliases: [],
+      title: "Toolio",
       judgement: { isAiTool: 1, category: "other", kind: "repo", worth: "must-see", engine: "llm", confidence: 1 },
-      summary: { name: "Toolio", oneLiner: "x", highlights: [], useCases: [], tags: [], primaryUrl: "https://toolio.dev" }, flags: [], source: "example.com",
+      summary: { name: "Toolio", oneLiner: "x", highlights: [], useCases: [], tags: [], primaryUrl: "https://toolio.dev" },
+      flags: [],
+      source: "example.com",
     } as never);
     const pushed: string[] = [];
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string) => { pushed.push(String(url)); return new Response(null, { status: 201 }); }) as typeof fetch;
+    globalThis.fetch = (async (url: string) => {
+      pushed.push(String(url));
+      return new Response(null, { status: 201 });
+    }) as typeof fetch;
     try {
       assert.equal(await sweepDigests(c.control, c.pool, (h) => `https://${h}.${DOMAIN}`, new Date("2026-12-08T03:00:00Z")), 0, "first sweep seeds");
       assert.equal(await sweepDigests(c.control, c.pool, (h) => `https://${h}.${DOMAIN}`, new Date("2026-12-09T00:50:00Z")), 0, "08:50 Taipei: not yet");

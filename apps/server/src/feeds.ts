@@ -28,7 +28,12 @@ export function llmsTxt(dn: Driftnet): string {
 }
 
 const xml = (s: string) =>
-  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  s
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 /**
  * /feed.xml — the newest 50 clean items as Atom 1.0, for feed readers and
@@ -83,7 +88,13 @@ export function openApi(serverUrl: string) {
           operationId: "searchItems",
           summary: "Search catalogued AI tools",
           parameters: [
-            { name: "q", in: "query", description: "Words to match; when nothing matches, misspelt words are corrected and the X-Search-Corrected header (URI-encoded) holds the query searched instead. When the typed query does match, a far more common near-spelling is offered instead in the X-Search-Suggested header.", schema: { type: "string" } },
+            {
+              name: "q",
+              in: "query",
+              description:
+                "Words to match; when nothing matches, misspelt words are corrected and the X-Search-Corrected header (URI-encoded) holds the query searched instead. When the typed query does match, a far more common near-spelling is offered instead in the X-Search-Suggested header.",
+              schema: { type: "string" },
+            },
             { name: "category", in: "query", description: "A folder id; includes its sub-folders", schema: { type: "string" } },
             { name: "fuzzy", in: "query", description: "0 turns off the spelling correction", schema: { type: "string", enum: ["0"] } },
             { name: "minWorth", in: "query", schema: { type: "string", enum: ["skip", "low", "normal", "must-see"] } },

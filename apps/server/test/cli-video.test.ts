@@ -7,7 +7,10 @@ import { videoLine } from "../src/cli/commands.ts";
 
 function binDir(...names: string[]): string {
   const dir = mkdtempSync(join(tmpdir(), "dn-bin-"));
-  for (const n of names) { writeFileSync(join(dir, n), "#!/bin/sh\n"); chmodSync(join(dir, n), 0o755); }
+  for (const n of names) {
+    writeFileSync(join(dir, n), "#!/bin/sh\n");
+    chmodSync(join(dir, n), 0o755);
+  }
   return dir;
 }
 

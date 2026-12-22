@@ -27,7 +27,12 @@ function targetTriple() {
 
 /** npx, also on Windows: Node refuses to spawn a .cmd directly there (EINVAL since the 2024 security fix), so go through the shell with quoted arguments. */
 function npx(args) {
-  if (process.platform === "win32") execFileSync("npx.cmd", args.map((a) => `"${a}"`), { stdio: "inherit", shell: true });
+  if (process.platform === "win32")
+    execFileSync(
+      "npx.cmd",
+      args.map((a) => `"${a}"`),
+      { stdio: "inherit", shell: true },
+    );
   else execFileSync("npx", args, { stdio: "inherit" });
 }
 
@@ -54,7 +59,9 @@ try {
   });
 
   const bundle = join(work, "driftnet-shell.cjs");
-  writeFileSync(bundle, `"use strict";
+  writeFileSync(
+    bundle,
+    `"use strict";
 const sea = require("node:sea");
 const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -65,17 +72,21 @@ const file = join(dir, "driftnet.mjs");
 writeFileSync(file, Buffer.from(sea.getAsset("driftnet.mjs")));
 process.on("exit", () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} });
 import(pathToFileURL(file).href).catch((err) => { console.error(err); process.exit(1); });
-`);
+`,
+  );
 
   const seaConfig = join(work, "sea-config.json");
   const blob = join(work, "sea-prep.blob");
-  writeFileSync(seaConfig, JSON.stringify({
-    main: bundle,
-    output: blob,
-    disableExperimentalSEAWarning: true,
-    useCodeCache: false,
-    assets: { "driftnet.mjs": esm },
-  }));
+  writeFileSync(
+    seaConfig,
+    JSON.stringify({
+      main: bundle,
+      output: blob,
+      disableExperimentalSEAWarning: true,
+      useCodeCache: false,
+      assets: { "driftnet.mjs": esm },
+    }),
+  );
 
   execFileSync(process.execPath, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
 
@@ -91,8 +102,13 @@ import(pathToFileURL(file).href).catch((err) => { console.error(err); process.ex
 
   // Inject the SEA blob using postject (via npx so it stays out of runtime dependencies).
   const postjectArgs = [
-    "-y", "postject", outBin, "NODE_SEA_BLOB", blob,
-    "--sentinel-fuse", "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
+    "-y",
+    "postject",
+    outBin,
+    "NODE_SEA_BLOB",
+    blob,
+    "--sentinel-fuse",
+    "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
     ...(process.platform === "darwin" ? ["--macho-segment-name", "NODE_SEA"] : []),
   ];
   npx(postjectArgs);

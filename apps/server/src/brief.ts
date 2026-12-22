@@ -30,7 +30,7 @@ export function agentBrief(dn: Driftnet, leased: number, env: NodeJS.ProcessEnv 
     "Use only facts you read. If a post says the link is in the comments, read the comments.",
     "primary_url: the tool's repo or official site, only if you saw it; driftnet checks that it exists.",
     "mentions: other tools the content recommends (not ones it compares against), with open_source true/false.",
-    "Not about a usable tool, or nothing to read? Send worth \"skip\" with a one-line reason as one_liner.",
+    'Not about a usable tool, or nothing to read? Send worth "skip" with a one-line reason as one_liner.',
     // The reader's folders, with their notes: that is what decides where an item goes.
     "category — one of the reader's folders (id: path — what belongs there):",
     ...Object.entries(dn.categories).map(([id, about]) => `- ${id}: ${about}`),

@@ -11,17 +11,27 @@ import { createApp } from "../src/app.ts";
 import { createMcpServer } from "../src/mcp.ts";
 
 const PASSWORD = "health-test-password-1A!";
-const env: NodeJS.ProcessEnv = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-health-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_READ_KEY: "health-read-key-0123456789" };
+const env: NodeJS.ProcessEnv = {
+  DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-health-")),
+  DRIFTNET_JUDGE: "off",
+  DRIFTNET_LOCALE: "en",
+  DRIFTNET_TOKEN: PASSWORD,
+  DRIFTNET_READ_KEY: "health-read-key-0123456789",
+};
 const dn = createDriftnet(env);
 const j = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const add = (url: string) => dn.store.upsert({ url, aliases: [], title: url, judgement: j, summary: null, flags: [], source: "s" });
-const dead = add("https://health.test/dead"), fine = add("https://health.test/fine"), stale = add("https://health.test/stale");
+const dead = add("https://health.test/dead"),
+  fine = add("https://health.test/fine"),
+  stale = add("https://health.test/stale");
 dn.store.setHealth(dead.id, { health: "dead", stars: 7 });
 dn.store.setHealth(fine.id, { health: "ok" });
 dn.store.setHealth(stale.id, { health: "stale" });
 
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 async function start() {
   const server = createApp({ dn, env, port: 0 });
   servers.push(server);
@@ -29,12 +39,16 @@ async function start() {
   const port = (server.address() as { port: number }).port;
   // x-forwarded-for makes the request look remote (this machine alone would count as trusted); one address per call keeps the password throttle quiet.
   let n = 0;
-  return (method: string, path: string, headers: Record<string, string> = {}) => new Promise<{ status: number; body: string }>((ok, fail) => {
-    const r = request({ host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...headers } }, (res) => {
-      let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok({ status: res.statusCode!, body: b }));
+  return (method: string, path: string, headers: Record<string, string> = {}) =>
+    new Promise<{ status: number; body: string }>((ok, fail) => {
+      const r = request({ host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...headers } }, (res) => {
+        let b = "";
+        res.on("data", (c) => (b += c));
+        res.on("end", () => ok({ status: res.statusCode!, body: b }));
+      });
+      r.on("error", fail);
+      r.end();
     });
-    r.on("error", fail); r.end();
-  });
 }
 const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
 
@@ -90,7 +104,10 @@ test("MCP: rows carry health and stars, view needs_review lists the marked ones"
   const review = await client.callTool({ name: "driftnet_search_items", arguments: { view: "needs_review", min_worth: "skip" } });
   const items = (review.structuredContent as { items: { id: number; health: string | null; stars: number | null }[] }).items;
   assert.deepEqual(items.map((i) => i.id).sort(), [dead.id, stale.id].sort());
-  assert.deepEqual(items.find((i) => i.id === dead.id), { ...items.find((i) => i.id === dead.id)!, health: "dead", stars: 7 });
+  assert.deepEqual(
+    items.find((i) => i.id === dead.id),
+    { ...items.find((i) => i.id === dead.id)!, health: "dead", stars: 7 },
+  );
   const plain = await client.callTool({ name: "driftnet_search_items", arguments: { query: "fine", min_worth: "skip" } });
   assert.equal((plain.structuredContent as { items: { health: string }[] }).items[0]!.health, "ok");
   assert.match(text(await client.callTool({ name: "driftnet_get_item", arguments: { id: dead.id } })), /"health": ?"dead"/);

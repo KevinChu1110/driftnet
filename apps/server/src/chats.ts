@@ -36,7 +36,11 @@ export const CHAT_KEYS: Record<ChatPlatform, readonly string[]> = {
   line: ["LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN"],
 };
 
-interface Running { sig: string; stop?: () => void; status: ChatStatus }
+interface Running {
+  sig: string;
+  stop?: () => void;
+  status: ChatStatus;
+}
 
 /**
  * Starts, stops and restarts the chat bots from the current settings, so a token
@@ -46,7 +50,11 @@ interface Running { sig: string; stop?: () => void; status: ChatStatus }
 export class ChatManager {
   private running = new Map<ChatPlatform, Running>();
 
-  constructor(private readonly dn: Driftnet, private readonly env: NodeJS.ProcessEnv, private readonly starters: Starters = realStarters) {}
+  constructor(
+    private readonly dn: Driftnet,
+    private readonly env: NodeJS.ProcessEnv,
+    private readonly starters: Starters = realStarters,
+  ) {}
 
   /** Bring every platform in line with the settings. Returns the platforms that were (re)started or stopped. */
   sync(): ChatPlatform[] {
@@ -84,8 +92,13 @@ export class ChatManager {
       if (this.running.get(p) !== cur) return;
       cur.status = state === "connected" ? { state, ...(detail ? { name: detail } : {}) } : { state, error: this.clean(detail ?? "failed") };
     };
-    const dial = (stop: () => void) => { cur.status = { state: "starting" }; cur.stop = stop; };
-    const missing = (...keys: string[]) => { cur.status = { state: "error", error: `also needs ${keys.join(" and ")}` }; };
+    const dial = (stop: () => void) => {
+      cur.status = { state: "starting" };
+      cur.stop = stop;
+    };
+    const missing = (...keys: string[]) => {
+      cur.status = { state: "error", error: `also needs ${keys.join(" and ")}` };
+    };
     if (p === "telegram" && e.TELEGRAM_BOT_TOKEN) dial(this.starters.telegram(this.dn, e.TELEGRAM_BOT_TOKEN, report));
     if (p === "discord" && e.DISCORD_BOT_TOKEN) dial(this.starters.discord(this.dn, e.DISCORD_BOT_TOKEN, report));
     if (p === "slack") {
@@ -103,14 +116,20 @@ export class ChatManager {
   }
 
   private stopQuietly(p: ChatPlatform, stop: () => void): void {
-    try { stop(); } catch (err) { console.warn(`[chats] stopping ${p}:`, (err as Error).message); }
+    try {
+      stop();
+    } catch (err) {
+      console.warn(`[chats] stopping ${p}:`, (err as Error).message);
+    }
     console.log(`[chats] ${p} stopped`);
   }
 
   /** An error the page shows: one line, and never a token, even if a library put one in the message. */
   private clean(msg: string): string {
     let out = msg.replace(/\s+/g, " ").trim().slice(0, 300);
-    for (const k of Object.values(CHAT_KEYS).flat().filter((x) => /TOKEN|SECRET/.test(x))) {
+    for (const k of Object.values(CHAT_KEYS)
+      .flat()
+      .filter((x) => /TOKEN|SECRET/.test(x))) {
       const v = this.env[k];
       if (v && v.length >= 8) out = out.split(v).join("…");
     }

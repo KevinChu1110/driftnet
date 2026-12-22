@@ -22,7 +22,8 @@ export function parseSemver(v: string): Triple | null {
 
 /** Semver order: <0, 0, >0; a pre-release sorts below its release; null when either side is not a version. */
 export function compareSemver(a: string, b: string): number | null {
-  const x = parseSemver(a), y = parseSemver(b);
+  const x = parseSemver(a),
+    y = parseSemver(b);
   if (!x || !y) return null;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] as number) < (y[i] as number) ? -1 : 1;
   const [p, q] = [x[3], y[3]];
@@ -31,8 +32,9 @@ export function compareSemver(a: string, b: string): number | null {
     if (p[i] === undefined) return -1;
     if (q[i] === undefined) return 1;
     const [pn, qn] = [/^\d+$/.test(p[i]!), /^\d+$/.test(q[i]!)];
-    if (pn && qn) { if (Number(p[i]) !== Number(q[i])) return Number(p[i]) < Number(q[i]) ? -1 : 1; }
-    else if (pn !== qn) return pn ? -1 : 1;
+    if (pn && qn) {
+      if (Number(p[i]) !== Number(q[i])) return Number(p[i]) < Number(q[i]) ? -1 : 1;
+    } else if (pn !== qn) return pn ? -1 : 1;
     else if (p[i] !== q[i]) return p[i]! < q[i]! ? -1 : 1;
   }
   return 0;
@@ -41,12 +43,17 @@ export function compareSemver(a: string, b: string): number | null {
 export const currentVersion = (env: NodeJS.ProcessEnv = process.env) => env.DRIFTNET_VERSION ?? "dev";
 export const updateCheckOn = (env: NodeJS.ProcessEnv) => env.DRIFTNET_UPDATE_CHECK?.trim() === "1";
 
-interface Saved { at: number; latest?: string }
+interface Saved {
+  at: number;
+  latest?: string;
+}
 const saved = (store: Store): Saved => {
   try {
     const s = JSON.parse(store.getState(STATE_KEY) ?? "{}") as Saved;
     return { at: Number.isFinite(s.at) ? s.at : 0, ...(typeof s.latest === "string" && parseSemver(s.latest) ? { latest: s.latest } : {}) };
-  } catch { return { at: 0 }; }
+  } catch {
+    return { at: 0 };
+  }
 };
 
 /** What /api/stats and `driftnet status` show: {latest, current} when a newer release is known, from what the last check saved (no network). */
@@ -58,9 +65,7 @@ export function updateNotice(store: Store, env: NodeJS.ProcessEnv): { latest: st
 }
 
 /** Ask the registry if it has been a day since the last try. Returns the newer version, if any. Never throws. */
-export async function checkForUpdate(
-  store: Store, env: NodeJS.ProcessEnv, opts: { fetch?: typeof fetch; now?: number; timeoutMs?: number } = {},
-): Promise<string | undefined> {
+export async function checkForUpdate(store: Store, env: NodeJS.ProcessEnv, opts: { fetch?: typeof fetch; now?: number; timeoutMs?: number } = {}): Promise<string | undefined> {
   const current = currentVersion(env);
   if (!updateCheckOn(env) || !parseSemver(current)) return undefined; // off, or a checkout ("dev"): nothing to compare
   const now = opts.now ?? Date.now();
@@ -74,7 +79,11 @@ export async function checkForUpdate(
   const timer = setTimeout(() => abort.abort(), opts.timeoutMs ?? 3000);
   try {
     const res = await (opts.fetch ?? fetch)(UPDATE_URL, {
-      method: "GET", headers: { accept: "application/json" }, credentials: "omit", redirect: "error", signal: abort.signal,
+      method: "GET",
+      headers: { accept: "application/json" },
+      credentials: "omit",
+      redirect: "error",
+      signal: abort.signal,
     });
     if (!res.ok) return updateNotice(store, env)?.latest;
     const text = await res.text();

@@ -26,28 +26,40 @@ export function mediaKindOf(url: string): "image" | "gif" {
 }
 
 /** The shape the page and API clients get: a proxy path, never the third-party URL. */
-export interface PublicMedia { src: string; kind: MediaRef["kind"]; alt: string }
+export interface PublicMedia {
+  src: string;
+  kind: MediaRef["kind"];
+  alt: string;
+}
 
 /**
  * An <img> can't send the password, so on a private catalogue each picture path carries a signature
  * the server made: it opens that one picture and nothing else, and stops working when the picture changes.
  */
 let mediaSecret = "";
-export function setMediaSecret(secret: string): void { mediaSecret = secret; }
+export function setMediaSecret(secret: string): void {
+  mediaSecret = secret;
+}
 /**
  * Which catalogue the current request belongs to, on a server that holds several (driftnet cloud).
  * The secret is process-wide and item ids repeat between catalogues, so the scope goes into the
  * signature: a picture link made for one catalogue opens nothing in another.
  */
 const mediaScope = new AsyncLocalStorage<string>();
-export function withMediaScope<T>(scope: string, fn: () => T): T { return mediaScope.run(scope, fn); }
+export function withMediaScope<T>(scope: string, fn: () => T): T {
+  return mediaScope.run(scope, fn);
+}
 const sign = (id: number, i: number, url: string) => {
   const scope = mediaScope.getStore();
-  return createHmac("sha256", mediaSecret).update(`${scope ? `${scope}|` : ""}${id}/${i}/${url}`).digest("base64url").slice(0, 22);
+  return createHmac("sha256", mediaSecret)
+    .update(`${scope ? `${scope}|` : ""}${id}/${i}/${url}`)
+    .digest("base64url")
+    .slice(0, 22);
 };
 export function mediaSigOk(id: number, i: number, url: string, sig: string | null): boolean {
   if (!mediaSecret || !sig) return false;
-  const want = Buffer.from(sign(id, i, url)), got = Buffer.from(sig);
+  const want = Buffer.from(sign(id, i, url)),
+    got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }
 

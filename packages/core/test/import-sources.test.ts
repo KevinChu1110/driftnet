@@ -8,10 +8,13 @@ const fixture = (name: string) => readFileSync(new URL(`./fixtures/import/${name
 test("Pocket export (ril_export.html): both sections, tags ignored, dates kept", () => {
   const { format, entries } = parseImport(fixture("ril_export.html"));
   assert.equal(format, "pocket");
-  assert.deepEqual(entries.map((e) => [e.url, e.title, e.addedAt]), [
-    ["https://pocket.example/a", "Pocket A", "2020-09-13T12:26:40.000Z"],
-    ["https://pocket.example/b", "Pocket B", "2020-09-13T12:28:20.000Z"],
-  ]);
+  assert.deepEqual(
+    entries.map((e) => [e.url, e.title, e.addedAt]),
+    [
+      ["https://pocket.example/a", "Pocket A", "2020-09-13T12:26:40.000Z"],
+      ["https://pocket.example/b", "Pocket B", "2020-09-13T12:28:20.000Z"],
+    ],
+  );
 });
 
 test("Omnivore JSON: detected by slug + savedAt, deleted articles dropped, saved date kept", () => {
@@ -36,7 +39,10 @@ test("Raindrop CSV: folder path, note and date", () => {
 test("browser bookmarks HTML: the bookmarks bar itself is not a folder", () => {
   const { format, entries } = parseImport(fixture("bookmarks.html"));
   assert.equal(format, "html");
-  assert.deepEqual(entries.map((e) => [e.url, e.folderPath]), [["https://bm.example/1", ["Dev"]]]);
+  assert.deepEqual(
+    entries.map((e) => [e.url, e.folderPath]),
+    [["https://bm.example/1", ["Dev"]]],
+  );
 });
 
 test("Readwise Reader CSV: detected by its columns, URL and Saved date read", () => {

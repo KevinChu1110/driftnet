@@ -17,7 +17,10 @@ export type Mode = "off" | "daily" | "weekly";
 export const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export const PLATFORMS = ["telegram", "discord", "slack", "line"] as const;
 export type Platform = (typeof PLATFORMS)[number];
-export interface Target { platform: Platform; id: string }
+export interface Target {
+  platform: Platform;
+  id: string;
+}
 
 /** Characters each platform accepts in one message. */
 export const LIMITS: Record<Platform, number> = { telegram: 4096, discord: 2000, slack: 3000, line: 5000 };
@@ -39,11 +42,17 @@ export function parseTargets(raw: string | undefined): { targets: Target[]; inva
   const targets: Target[] = [];
   const invalid: string[] = [];
   const seen = new Set<string>();
-  for (const part of (raw ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+  for (const part of (raw ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)) {
     const i = part.indexOf(":");
     const platform = part.slice(0, i).toLowerCase() as Platform;
     const id = part.slice(i + 1).trim();
-    if (i < 1 || !PLATFORMS.includes(platform) || !ID_PATTERN[platform].test(id)) { invalid.push(part); continue; }
+    if (i < 1 || !PLATFORMS.includes(platform) || !ID_PATTERN[platform].test(id)) {
+      invalid.push(part);
+      continue;
+    }
     if (seen.has(`${platform}:${id}`)) continue;
     seen.add(`${platform}:${id}`);
     targets.push({ platform, id });
@@ -53,13 +62,21 @@ export function parseTargets(raw: string | undefined): { targets: Target[]; inva
 
 export const validTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export const validZone = (v: string) => {
-  try { new Intl.DateTimeFormat("en", { timeZone: v }); return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(v); } catch { return false; }
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: v });
+    return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(v);
+  } catch {
+    return false;
+  }
 };
 
 /** Minutes `zone` is ahead of UTC at `at` (DST included). */
 function zoneOffset(zone: string, at: Date): number {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
-    .formatToParts(at).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
   return Math.round((Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!) - at.getTime()) / 60_000);
 }
 
@@ -167,7 +184,10 @@ export function collectDigest(dn: Driftnet, env: NodeJS.ProcessEnv, since: Date,
 
 /** The digest as one notification: the counts, then the best few names. */
 export function digestNotification(d: DigestData, t: Messages): PushMessage {
-  const names = d.top.slice(0, 3).map((e) => e.name).join(" · ");
+  const names = d.top
+    .slice(0, 3)
+    .map((e) => e.name)
+    .join(" · ");
   return { title: t.digest.title(d.period), body: [t.digest.counts(d.newCount, d.inbox), names].filter(Boolean).join("\n").slice(0, 300), url: "/", tag: "digest" };
 }
 
@@ -194,7 +214,11 @@ export function renderDigest(d: DigestData, t: Messages, limit: number): string 
   return build(0).slice(0, limit - 1) + "…";
 }
 
-export interface TargetResult { target: string; ok: boolean; error?: string }
+export interface TargetResult {
+  target: string;
+  ok: boolean;
+  error?: string;
+}
 export interface DigestRun {
   sent: boolean;
   /** Why nothing went out. */
@@ -206,12 +230,20 @@ export interface DigestRun {
 }
 
 async function deliverTo(t: Target, text: string, env: NodeJS.ProcessEnv): Promise<void> {
-  const need = (key: string) => env[key] || (() => { throw new Error(`${key} is not set`); })();
+  const need = (key: string) =>
+    env[key] ||
+    (() => {
+      throw new Error(`${key} is not set`);
+    })();
   switch (t.platform) {
-    case "telegram": return sendTelegramMessage(need("TELEGRAM_BOT_TOKEN"), t.id, text);
-    case "discord": return sendDiscordMessage(need("DISCORD_BOT_TOKEN"), t.id, text);
-    case "slack": return sendSlackMessage(need("SLACK_BOT_TOKEN"), t.id, text);
-    case "line": return pushLineMessage(need("LINE_CHANNEL_ACCESS_TOKEN"), t.id, text);
+    case "telegram":
+      return sendTelegramMessage(need("TELEGRAM_BOT_TOKEN"), t.id, text);
+    case "discord":
+      return sendDiscordMessage(need("DISCORD_BOT_TOKEN"), t.id, text);
+    case "slack":
+      return sendSlackMessage(need("SLACK_BOT_TOKEN"), t.id, text);
+    case "line":
+      return pushLineMessage(need("LINE_CHANNEL_ACCESS_TOKEN"), t.id, text);
   }
 }
 
@@ -291,7 +323,11 @@ export function startDigestScheduler(dn: Driftnet, env: NodeJS.ProcessEnv = proc
   const step = () => {
     if (busy) return;
     busy = true;
-    digestTick(dn, env).catch((err) => console.warn("[digest]", (err as Error).message)).finally(() => { busy = false; });
+    digestTick(dn, env)
+      .catch((err) => console.warn("[digest]", (err as Error).message))
+      .finally(() => {
+        busy = false;
+      });
   };
   const timer = setInterval(step, everyMs);
   timer.unref();

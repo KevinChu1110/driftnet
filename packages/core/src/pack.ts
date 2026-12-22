@@ -20,7 +20,11 @@ export class PackError extends Error {}
 
 const KINDS: readonly Kind[] = ["repo", "product", "video", "article", "post", "other"];
 
-export interface PackFolder { name: string; description: string; children: PackFolder[] }
+export interface PackFolder {
+  name: string;
+  description: string;
+  children: PackFolder[];
+}
 export interface PackItem {
   url: string;
   name: string;
@@ -69,7 +73,8 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
     const f = all.find((x) => x.id === id)!;
     paths.set(id, path);
     return {
-      name: opts.label(id), description: f.description,
+      name: opts.label(id),
+      description: f.description,
       children: all.filter((c) => c.parent === id).map((c) => tree(c.id, [...path, opts.label(c.id)])),
     };
   };
@@ -83,9 +88,16 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
     const media = (i.media ?? []).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
     items.push({
       url: s?.primaryUrl || i.url,
-      name: s?.name || i.title, one_liner: s?.oneLiner ?? "", highlights: s?.highlights ?? [], tags: s?.tags ?? [],
-      kind: i.kind, worth: i.worth, folder: path,
-      ...(s?.demo ? { demo: s.demo } : {}), ...(s?.why ? { why: s.why } : {}), ...(s?.tryIt ? { try_it: s.tryIt } : {}),
+      name: s?.name || i.title,
+      one_liner: s?.oneLiner ?? "",
+      highlights: s?.highlights ?? [],
+      tags: s?.tags ?? [],
+      kind: i.kind,
+      worth: i.worth,
+      folder: path,
+      ...(s?.demo ? { demo: s.demo } : {}),
+      ...(s?.why ? { why: s.why } : {}),
+      ...(s?.tryIt ? { try_it: s.tryIt } : {}),
       ...(media.length ? { media } : {}),
     });
     if (items.length > PACK_MAX_ITEMS) throw new PackError(`a pack holds at most ${PACK_MAX_ITEMS} cards; this folder has more`);
@@ -97,7 +109,8 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
     description: clip(opts.description, 300) || folders.description,
     ...(author ? { author } : {}),
     created: new Date().toISOString(),
-    folders, items,
+    folders,
+    items,
   };
   if (Buffer.byteLength(JSON.stringify(pack)) > PACK_MAX_BYTES) throw new PackError("this folder is too big to share as a pack (2 MB)");
   return pack;
@@ -105,13 +118,22 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
 
 /** A file name that is safe in a Content-Disposition header (plain ASCII) and on every file system. */
 export function packFileName(name: string): string {
-  const base = name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const base = name
+    .normalize("NFKD")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
   return `${base || "folder"}.driftnet-pack.json`;
 }
 
 /** The full Content-Disposition value: the ASCII name for old clients, the real name (any script) as filename*. */
 export function packDisposition(name: string): string {
-  const real = `${name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|\s]+/g, " ").trim().slice(0, 60) || "folder"}.driftnet-pack.json`;
+  const real = `${
+    name
+      .replace(/[\u0000-\u001f\u007f/\\:*?"<>|\s]+/g, " ")
+      .trim()
+      .slice(0, 60) || "folder"
+  }.driftnet-pack.json`;
   return `attachment; filename="${packFileName(name)}"; filename*=UTF-8''${encodeURIComponent(real).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 }
 
@@ -130,8 +152,7 @@ export interface ParsedPack {
   skipped: number;
 }
 
-export const isPackJson = (data: unknown): boolean =>
-  !!data && typeof data === "object" && !Array.isArray(data) && "driftnet_pack" in (data as object);
+export const isPackJson = (data: unknown): boolean => !!data && typeof data === "object" && !Array.isArray(data) && "driftnet_pack" in (data as object);
 
 function texts(s: unknown, n: number, flags: string[]): string {
   const g = guard(clip(s, n));
@@ -139,7 +160,12 @@ function texts(s: unknown, n: number, flags: string[]): string {
   return g.text.trim();
 }
 function list(v: unknown, count: number, n: number, flags: string[]): string[] {
-  return Array.isArray(v) ? v.map((x) => texts(x, n, flags)).filter(Boolean).slice(0, count) : [];
+  return Array.isArray(v)
+    ? v
+        .map((x) => texts(x, n, flags))
+        .filter(Boolean)
+        .slice(0, count)
+    : [];
 }
 
 function folderTree(raw: unknown, depth: number, budget: { n: number }, flags: string[]): PackFolder {
@@ -164,7 +190,11 @@ export function parsePack(src: string | unknown): ParsedPack {
   let data: unknown = src;
   if (typeof src === "string") {
     if (Buffer.byteLength(src) > PACK_MAX_BYTES) throw new PackError("this pack is over 2 MB");
-    try { data = JSON.parse(src); } catch { throw new PackError("not a driftnet pack: the file is not valid JSON"); }
+    try {
+      data = JSON.parse(src);
+    } catch {
+      throw new PackError("not a driftnet pack: the file is not valid JSON");
+    }
   }
   if (!isPackJson(data)) throw new PackError("not a driftnet pack");
   const o = data as Record<string, unknown>;
@@ -188,10 +218,19 @@ export function parsePack(src: string | unknown): ParsedPack {
     const url = typeof r.url === "string" && r.url.length <= 2000 && /^https?:\/\//i.test(r.url.trim()) ? canonicalize(r.url.trim()) : null;
     const flags: string[] = [];
     const itemName = texts(r.name, 200, flags);
-    if (!url || !itemName) { skipped++; continue; }
-    const folderPath = Array.isArray(r.folder) ? r.folder.map((x) => texts(x, 60, flags)).filter(Boolean).slice(0, 8) : [];
+    if (!url || !itemName) {
+      skipped++;
+      continue;
+    }
+    const folderPath = Array.isArray(r.folder)
+      ? r.folder
+          .map((x) => texts(x, 60, flags))
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
     const item: PackItem = {
-      url, name: itemName,
+      url,
+      name: itemName,
       one_liner: texts(r.one_liner, 400, flags),
       highlights: list(r.highlights, 8, 300, flags),
       tags: list(r.tags, 10, 40, flags),
@@ -199,14 +238,19 @@ export function parsePack(src: string | unknown): ParsedPack {
       worth: WORTH.includes(r.worth as Worth) ? (r.worth as Worth) : "normal",
       folder: folderPath,
     };
-    const demo = texts(r.demo, 600, flags), why = texts(r.why, 600, flags), tryIt = safeTryIt(texts(r.try_it, 600, flags));
+    const demo = texts(r.demo, 600, flags),
+      why = texts(r.why, 600, flags),
+      tryIt = safeTryIt(texts(r.try_it, 600, flags));
     if (demo) item.demo = demo;
     if (why) item.why = why;
     if (tryIt) item.try_it = tryIt;
     const media = normalizeMedia(r.media).map((m) => ({ url: m.url, kind: m.kind, alt: texts(m.alt, 200, flags) }));
     if (media.length) item.media = media;
     // One flagged text field drops the whole card.
-    if (flags.length) { skipped++; continue; }
+    if (flags.length) {
+      skipped++;
+      continue;
+    }
     items.push(item);
   }
   return { pack: { driftnet_pack: PACK_VERSION, name, description, ...(author ? { author } : {}), created, folders: tree, items }, skipped };

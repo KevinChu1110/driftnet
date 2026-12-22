@@ -24,10 +24,11 @@ const legacy = {
     if (title && !out["title"]) out["title"] = title.trim();
     return out;
   },
-  links: (md: string) => md
-    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"),
+  links: (md: string) =>
+    md
+      .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"),
   fences: (md: string) => md.replace(/```[\s\S]*?```/g, (b) => (b.length > 10 ? "…" : b)),
 };
 
@@ -74,7 +75,7 @@ test("metaTags: property/name/itemprop, first wins, title, entities, odd spacing
     <meta name="noval">
     <title>second title</title></head></html>`;
   assert.deepEqual(metaTags(html), { "og:title": "First", description: "desc 'q'", x: "y", order: "before", title: "A & B" });
-  for (const s of ["<title>t</title>", "<title>t<b>x</b></title>", "<title>only", "<title id=1>x</title><meta name=\"title\" content=\"m\">"]) {
+  for (const s of ["<title>t</title>", "<title>t<b>x</b></title>", "<title>only", '<title id=1>x</title><meta name="title" content="m">']) {
     const want = legacy.metaTags(s);
     assert.deepEqual(metaTags(s), want, s);
   }
@@ -118,7 +119,11 @@ test("markdown links: linked badges and images go, links keep their text, as bef
   ];
   for (const md of cases) assert.equal(unlinkLinks(stripImages(stripLinkedBadges(md))), legacy.links(md), md);
   for (const md of ["```a``` b ```c", "x```y```z```w```", "no fence", "``` only"]) {
-    assert.equal(stripFences(md, (b) => (b.length > 10 ? "…" : b)), legacy.fences(md), md);
+    assert.equal(
+      stripFences(md, (b) => (b.length > 10 ? "…" : b)),
+      legacy.fences(md),
+      md,
+    );
   }
 });
 
@@ -155,16 +160,20 @@ test("pageImages and readmeImages read attributes the same way", () => {
     <img src="/small.png" width=100 height=100><img src="/big.jpg" width="800px" height="400" alt="A &amp; B">
     <IMG SRC='/second.webp'><img src="/third.png"></main></body></html>`;
   const meta = metaTags(html);
-  assert.deepEqual(pageImages(html, "https://x.test/p", meta, false, false).map((m) => [m.url, m.alt]), [
-    ["https://x.test/og.png", ""], ["https://x.test/big.jpg", "A & B"], ["https://x.test/second.webp", ""],
-  ]);
+  assert.deepEqual(
+    pageImages(html, "https://x.test/p", meta, false, false).map((m) => [m.url, m.alt]),
+    [
+      ["https://x.test/og.png", ""],
+      ["https://x.test/big.jpg", "A & B"],
+      ["https://x.test/second.webp", ""],
+    ],
+  );
   // width="100%" is not a pixel size (the regex read it as 10 and dropped the picture as tiny); 5 KB of "source" is not a picture.
   const md = `<img src="a.png" width="100%"> <img src="b.png" width="32"> ![c](c.png "title") ![d](<d.png>) ![e](${"x".repeat(5000)})`;
-  assert.deepEqual(readmeImages(md, "o", "r", "main").map((m) => m.url), [
-    "https://raw.githubusercontent.com/o/r/main/a.png",
-    "https://raw.githubusercontent.com/o/r/main/c.png",
-    "https://raw.githubusercontent.com/o/r/main/d.png",
-  ]);
+  assert.deepEqual(
+    readmeImages(md, "o", "r", "main").map((m) => m.url),
+    ["https://raw.githubusercontent.com/o/r/main/a.png", "https://raw.githubusercontent.com/o/r/main/c.png", "https://raw.githubusercontent.com/o/r/main/d.png"],
+  );
 });
 
 const MB = 1_500_000;

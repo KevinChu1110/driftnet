@@ -46,7 +46,9 @@ test("yt-dlp is started with --js-runtimes node, and a missing-runtime failure r
   };
   const dir = mkdtempSync(join(tmpdir(), "dn-vid-"));
   const reading = await readVideo("https://www.youtube.com/watch?v=abcdefghijk", "", dir, {
-    spawn, env: {}, tools: { ytdlp: "/t/yt-dlp", jsRuntime: { name: "node", flag: "node" } },
+    spawn,
+    env: {},
+    tools: { ytdlp: "/t/yt-dlp", jsRuntime: { name: "node", flag: "node" } },
   });
   const i = calls[0]!.indexOf("--js-runtimes");
   assert.ok(i >= 0 && calls[0]![i + 1] === "node");

@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  ConfigError,
-  validateCloudConfig,
-  validateLocalConfig,
-} from "../src/config.ts";
+import { ConfigError, validateCloudConfig, validateLocalConfig } from "../src/config.ts";
 
 test("local config rejects invalid numeric and access values", () => {
   assert.doesNotThrow(() =>
@@ -15,18 +11,9 @@ test("local config rejects invalid numeric and access values", () => {
     }),
   );
   assert.throws(() => validateLocalConfig({ PORT: "not-a-port" }), ConfigError);
-  assert.throws(
-    () => validateLocalConfig({ DRIFTNET_LINKS_PER_HOUR: "0" }),
-    ConfigError,
-  );
-  assert.throws(
-    () => validateLocalConfig({ DRIFTNET_ACCESS: "private" }),
-    /DRIFTNET_TOKEN/,
-  );
-  assert.throws(
-    () => validateLocalConfig({ DRIFTNET_ACCESS: "secret" }),
-    /DRIFTNET_ACCESS/,
-  );
+  assert.throws(() => validateLocalConfig({ DRIFTNET_LINKS_PER_HOUR: "0" }), ConfigError);
+  assert.throws(() => validateLocalConfig({ DRIFTNET_ACCESS: "private" }), /DRIFTNET_TOKEN/);
+  assert.throws(() => validateLocalConfig({ DRIFTNET_ACCESS: "secret" }), /DRIFTNET_ACCESS/);
 });
 
 test("cloud config rejects missing domains and half Paddle setup", () => {

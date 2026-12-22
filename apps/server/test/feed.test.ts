@@ -7,10 +7,13 @@ function setup() {
   const dn = createDriftnet({ DRIFTNET_DB: ":memory:", DRIFTNET_HOME: "/nonexistent-driftnet-home" } as NodeJS.ProcessEnv);
   const add = (n: number, over: { worth?: "skip" | "low" | "normal" | "must-see"; flags?: string[]; category?: string; name?: string; one?: string; demo?: string } = {}) =>
     dn.store.upsert({
-      url: `https://e.com/${n}`, aliases: [], title: `T${n}`,
+      url: `https://e.com/${n}`,
+      aliases: [],
+      title: `T${n}`,
       judgement: { isAiTool: 1, category: over.category ?? "other", kind: "repo", worth: over.worth ?? "normal", engine: "llm", confidence: 1 },
       summary: { name: over.name ?? `Tool ${n}`, oneLiner: over.one ?? `one ${n}`, ...(over.demo ? { demo: over.demo } : {}), highlights: [`hi ${n}`], useCases: [], tags: [] },
-      flags: over.flags ?? [], source: "e.com",
+      flags: over.flags ?? [],
+      source: "e.com",
     });
   return { dn, add };
 }

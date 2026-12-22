@@ -5,9 +5,7 @@ import { Store } from "../src/store.ts";
 const j = { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 function seed() {
   const store = new Store(":memory:");
-  const ids = ["a", "b", "c"].map(
-    (x) => store.upsert({ url: `https://lib.test/${x}`, aliases: [], title: x, judgement: j, summary: null, flags: [], source: "s" }).id,
-  );
+  const ids = ["a", "b", "c"].map((x) => store.upsert({ url: `https://lib.test/${x}`, aliases: [], title: x, judgement: j, summary: null, flags: [], source: "s" }).id);
   return { store, ids };
 }
 
@@ -15,8 +13,17 @@ test("trash hides an item everywhere and restore brings it back", () => {
   const { store, ids } = seed();
   assert.equal(store.pendingCount(), 3);
   assert.ok(store.setTrashed(ids[0]!, true));
-  assert.deepEqual(store.list().map((i) => i.title).sort(), ["b", "c"]);
-  assert.deepEqual(store.list({ view: "trash" }).map((i) => i.title), ["a"]);
+  assert.deepEqual(
+    store
+      .list()
+      .map((i) => i.title)
+      .sort(),
+    ["b", "c"],
+  );
+  assert.deepEqual(
+    store.list({ view: "trash" }).map((i) => i.title),
+    ["a"],
+  );
   assert.ok(store.get(ids[0]!)!.trashedAt);
   assert.equal(store.pendingCount(), 2, "agents don't get trashed items");
   assert.deepEqual([store.stats().items, store.stats().trash, store.stats().byCategory.news], [2, 1, 2]);
@@ -29,7 +36,10 @@ test("trash hides an item everywhere and restore brings it back", () => {
 test("favorites are their own view, and a trashed favorite is only in the trash", () => {
   const { store, ids } = seed();
   store.setFavorite(ids[1]!, true);
-  assert.deepEqual(store.list({ view: "favorites" }).map((i) => i.title), ["b"]);
+  assert.deepEqual(
+    store.list({ view: "favorites" }).map((i) => i.title),
+    ["b"],
+  );
   assert.equal(store.get(ids[1]!)!.favorite, true);
   assert.equal(store.stats().favorites, 1);
   store.setTrashed(ids[1]!, true);

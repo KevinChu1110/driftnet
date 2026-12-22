@@ -23,7 +23,10 @@ const FORMATS = "json md vault site";
 export function completionScript(shell: string): string | undefined {
   const names = Object.keys(COMMANDS).join(" ");
   if (shell === "bash") {
-    const cases = Object.entries(COMMANDS).filter(([, f]) => f.length).map(([c, f]) => `    ${c}) opts="${f.join(" ")}" ;;`).join("\n");
+    const cases = Object.entries(COMMANDS)
+      .filter(([, f]) => f.length)
+      .map(([c, f]) => `    ${c}) opts="${f.join(" ")}" ;;`)
+      .join("\n");
     return `# driftnet bash completion: eval "$(driftnet completion bash)"
 _driftnet() {
   local cur prev cmd opts
@@ -48,7 +51,10 @@ complete -F _driftnet driftnet
 `;
   }
   if (shell === "zsh") {
-    const cases = Object.entries(COMMANDS).filter(([, f]) => f.length).map(([c, f]) => `    ${c}) _values 'option' ${f.map((x) => `'${x}'`).join(" ")} ;;`).join("\n");
+    const cases = Object.entries(COMMANDS)
+      .filter(([, f]) => f.length)
+      .map(([c, f]) => `    ${c}) _values 'option' ${f.map((x) => `'${x}'`).join(" ")} ;;`)
+      .join("\n");
     return `#compdef driftnet
 # driftnet zsh completion: eval "$(driftnet completion zsh)"
 _driftnet() {

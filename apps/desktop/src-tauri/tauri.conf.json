@@ -15,17 +15,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": [
-      "icons/icon.png",
-      "icons/icon.ico"
-    ],
-    "externalBin": [
-      "binaries/driftnet-server"
-    ],
-    "resources": [
-      "resources/public/**/*",
-      "resources/skills/**/*"
-    ],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "externalBin": ["binaries/driftnet-server"],
+    "resources": ["resources/public/**/*", "resources/skills/**/*"],
     "macOS": {
       "minimumSystemVersion": "11.0"
     }

@@ -9,8 +9,16 @@ import type { Digest } from "../src/types.ts";
 
 const digest: Digest = { url: "https://github.com/a/b", kind: "repo", title: "a/b", text: "A tool", outlinks: [], meta: {} };
 const good = {
-  name: " b ", one_liner: "Does a thing", highlights: ["x", "x", " ", "y", "z", "w"], use_cases: ["u"],
-  tags: ["#AI", "cli"], primary_url: "not a url", mentions: [{ name: "Foo", open_source: true }, { name: "Foo", open_source: true }],
+  name: " b ",
+  one_liner: "Does a thing",
+  highlights: ["x", "x", " ", "y", "z", "w"],
+  use_cases: ["u"],
+  tags: ["#AI", "cli"],
+  primary_url: "not a url",
+  mentions: [
+    { name: "Foo", open_source: true },
+    { name: "Foo", open_source: true },
+  ],
 };
 
 /** A provider that plays back a script of answers and errors. */
@@ -66,10 +74,7 @@ test("createProvider only reads DRIFTNET_LLM_* variables", () => {
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "off" }), undefined);
   assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "openai" }), /MODEL/);
   assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "nope", DRIFTNET_LLM_MODEL: "m" }), /Unknown/);
-  assert.equal(
-    createProvider({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "qwen3", DRIFTNET_LLM_BASE_URL: "http://localhost:11434/v1" })!.label,
-    "openai:qwen3 @ localhost:11434",
-  );
+  assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "qwen3", DRIFTNET_LLM_BASE_URL: "http://localhost:11434/v1" })!.label, "openai:qwen3 @ localhost:11434");
 });
 
 test("OpenAI-compatible provider sends a closed JSON schema and validates the reply", async () => {
@@ -106,9 +111,23 @@ test("summaries accept omitted nullable fields without relaxing the requested sc
     for await (const c of req) raw += c;
     required = JSON.parse(raw).response_format.json_schema.schema.required;
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
-      ...good, primary_url: "", repo_guess: "", ...(demo === undefined ? {} : { demo }),
-    }) } }] }));
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                ...good,
+                primary_url: "",
+                repo_guess: "",
+                ...(demo === undefined ? {} : { demo }),
+              }),
+            },
+          },
+        ],
+      }),
+    );
   });
   await new Promise<void>((r) => server.listen(0, r));
   const port = (server.address() as { port: number }).port;
@@ -134,16 +153,25 @@ test("summaries accept omitted nullable fields without relaxing the requested sc
 
 test("short unlinked post questions retain the source question, not inferred answers or links", async () => {
   const post: Digest = {
-    url: "https://example.test/post", kind: "post", title: "FlightAware question",
-    text: "I use FlightAware. What billing information do they have?", outlinks: [], meta: {},
+    url: "https://example.test/post",
+    kind: "post",
+    title: "FlightAware question",
+    text: "I use FlightAware. What billing information do they have?",
+    outlinks: [],
+    meta: {},
   };
   const answer = { ...good, name: "FlightAware", primary_url: "https://unrelated.test", repo_guess: "flightaware", demo: "Invented", why: "Invented" };
   const result = await scripted([answer]).s.summarize(post, undefined);
   assert.equal(result.extractive, true);
   assert.equal(result.repoGuess, undefined);
   assert.deepEqual(result.summary, {
-    name: "FlightAware", oneLiner: "What billing information do they have?",
-    highlights: [], useCases: [], tags: [], demo: null, why: null,
+    name: "FlightAware",
+    oneLiner: "What billing information do they have?",
+    highlights: [],
+    useCases: [],
+    tags: [],
+    demo: null,
+    why: null,
   });
 
   const linked = await scripted([answer]).s.summarize({ ...post, outlinks: ["https://example.org"] }, undefined);
@@ -168,7 +196,13 @@ test("cleanList drops non-strings, blanks, long entries and duplicates", () => {
 
 test("the reader's rules are appended to the instructions", async () => {
   let system = "";
-  const llm: LlmProvider = { label: "t", async complete(req) { system = req.system; return good as any; } };
+  const llm: LlmProvider = {
+    label: "t",
+    async complete(req) {
+      system = req.system;
+      return good as any;
+    },
+  };
   await new Summarizer(llm, "English", "Say whether it is free.").summarize(digest, undefined);
   assert.match(system, /The reader's own rules[^\n]*\nSay whether it is free\.$/);
   await new Summarizer(llm, "English").summarize(digest, undefined);

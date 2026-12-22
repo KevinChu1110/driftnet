@@ -4,7 +4,15 @@ import { LOCALES, messages, renderLink, renderText, type IngestResult } from "..
 
 const r = {
   item: {
-    id: 12, url: "https://x.test/a", title: "Tool", category: "other", worth: "normal", flags: [], source: "x.test", shareCount: 1, pending: false,
+    id: 12,
+    url: "https://x.test/a",
+    title: "Tool",
+    category: "other",
+    worth: "normal",
+    flags: [],
+    source: "x.test",
+    shareCount: 1,
+    pending: false,
     summary: { name: "Tool", oneLiner: "Does a thing", highlights: ["fast"], useCases: [], tags: [], primaryUrl: "https://x.test/a" },
   },
   cached: false,

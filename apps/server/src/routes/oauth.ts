@@ -56,14 +56,19 @@ export const routes: Route[] = [
       if (!stateOf(dn.store).allow("register", clientIp(req, env), 20, 3_600_000)) return send(429, { error: "too_many_requests" });
       const r = stateOf(dn.store).registerClient(dn.store, await json<unknown>());
       if (!r.ok) return send(400, { error: "invalid_client_metadata", error_description: r.error });
-      return send(201, {
-        client_id: r.client.client_id,
-        client_name: r.client.client_name,
-        redirect_uris: r.client.redirect_uris,
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-      }, "application/json; charset=utf-8", { "cache-control": "no-store" });
+      return send(
+        201,
+        {
+          client_id: r.client.client_id,
+          client_name: r.client.client_name,
+          redirect_uris: r.client.redirect_uris,
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        },
+        "application/json; charset=utf-8",
+        { "cache-control": "no-store" },
+      );
     },
   },
   // OAuth 2.1 Authorization Endpoint (consent screen + POST approval)
@@ -82,8 +87,14 @@ export const routes: Route[] = [
           return send(200, renderSignInFirstHtml(back), "text/html; charset=utf-8", CONSENT_HEADERS);
         }
         const asked = markOf(req)?.origin;
-        const r = await stateOf(app.dn.store).startAuthorize(app.dn.store, url.searchParams, oauthOrigin(app.env, reqOrigin(url, req.headers), asked), app.env, Date.now(),
-          app.hosted ? new URL(asked ?? oauthOrigin(app.env, reqOrigin(url, req.headers))).host : undefined);
+        const r = await stateOf(app.dn.store).startAuthorize(
+          app.dn.store,
+          url.searchParams,
+          oauthOrigin(app.env, reqOrigin(url, req.headers), asked),
+          app.env,
+          Date.now(),
+          app.hosted ? new URL(asked ?? oauthOrigin(app.env, reqOrigin(url, req.headers))).host : undefined,
+        );
         if (!r.ok) return send(400, { error: "invalid_request", error_description: r.error });
         return send(200, r.html, "text/html; charset=utf-8", CONSENT_HEADERS);
       }
@@ -122,7 +133,9 @@ export const routes: Route[] = [
           const parsed: unknown = JSON.parse(raw);
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
           params = parsed as Record<string, unknown>;
-        } catch { return send(400, { error: "invalid_request", error_description: "malformed JSON" }); }
+        } catch {
+          return send(400, { error: "invalid_request", error_description: "malformed JSON" });
+        }
       } else {
         params = Object.fromEntries(new URLSearchParams(raw).entries());
       }

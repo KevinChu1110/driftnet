@@ -17,12 +17,18 @@ test("the version follows the length and sets the size", () => {
 
 test("finder patterns, timing and the dark module are where the spec puts them", () => {
   for (const text of ["hi", "https://driftnet.example/#pair=" + "x".repeat(32)]) {
-    const m = grid(text), n = m.length;
-    for (const [r0, c0] of [[0, 0], [0, n - 7], [n - 7, 0]] as const) {
-      for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
-        const ring = Math.max(Math.abs(i - 3), Math.abs(j - 3));
-        assert.equal(m[r0 + i]![c0 + j], ring !== 2, `finder at ${r0},${c0}`);
-      }
+    const m = grid(text),
+      n = m.length;
+    for (const [r0, c0] of [
+      [0, 0],
+      [0, n - 7],
+      [n - 7, 0],
+    ] as const) {
+      for (let i = 0; i < 7; i++)
+        for (let j = 0; j < 7; j++) {
+          const ring = Math.max(Math.abs(i - 3), Math.abs(j - 3));
+          assert.equal(m[r0 + i]![c0 + j], ring !== 2, `finder at ${r0},${c0}`);
+        }
     }
     for (let i = 8; i < n - 8; i++) assert.equal(m[6]![i], i % 2 === 0, "timing row");
     assert.equal(m[n - 8]![8], true, "dark module");
@@ -30,12 +36,14 @@ test("finder patterns, timing and the dark module are where the spec puts them",
 });
 
 test("format information is a valid BCH codeword for level M, both copies agree", () => {
-  const m = grid("https://driftnet.example/#pair=abc"), n = m.length;
+  const m = grid("https://driftnet.example/#pair=abc"),
+    n = m.length;
   const one = (i: number): [number, number] => (i <= 5 ? [i, 8] : i === 6 ? [7, 8] : i === 7 ? [8, 8] : i === 8 ? [8, 7] : [8, 14 - i]);
   const two = (i: number): [number, number] => (i < 8 ? [8, n - 1 - i] : [n - 15 + i, 8]);
   let v = 0;
   for (let i = 14; i >= 0; i--) {
-    const [r1, c1] = one(i), [r2, c2] = two(i);
+    const [r1, c1] = one(i),
+      [r2, c2] = two(i);
     assert.equal(m[r1]![c1], m[r2]![c2], `bit ${i} matches in both copies`);
     v = (v << 1) | (m[r1]![c1] ? 1 : 0);
   }

@@ -28,9 +28,7 @@ export interface MediaSupport {
  * Providers that cannot use a kind ignore it; `media` says which they can.
  */
 export type Attachment =
-  | { type: "image"; mime: string; /** base64 */ data: string }
-  | { type: "video_url"; mime: string; url: string }
-  | { type: "video_inline"; mime: string; /** base64 */ data: string };
+  { type: "image"; mime: string; /** base64 */ data: string } | { type: "video_url"; mime: string; url: string } | { type: "video_inline"; mime: string; /** base64 */ data: string };
 
 export interface StructuredRequest<T extends z.ZodType> {
   system: string;

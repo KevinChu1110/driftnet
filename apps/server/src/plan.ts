@@ -16,10 +16,17 @@ export const NO_MODEL = "needs an AI model (Settings → AI)";
 
 /** The plan as the page shows it: card names next to the ids a move names. */
 function present(dn: Driftnet, ops: PlanOp[]) {
-  return ops.map((o) => o.op !== "move" ? o : { ...o, cards: o.cards.map((id) => {
-    const it = dn.store.get(id);
-    return { id, name: it?.summary?.name ?? it?.title ?? String(id) };
-  }) });
+  return ops.map((o) =>
+    o.op !== "move"
+      ? o
+      : {
+          ...o,
+          cards: o.cards.map((id) => {
+            const it = dn.store.get(id);
+            return { id, name: it?.summary?.name ?? it?.title ?? String(id) };
+          }),
+        },
+  );
 }
 
 /** Ask the model for a plan and keep it for review. Nothing changes in the catalogue. */
@@ -33,7 +40,10 @@ export async function suggestFolders(dn: Driftnet, language: string, now = Date.
   }
   const id = randomBytes(6).toString("base64url");
   dn.store.setState(PLAN_PREFIX + id, JSON.stringify({ at: now, ops }));
-  const all = dn.store.stateWithPrefix(PLAN_PREFIX).map((r) => ({ key: r.key, at: (JSON.parse(r.value) as { at: number }).at })).sort((a, b) => b.at - a.at);
+  const all = dn.store
+    .stateWithPrefix(PLAN_PREFIX)
+    .map((r) => ({ key: r.key, at: (JSON.parse(r.value) as { at: number }).at }))
+    .sort((a, b) => b.at - a.at);
   for (const old of all.slice(PLAN_KEEP)) dn.store.deleteState(old.key);
   return { status: 200, body: { plan: id, operations: present(dn, ops) } };
 }

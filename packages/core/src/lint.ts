@@ -6,7 +6,11 @@ import type { Item } from "./types.ts";
  * A read-only health check of the local catalogue. It reads what is already stored (titles, URLs, summaries, folders,
  * the last link check) and never opens a connection, so "suspect link" means the periodic checker already saw it fail.
  */
-export interface LintCard { id: number; title: string; url: string }
+export interface LintCard {
+  id: number;
+  title: string;
+  url: string;
+}
 
 export interface LintReport {
   /** Cards that are one page: the same canonical URL (`reason: "url"`) or the same or nearly the same title (`"title"`). */

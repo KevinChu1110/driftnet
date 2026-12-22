@@ -16,8 +16,11 @@ function setup(file = "") {
 test("saving rewrites only the changed lines, keeps comments, and round-trips tricky text", () => {
   const { env, home, settings } = setup("# my settings\nPORT=9000\nDRIFTNET_LLM_MODEL=old\nDRIFTNET_SUMMARY_RULES=`a\nb`\n");
   const rules = 'Say whether it\'s "free".\nMention # of stars';
-  assert.deepEqual(settings.update({ DRIFTNET_LLM_MODEL: "gpt-5-mini", DRIFTNET_SUMMARY_RULES: rules, DRIFTNET_REPLY: "off" }).sort(),
-    ["DRIFTNET_LLM_MODEL", "DRIFTNET_REPLY", "DRIFTNET_SUMMARY_RULES"]);
+  assert.deepEqual(settings.update({ DRIFTNET_LLM_MODEL: "gpt-5-mini", DRIFTNET_SUMMARY_RULES: rules, DRIFTNET_REPLY: "off" }).sort(), [
+    "DRIFTNET_LLM_MODEL",
+    "DRIFTNET_REPLY",
+    "DRIFTNET_SUMMARY_RULES",
+  ]);
   const file = readFileSync(join(home, ".env"), "utf8");
   assert.match(file, /^# my settings\nPORT=9000\nDRIFTNET_LLM_MODEL=gpt-5-mini\n/);
   assert.equal(parseEnv(file).DRIFTNET_SUMMARY_RULES, rules);
@@ -42,18 +45,30 @@ test("secrets are never shown, and an empty secret keeps the old one", () => {
 test("refused: unknown keys, environment-owned keys, bad choices, line breaks, backticks", () => {
   const { settings } = setup();
   for (const bad of [
-    { DRIFTNET_TOKEN: "x" }, { PORT: "1" }, { DRIFTNET_PUBLIC_URL: "https://x.test" }, { DRIFTNET_REPLY: "loud" },
-    { DRIFTNET_LLM_MODEL: "a\nb" }, { DRIFTNET_SUMMARY_RULES: "`rm`" }, { DRIFTNET_LLM_BASE_URL: "file:///etc" }, { DRIFTNET_LLM_MODEL: 5 },
-  ]) assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
+    { DRIFTNET_TOKEN: "x" },
+    { PORT: "1" },
+    { DRIFTNET_PUBLIC_URL: "https://x.test" },
+    { DRIFTNET_REPLY: "loud" },
+    { DRIFTNET_LLM_MODEL: "a\nb" },
+    { DRIFTNET_SUMMARY_RULES: "`rm`" },
+    { DRIFTNET_LLM_BASE_URL: "file:///etc" },
+    { DRIFTNET_LLM_MODEL: 5 },
+  ])
+    assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
 });
 
 test("a video tool setting must be the full path of that tool, not any program", () => {
   const { settings } = setup();
   settings.update({ DRIFTNET_YTDLP: "/opt/homebrew/bin/yt-dlp", DRIFTNET_WHISPER: "/usr/local/bin/whisper-cli", DRIFTNET_FFMPEG: "C:\\tools\\ffmpeg.exe", DRIFTNET_TESSERACT: "" });
   for (const bad of [
-    { DRIFTNET_YTDLP: "/bin/sh" }, { DRIFTNET_YTDLP: "yt-dlp" }, { DRIFTNET_TESSERACT: "/usr/bin/python3" },
-    { DRIFTNET_FFMPEG: "/tmp/ffmpeg/../../bin/sh" }, { DRIFTNET_WHISPER: "/usr/bin/env" }, { DRIFTNET_YTDLP: "/opt/yt-dlp/" },
-  ]) assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
+    { DRIFTNET_YTDLP: "/bin/sh" },
+    { DRIFTNET_YTDLP: "yt-dlp" },
+    { DRIFTNET_TESSERACT: "/usr/bin/python3" },
+    { DRIFTNET_FFMPEG: "/tmp/ffmpeg/../../bin/sh" },
+    { DRIFTNET_WHISPER: "/usr/bin/env" },
+    { DRIFTNET_YTDLP: "/opt/yt-dlp/" },
+  ])
+    assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
   // The cookies setting is a file path (any name), never the cookies themselves.
   settings.update({ DRIFTNET_YTDLP_COOKIES: "/Users/me/cookies.txt" });
   settings.update({ DRIFTNET_YTDLP_COOKIES: "C:\\Users\\me\\yt.cookies" });

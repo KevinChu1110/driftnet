@@ -11,8 +11,8 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write   # create the GitHub release
-  id-token: write   # OIDC for npm trusted publishing and the MCP Registry
+  contents: write # create the GitHub release
+  id-token: write # OIDC for npm trusted publishing and the MCP Registry
 
 jobs:
   release:
@@ -22,7 +22,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24   # npm 11.5+ for trusted publishing
+          node-version: 24 # npm 11.5+ for trusted publishing
           cache: pnpm
           registry-url: https://registry.npmjs.org
 

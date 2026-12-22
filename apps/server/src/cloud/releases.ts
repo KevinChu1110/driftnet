@@ -13,12 +13,15 @@ export function hasReleaseWatches(home: string): boolean {
   try {
     const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'release_watches'").get();
     return !!table && !!db.prepare("SELECT 1 FROM release_watches LIMIT 1").get();
-  } finally { db.close(); }
+  } finally {
+    db.close();
+  }
 }
 
 /** Bound work per tick and rotate through accounts, including those not currently open. */
 export function startReleaseSweep(control: ControlDb, pool: TenantPool, tenantUrl: (handle: string) => string, everyMs = 60_000): () => void {
-  let busy = false, offset = 0;
+  let busy = false,
+    offset = 0;
   const step = async () => {
     if (busy) return;
     busy = true;
@@ -37,9 +40,13 @@ export function startReleaseSweep(control: ControlDb, pool: TenantPool, tenantUr
           if (!(err instanceof PoolFull)) console.warn(`[cloud releases] ${u.handle}:`, err);
         }
       }
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+    }
   };
-  const run = () => { void step().catch((err) => console.warn("[cloud releases]", err)); };
+  const run = () => {
+    void step().catch((err) => console.warn("[cloud releases]", err));
+  };
   const timer = setInterval(run, everyMs);
   timer.unref();
   run();

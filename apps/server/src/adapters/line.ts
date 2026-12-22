@@ -73,14 +73,7 @@ export function onLinePostback(dn: Driftnet, ev: any): string | null {
  * Needs LINE_CHANNEL_SECRET and LINE_CHANNEL_ACCESS_TOKEN, and a public HTTPS URL
  * (cloudflared / ngrok for local dev).
  */
-export async function handleLine(
-  dn: Driftnet,
-  rawBody: string,
-  signature: string | undefined,
-  secret: string,
-  accessToken: string,
-  opts: { quickMs?: number } = {},
-): Promise<number> {
+export async function handleLine(dn: Driftnet, rawBody: string, signature: string | undefined, secret: string, accessToken: string, opts: { quickMs?: number } = {}): Promise<number> {
   const expected = createHmac("sha256", secret).update(rawBody).digest();
   const given = Buffer.from(signature ?? "", "base64");
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return 401;
@@ -105,13 +98,17 @@ export async function handleLine(
       .then(async () => {
         const pending = handleChat(dn, ev.message.text, { platform: "line", chatId: to, userId: src.userId });
         let timer: NodeJS.Timeout | undefined;
-        const slow = new Promise<"slow">((r) => { timer = setTimeout(() => r("slow"), opts.quickMs ?? LINE_QUICK_MS); });
+        const slow = new Promise<"slow">((r) => {
+          timer = setTimeout(() => r("slow"), opts.quickMs ?? LINE_QUICK_MS);
+        });
         const first = await Promise.race([pending, slow]).finally(() => clearTimeout(timer));
         if (first !== "slow") {
           if (first) await sendLineReply(accessToken, ev.replyToken, first);
           return;
         }
-        await replyApi(accessToken, ev.replyToken, [{ type: "text", text: messages().working }]).then((r) => r.body?.cancel()).catch(() => undefined);
+        await replyApi(accessToken, ev.replyToken, [{ type: "text", text: messages().working }])
+          .then((r) => r.body?.cancel())
+          .catch(() => undefined);
         const reply = await pending;
         if (reply && to) await pushLineReply(accessToken, to, reply);
       })

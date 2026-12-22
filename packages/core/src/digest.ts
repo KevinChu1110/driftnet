@@ -134,7 +134,10 @@ export function outlineHtml(html: string, budget: number): string {
     if (!closer) closers.set(t.name, (closer = new Needle(scan.lower, `</${t.name}>`)));
     // The block ends at the first closer after it; a tag that never closes is not a block (and neither is any later one of its kind).
     const j = closer.find(t.end);
-    if (j < 0) { unclosed.add(t.name); continue; }
+    if (j < 0) {
+      unclosed.add(t.name);
+      continue;
+    }
     from = j + t.name.length + 3;
     const text = inlineText(body.slice(t.end, j));
     if (!keepText(text)) continue;
@@ -169,7 +172,9 @@ export function outlineMarkdown(md: string, budget: number): string {
     const item = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
     if (heading) {
       flush();
-      const text = decodeEntities(heading[2]!).replace(/[#*_`]/g, "").trim();
+      const text = decodeEntities(heading[2]!)
+        .replace(/[#*_`]/g, "")
+        .trim();
       if (keepText(text)) blocks.push({ kind: "heading", text: `${heading[1]} ${text}` });
     } else if (item) {
       flush();

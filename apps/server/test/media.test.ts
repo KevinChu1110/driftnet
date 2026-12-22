@@ -29,7 +29,10 @@ before(async () => {
   await new Promise<void>((r) => img.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(img.address() as { port: number }).port}`;
 });
-after(() => { img.close(); delete process.env.DRIFTNET_ALLOW_PRIVATE_URLS; });
+after(() => {
+  img.close();
+  delete process.env.DRIFTNET_ALLOW_PRIVATE_URLS;
+});
 
 const tmp = () => mkdtempSync(join(tmpdir(), "dn-media-"));
 
@@ -56,7 +59,12 @@ test("proxy: fetches, follows redirects, caches (second call never reaches upstr
 
 test("proxy: refuses SVG, a lying content type, oversize and 404", async () => {
   const dir = tmp();
-  for (const [path, re] of [["/x.svg", /not an accepted image type/], ["/fake.png", /not an image/], ["/big.png", /too large/], ["/missing", /404/]] as const) {
+  for (const [path, re] of [
+    ["/x.svg", /not an accepted image type/],
+    ["/fake.png", /not an image/],
+    ["/big.png", /too large/],
+    ["/missing", /404/],
+  ] as const) {
     await assert.rejects(loadMedia(dir, `${base}${path}`), (e: unknown) => e instanceof MediaError && e.status === 502 && re.test(e.message), path);
   }
   assert.equal(readdirSync(dir).length, 0, "nothing refused is cached");
@@ -102,20 +110,39 @@ before(async () => {
   const port = 20000 + Math.floor(Math.random() * 20000);
   api = `http://127.0.0.1:${port}`;
   proc = spawn("node", ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
-    env: { ...process.env, PORT: String(port), DRIFTNET_HOME: home, DRIFTNET_DB: join(home, "t.db"), DRIFTNET_ACCESS: "private",
-      DRIFTNET_TOKEN: ADMIN, DRIFTNET_READ_KEY: KEY, DRIFTNET_ALLOW_PRIVATE_URLS: "1", DRIFTNET_OPEN: "0", CI: "1" },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DRIFTNET_HOME: home,
+      DRIFTNET_DB: join(home, "t.db"),
+      DRIFTNET_ACCESS: "private",
+      DRIFTNET_TOKEN: ADMIN,
+      DRIFTNET_READ_KEY: KEY,
+      DRIFTNET_ALLOW_PRIVATE_URLS: "1",
+      DRIFTNET_OPEN: "0",
+      CI: "1",
+    },
     stdio: "ignore",
   });
   for (let i = 0; i < 100; i++) {
-    try { await fetch(`${api}/api/categories`); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+    try {
+      await fetch(`${api}/api/categories`);
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
 });
-after(() => { proc?.kill(); });
+after(() => {
+  proc?.kill();
+});
 
 test("route: private catalogue needs the key; item JSON never leaks the original URL; proxy headers; 404s", async () => {
   const pageServer = createServer((_, res) => {
     res.setHeader("content-type", "text/html");
-    res.end(`<html><head><title>Pic page</title><meta property="og:image" content="${base}/a.png"><meta property="og:type" content="article"></head><body><article>hello world</article></body></html>`);
+    res.end(
+      `<html><head><title>Pic page</title><meta property="og:image" content="${base}/a.png"><meta property="og:type" content="article"></head><body><article>hello world</article></body></html>`,
+    );
   });
   await new Promise<void>((r) => pageServer.listen(0, "127.0.0.1", r));
   const pageUrl = `http://127.0.0.1:${(pageServer.address() as { port: number }).port}/p`;
@@ -136,7 +163,11 @@ test("route: private catalogue needs the key; item JSON never leaks the original
     assert.equal((await fetch(`${api}${plain}?s=AAAAAAAAAAAAAAAAAAAAAA`, { headers: remote })).status, 401, "a forged signature");
     // The signed path from the item JSON opens that picture alone, without a key (an <img> can't send one).
     assert.equal((await fetch(`${api}${item.media[0]!.src}`, { headers: remote })).status, 200);
-    assert.equal((await fetch(`${api}/api/media/${item.id}/0?s=${new URL(item.media[0]!.src, api).searchParams.get("s")}`.replace("/0?", "/1?"), { headers: remote })).status, 401, "the signature is for one picture");
+    assert.equal(
+      (await fetch(`${api}/api/media/${item.id}/0?s=${new URL(item.media[0]!.src, api).searchParams.get("s")}`.replace("/0?", "/1?"), { headers: remote })).status,
+      401,
+      "the signature is for one picture",
+    );
     const ok = await fetch(`${api}${plain}?key=${KEY}`, { headers: remote });
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get("content-type"), "image/png");

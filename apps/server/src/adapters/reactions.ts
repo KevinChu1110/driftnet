@@ -42,7 +42,10 @@ function safeParse(v: string): { ids: number[]; exp: number } | undefined {
 
 /** 👍 / 👎 / +1 / -1 / thumbsup / thumbsdown (with or without a skin tone); anything else is not a vote. */
 export function reactionVote(emoji: string | null | undefined): 1 | -1 | null {
-  const e = (emoji ?? "").replace(/::skin-tone-\d/, "").replace(/[\u{1F3FB}-\u{1F3FF}️]/gu, "").replace(/^:|:$/g, "");
+  const e = (emoji ?? "")
+    .replace(/::skin-tone-\d/, "")
+    .replace(/[\u{1F3FB}-\u{1F3FF}️]/gu, "")
+    .replace(/^:|:$/g, "");
   if (e === "👍" || e === "+1" || e === "thumbsup") return 1;
   if (e === "👎" || e === "-1" || e === "thumbsdown") return -1;
   return null;

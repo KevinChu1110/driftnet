@@ -18,8 +18,7 @@ function counting() {
     complete: async () => {
       calls++;
       await new Promise((r) => setTimeout(r, 100));
-      return { name: "x", one_liner: "x", highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [],
-        ai_tool: true, category: "other", kind: "article", worth: "normal" } as any;
+      return { name: "x", one_liner: "x", highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [], ai_tool: true, category: "other", kind: "article", worth: "normal" } as any;
     },
   };
   return { llm, calls: () => calls };
@@ -43,7 +42,13 @@ test("a link shared several times at once is processed once", async () => {
 test("injected content costs neither a judge call nor a model call", async () => {
   const { llm, calls } = counting();
   let judged = 0;
-  const judge = { name: "jev" as const, judge: async () => { judged++; return null; } };
+  const judge = {
+    name: "jev" as const,
+    judge: async () => {
+      judged++;
+      return null;
+    },
+  };
   const p = new Pipeline({ store: new Store(":memory:"), categories: DEFAULT_CATEGORIES, judge, summarizer: new Summarizer(llm, "English") });
   const r = await p.ingest("https://cost.test/injected", { platform: "t", chatId: "c" });
   assert.ok(r.item.flags.includes("injection"));
@@ -93,10 +98,16 @@ test("a message is read up to DRIFTNET_LINKS_PER_MESSAGE links, a chat up to DRI
   const ctx = { platform: "t", chatId: "busy" };
   const warned: string[] = [];
   const orig = console.warn;
-  console.warn = (...a: unknown[]) => { warned.push(String(a[0])); };
+  console.warn = (...a: unknown[]) => {
+    warned.push(String(a[0]));
+  };
   try {
     const first = await p.ingestMessage(links(12), ctx);
-    assert.deepEqual(first.map((r) => r.item.title), Array.from({ length: 10 }, (_, i) => String(i)), "the first ten of twelve");
+    assert.deepEqual(
+      first.map((r) => r.item.title),
+      Array.from({ length: 10 }, (_, i) => String(i)),
+      "the first ten of twelve",
+    );
     assert.match(warned.at(-1)!, /12 links in one message, reading the first 10/);
     process.env.DRIFTNET_LINKS_PER_HOUR = "14";
     const second = await p.ingestMessage(links(6, 100), ctx);
@@ -128,12 +139,12 @@ test("links in one message are processed a few at a time, replies kept in order"
   });
   const p = new Pipeline({ store: new Store(":memory:"), categories: DEFAULT_CATEGORIES });
   const started = Date.now();
-  const r = await p.ingestMessage(
-    "https://slow.test/a https://slow.test/b https://slow.test/c https://slow.test/d https://slow.test/e",
-    { platform: "t", chatId: "c" },
-  );
+  const r = await p.ingestMessage("https://slow.test/a https://slow.test/b https://slow.test/c https://slow.test/d https://slow.test/e", { platform: "t", chatId: "c" });
   const took = Date.now() - started;
-  assert.deepEqual(r.map((x) => x.item.title), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(
+    r.map((x) => x.item.title),
+    ["a", "b", "c", "d", "e"],
+  );
   assert.equal(peak, 3);
   assert.ok(took < 700, `took ${took} ms; sequential would be ~1000`);
 });

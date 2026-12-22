@@ -13,7 +13,13 @@ registerExtractor({
 });
 
 const msg = (id: string, channelId: string, content: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
-  id, channelId, content, authorId: "u1", fromBot: false, createdAt: Number(id), ...extra,
+  id,
+  channelId,
+  content,
+  authorId: "u1",
+  fromBot: false,
+  createdAt: Number(id),
+  ...extra,
 });
 
 test("Discord catch-up reads what was missed, in order, only in channels seen before", async () => {
@@ -27,16 +33,18 @@ test("Discord catch-up reads what was missed, in order, only in channels seen be
     asked.push([channel, after]);
     if (channel === "B") throw new Error("Missing Access"); // one broken channel
     // Out of order on purpose, plus a bot message.
-    return [
-      msg("103", "A", "https://discord.test/c"),
-      msg("101", "A", "https://discord.test/b"),
-      msg("102", "A", "https://discord.test/x", { fromBot: true }),
-    ];
+    return [msg("103", "A", "https://discord.test/c"), msg("101", "A", "https://discord.test/b"), msg("102", "A", "https://discord.test/x", { fromBot: true })];
   });
 
-  assert.deepEqual(asked.sort(), [["A", "100"], ["B", "200"]]);
+  assert.deepEqual(asked.sort(), [
+    ["A", "100"],
+    ["B", "200"],
+  ]);
   assert.equal(handled, 3);
-  const titles = dn.store.list({ limit: 10 }).map((i) => i.title).sort();
+  const titles = dn.store
+    .list({ limit: 10 })
+    .map((i) => i.title)
+    .sort();
   assert.deepEqual(titles, ["a", "b", "c"]); // the bot's link was not catalogued
   assert.equal(dn.store.getState("discord:last:A"), "103"); // next catch-up starts after the newest
   assert.equal(dn.store.getState("discord:last:B"), "200"); // untouched after the error
@@ -102,16 +110,19 @@ test("startDiscord runs Gateway v10 lifecycle: Identify, Heartbeat, READY + catc
       return new Response(JSON.stringify({ url: "wss://mock-gw.test" }), { status: 200 });
     }
     if (url.includes("/channels/C1/messages?after=10")) {
-      return new Response(JSON.stringify([
-        {
-          id: "11",
-          channel_id: "C1",
-          content: "",
-          author: { id: "u2", bot: false },
-          timestamp: "2026-01-01T00:00:01.000Z",
-          message_snapshots: [{ message: { content: "forwarded https://discord.test/f", embeds: [] } }],
-        },
-      ]), { status: 200 });
+      return new Response(
+        JSON.stringify([
+          {
+            id: "11",
+            channel_id: "C1",
+            content: "",
+            author: { id: "u2", bot: false },
+            timestamp: "2026-01-01T00:00:01.000Z",
+            message_snapshots: [{ message: { content: "forwarded https://discord.test/f", embeds: [] } }],
+          },
+        ]),
+        { status: 200 },
+      );
     }
     if (method === "POST" && url.endsWith("/channels/C1/messages")) {
       return new Response(JSON.stringify({ id: "reply-1" }), { status: 200 });
@@ -134,9 +145,16 @@ test("startDiscord runs Gateway v10 lifecycle: Identify, Heartbeat, READY + catc
     constructor(public url: string) {
       socket = this;
     }
-    send(data: string) { this.sent.push(JSON.parse(data)); }
-    close() { this.closed = true; this.readyState = 3; }
-    emit(payload: unknown) { this.onmessage?.({ data: JSON.stringify(payload) }); }
+    send(data: string) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {
+      this.closed = true;
+      this.readyState = 3;
+    }
+    emit(payload: unknown) {
+      this.onmessage?.({ data: JSON.stringify(payload) });
+    }
   }
   (globalThis as any).WebSocket = FakeWebSocket;
 

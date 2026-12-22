@@ -41,7 +41,11 @@ export interface CheckerOptions {
 export function isPrivateTarget(url: string, env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.DRIFTNET_ALLOW_PRIVATE_URLS === "1") return false;
   let host: string;
-  try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return true; }
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  } catch {
+    return true;
+  }
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
   return isIP(host) !== 0 && !isPublicAddress(host);
 }
@@ -63,7 +67,10 @@ export class HealthChecker {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
 
-  constructor(private readonly store: Store, opts: CheckerOptions = {}) {
+  constructor(
+    private readonly store: Store,
+    opts: CheckerOptions = {},
+  ) {
     this.fetch = opts.fetch ?? safeFetch;
     this.now = opts.now ?? Date.now;
     this.token = opts.githubToken ?? (() => process.env.GITHUB_TOKEN);
@@ -90,23 +97,34 @@ export class HealthChecker {
     let res: Response;
     try {
       res = await this.fetch(`https://api.github.com/repos/${ref.owner}/${name}`, { headers, redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    } catch { return {}; }
+    } catch {
+      return {};
+    }
 
     // When GitHub says stop (limit used up, or 403/429), wait for the reset it names.
     const retryAfter = Number(res.headers.get("retry-after"));
     const reset = Number(res.headers.get("x-ratelimit-reset"));
     const until = retryAfter > 0 ? this.now() + retryAfter * 1000 : reset > 0 ? reset * 1000 : this.now() + 15 * 60_000;
     const pauseUntil = Math.max(until, this.now() + 1000);
-    if (res.status === 403 || res.status === 429) { await res.body?.cancel(); return { pauseUntil }; }
+    if (res.status === 403 || res.status === 429) {
+      await res.body?.cancel();
+      return { pauseUntil };
+    }
     const out: CheckResult = res.headers.get("x-ratelimit-remaining") === "0" ? { pauseUntil } : {};
 
-    if (res.status === 404 || res.status === 410 || res.status === 451) { await res.body?.cancel(); return { ...out, health: "dead" }; }
+    if (res.status === 404 || res.status === 410 || res.status === 451) {
+      await res.body?.cancel();
+      return { ...out, health: "dead" };
+    }
     if (res.status >= 300 && res.status < 400) {
       this.log(`${ref.owner}/${name} moved to ${res.headers.get("location") ?? "(unknown)"}`);
       await res.body?.cancel();
       return { ...out, health: "moved" };
     }
-    if (res.status !== 200) { await res.body?.cancel(); return out; }
+    if (res.status !== 200) {
+      await res.body?.cancel();
+      return out;
+    }
 
     const repo = (await res.json()) as { full_name?: string; archived?: boolean; pushed_at?: string; stargazers_count?: number };
     const facts: CheckResult = {
@@ -139,7 +157,10 @@ export class HealthChecker {
       return {};
     } catch (err) {
       if (errCode(err) === "ENOTFOUND") {
-        if (this.dnsMisses.has(id)) { this.dnsMisses.delete(id); return { health: "dead" }; }
+        if (this.dnsMisses.has(id)) {
+          this.dnsMisses.delete(id);
+          return { health: "dead" };
+        }
         this.dnsMisses.add(id);
       }
       return {};
@@ -171,7 +192,12 @@ export class HealthChecker {
     const worker = async () => {
       while (next < due.length && this.now() >= this.pausedUntil) {
         const item = due[next++]!;
-        try { await this.check(item); done++; } catch (err) { this.log(`item ${item.id}: ${(err as Error).message}`); }
+        try {
+          await this.check(item);
+          done++;
+        } catch (err) {
+          this.log(`item ${item.id}: ${(err as Error).message}`);
+        }
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -184,7 +210,13 @@ export class HealthChecker {
     const tick = async () => {
       if (this.running || env.DRIFTNET_HEALTH !== "weekly") return;
       this.running = true;
-      try { await this.runBatch(); } catch (err) { this.log((err as Error).message); } finally { this.running = false; }
+      try {
+        await this.runBatch();
+      } catch (err) {
+        this.log((err as Error).message);
+      } finally {
+        this.running = false;
+      }
     };
     this.timer = setInterval(() => void tick(), tickMs);
     this.timer.unref();

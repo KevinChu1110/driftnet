@@ -17,7 +17,13 @@ const PUBLIC = join(SERVER, "public");
 const OUT = join(ROOT, "dist/demo");
 const tsx = join(ROOT, "node_modules/.bin/tsx");
 
-const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => resolve(p));
+    });
+  });
 
 /** Seed one language, run the real server on it, and read every list the page asks for. */
 async function snapshot(lang) {
@@ -29,7 +35,13 @@ async function snapshot(lang) {
   try {
     const base = `http://127.0.0.1:${port}`;
     for (let i = 0; ; i++) {
-      if (await fetch(`${base}/api/stats`).then(() => true, () => false)) break;
+      if (
+        await fetch(`${base}/api/stats`).then(
+          () => true,
+          () => false,
+        )
+      )
+        break;
       if (i > 150) throw new Error("demo server did not start");
       await new Promise((r) => setTimeout(r, 200));
     }
@@ -77,7 +89,8 @@ let html = readFileSync(join(PUBLIC, "index.html"), "utf8");
 const before = html;
 html = html
   .replace(/<link rel="alternate" type="application\/atom\+xml"[^>]*>\n?/, "")
-  .replaceAll('href="/', 'href="./').replaceAll('src="/', 'src="./')
+  .replaceAll('href="/', 'href="./')
+  .replaceAll('src="/', 'src="./')
   .replace('import("/qr.js")', 'import("./qr.js")')
   .replace('import("/family-safety.js")', 'import("./family-safety.js")');
 if (!html.includes("<head>") && !html.includes("</head>")) throw new Error("index.html has no <head>");

@@ -2,9 +2,15 @@
 // `npx driftnet` — one command, no clone: the web page, chat bots and MCP.
 const [cmd = "start"] = process.argv.slice(2);
 // The npm build injects the version; from source, read it from package.json.
-const VERSION = process.env.DRIFTNET_VERSION ?? await import("node:fs").then((fs) => {
-  try { return (JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version; } catch { return "dev"; }
-});
+const VERSION =
+  process.env.DRIFTNET_VERSION ??
+  (await import("node:fs").then((fs) => {
+    try {
+      return (JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
+    } catch {
+      return "dev";
+    }
+  }));
 
 const rest = process.argv.slice(3);
 const SUBCOMMANDS = ["add", "search", "open", "export", "import", "completion", "status", "lint", "init", "backup", "restore", "service"];
@@ -73,8 +79,9 @@ Docs: https://github.com/KevinChu1110/driftnet/blob/main/docs/cli.md`;
 function distance(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0]![j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-    d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-  }
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
   return d[a.length]![b.length]!;
 }

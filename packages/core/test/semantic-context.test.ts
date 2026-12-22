@@ -15,7 +15,14 @@ function stub(texts: string[]) {
     return Response.json({ data: input.map((t, i) => ({ index: i, embedding: [1, t.length % 7, 0.5] })) });
   };
 }
-const env = (extra: Record<string, string> = {}) => ({ DRIFTNET_EMBED_PROVIDER: "openai", DRIFTNET_EMBED_API_KEY: "k", DRIFTNET_EMBED_MODEL: "m", DRIFTNET_LOCALE: "en", DRIFTNET_EMBED_CONTEXT: "on", ...extra });
+const env = (extra: Record<string, string> = {}) => ({
+  DRIFTNET_EMBED_PROVIDER: "openai",
+  DRIFTNET_EMBED_API_KEY: "k",
+  DRIFTNET_EMBED_MODEL: "m",
+  DRIFTNET_LOCALE: "en",
+  DRIFTNET_EMBED_CONTEXT: "on",
+  ...extra,
+});
 
 test("embedText: no folder given = the plain text; with one, folder and one-liner lead and the one-liner is not repeated", () => {
   const store = new Store(":memory:");

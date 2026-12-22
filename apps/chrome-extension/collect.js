@@ -28,8 +28,7 @@ export async function collectPage(linkUrl, forceSite = null) {
       return null;
     }
   };
-  const meta = (name) =>
-    document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute("content") || undefined;
+  const meta = (name) => document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute("content") || undefined;
 
   const wanted = linkUrl ? decode(linkUrl) : null;
   const sameSite = (href) => new URL(href).hostname.split(".").slice(-2).join(".") === location.hostname.split(".").slice(-2).join(".");
@@ -49,7 +48,12 @@ export async function collectPage(linkUrl, forceSite = null) {
     return outer.some((el) => el.innerText.trim()) ? outer : [document.body];
   };
   const linksIn = (roots) => [
-    ...new Set(roots.flatMap((r) => [...r.querySelectorAll("a[href]")]).map((a) => decode(a.href)).filter(Boolean)),
+    ...new Set(
+      roots
+        .flatMap((r) => [...r.querySelectorAll("a[href]")])
+        .map((a) => decode(a.href))
+        .filter(Boolean),
+    ),
   ];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -71,12 +75,16 @@ export async function collectPage(linkUrl, forceSite = null) {
   // screen (plus a bounded click on "view replies" / "more"), never fetch, and
   // any surprise in the page's markup ends in null → the generic path below.
   const site =
-    forceSite === "none" ? null
-    : forceSite ||
-      (/(^|\.)threads\.(net|com)$/.test(location.hostname) ? "threads"
-        : /(^|\.)(x|twitter)\.com$/.test(location.hostname) ? "x"
-        : /(^|\.)instagram\.com$/.test(location.hostname) && /\/(p|reel|reels|tv)\/[\w-]+/.test(location.pathname) ? "instagram"
-        : null);
+    forceSite === "none"
+      ? null
+      : forceSite ||
+        (/(^|\.)threads\.(net|com)$/.test(location.hostname)
+          ? "threads"
+          : /(^|\.)(x|twitter)\.com$/.test(location.hostname)
+            ? "x"
+            : /(^|\.)instagram\.com$/.test(location.hostname) && /\/(p|reel|reels|tv)\/[\w-]+/.test(location.pathname)
+              ? "instagram"
+              : null);
 
   const readThreads = async () => {
     const main = document.querySelector('[role="main"]') || document.body;
@@ -88,7 +96,10 @@ export async function collectPage(linkUrl, forceSite = null) {
     for (let round = 0; round < 6 && Date.now() < end && posts().length < 21; round++) {
       const buttons = [...main.querySelectorAll('[role="button"], button')].filter((b) => !clicked.has(b) && (viewRe.test(b.innerText.trim()) || moreRe.test(b.innerText.trim())));
       if (!buttons.length) break;
-      for (const b of buttons.slice(0, 8)) { clicked.add(b); b.click(); }
+      for (const b of buttons.slice(0, 8)) {
+        clicked.add(b);
+        b.click();
+      }
       await sleep(500);
     }
     const list = posts().slice(0, 21);
@@ -101,8 +112,9 @@ export async function collectPage(linkUrl, forceSite = null) {
       replies.length ? "\nReplies:" : "",
       ...replies.map((r) => `${handle(r)}: ${read(r)}`),
     ].join("\n");
-    const links = unique(list.flatMap((el) => [...el.querySelectorAll("a[href]")].map((a) => decode(a.href))))
-      .filter((l) => !(sameSite(l) && /^\/(@[^/]+\/?|search.*|tag\/.*)?$/.test(new URL(l).pathname)));
+    const links = unique(list.flatMap((el) => [...el.querySelectorAll("a[href]")].map((a) => decode(a.href)))).filter(
+      (l) => !(sameSite(l) && /^\/(@[^/]+\/?|search.*|tag\/.*)?$/.test(new URL(l).pathname)),
+    );
     return { text, links };
   };
 
@@ -120,7 +132,11 @@ export async function collectPage(linkUrl, forceSite = null) {
     const all = () => [...document.querySelectorAll('article[data-testid="tweet"], article[role="article"]')];
     if (!all().length) return null;
     for (const b of document.querySelectorAll('[data-testid="tweet-text-show-more-link"]')) b.click();
-    for (const b of all().flatMap((a) => [...a.querySelectorAll('[role="button"]')]).filter((b) => moreRe.test(b.innerText.trim())).slice(0, 10)) b.click();
+    for (const b of all()
+      .flatMap((a) => [...a.querySelectorAll('[role="button"]')])
+      .filter((b) => moreRe.test(b.innerText.trim()))
+      .slice(0, 10))
+      b.click();
     await sleep(300);
 
     const authorOf = (art) => art.querySelector('[data-testid="User-Name"] a[href^="/"]')?.getAttribute("href").split("/")[1] ?? "";
@@ -138,14 +154,20 @@ export async function collectPage(linkUrl, forceSite = null) {
       const anchors = [...node.querySelectorAll("a[href]")];
       [...copy.querySelectorAll("a[href]")].forEach((c, i) => {
         const target = anchors[i] && isOutbound(anchors[i]) ? realTarget(anchors[i]) : null;
-        if (target) { links.push(target); c.textContent = target; }
+        if (target) {
+          links.push(target);
+          c.textContent = target;
+        }
       });
       copy.querySelectorAll("img[alt]").forEach((img) => img.replaceWith(img.getAttribute("alt")));
       return copy.textContent.trim();
     };
     const parts = [];
     mine.forEach((art, i) => {
-      const quoted = (n) => { const q = n.closest('[role="link"]'); return !!q && art.contains(q) && q !== art; };
+      const quoted = (n) => {
+        const q = n.closest('[role="link"]');
+        return !!q && art.contains(q) && q !== art;
+      };
       const texts = [...art.querySelectorAll('[data-testid="tweetText"]')];
       const own = texts.filter((n) => !quoted(n));
       const quotes = texts.filter(quoted);
@@ -158,9 +180,16 @@ export async function collectPage(linkUrl, forceSite = null) {
           const dom = [...a.querySelectorAll("span")].map((s) => s.textContent.trim()).find((s) => /^[\w-]+(\.[\w-]+)+$/.test(s));
           if (dom) target = `https://${dom}`;
         }
-        if (target) { links.push(target); parts.push(`Card link: ${target}`); }
+        if (target) {
+          links.push(target);
+          parts.push(`Card link: ${target}`);
+        }
       }
-      for (const a of art.querySelectorAll("a[href]")) if (isOutbound(a) && !a.closest("[data-testid='card.wrapper']")) { const t = realTarget(a); if (t) links.push(t); }
+      for (const a of art.querySelectorAll("a[href]"))
+        if (isOutbound(a) && !a.closest("[data-testid='card.wrapper']")) {
+          const t = realTarget(a);
+          if (t) links.push(t);
+        }
     });
     return { text: parts.join("\n"), links: unique(links).filter((l) => !/^https?:\/\/(t\.co|(x|twitter)\.com)\//.test(l)) };
   };
@@ -171,8 +200,7 @@ export async function collectPage(linkUrl, forceSite = null) {
     const expand = () => [...root.querySelectorAll('[role="button"], button')].filter((b) => moreRe.test(b.innerText.trim())).slice(0, 20);
     expand().forEach((b) => b.click());
     // Open the comment list once (we are already on the post's own page).
-    const all = [...root.querySelectorAll('[role="button"], button, a')]
-      .find((b) => /^(view all \d+ comments?|查看全部\s*\d+\s*則留言)/i.test(b.innerText.trim()));
+    const all = [...root.querySelectorAll('[role="button"], button, a')].find((b) => /^(view all \d+ comments?|查看全部\s*\d+\s*則留言)/i.test(b.innerText.trim()));
     if (all) all.click();
     await sleep(all ? 1000 : 400);
     expand().forEach((b) => b.click());
@@ -220,8 +248,7 @@ export async function collectPage(linkUrl, forceSite = null) {
   // "Link in the comments": if the post itself links nowhere else, open the
   // comments once and read again.
   if (!wanted && !linksIn(roots).some((l) => !sameSite(l))) {
-    const commentButton = [...document.querySelectorAll('[role="button"][aria-label]')]
-      .find((b) => /^(留言|评论|評論|comment|comments)$/i.test(b.getAttribute("aria-label").trim()));
+    const commentButton = [...document.querySelectorAll('[role="button"][aria-label]')].find((b) => /^(留言|评论|評論|comment|comments)$/i.test(b.getAttribute("aria-label").trim()));
     if (commentButton) {
       commentButton.click();
       await sleep(2500);
@@ -230,7 +257,8 @@ export async function collectPage(linkUrl, forceSite = null) {
   }
 
   // Expand truncated captions and comments ("See more" / 查看更多) before reading.
-  const buttons = roots.flatMap((r) => [...r.querySelectorAll('[role="button"], button')])
+  const buttons = roots
+    .flatMap((r) => [...r.querySelectorAll('[role="button"], button')])
     .filter((b) => moreRe.test(b.innerText.trim()))
     .slice(0, 20);
   for (const b of buttons) b.click();

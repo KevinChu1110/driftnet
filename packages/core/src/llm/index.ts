@@ -122,6 +122,8 @@ export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined 
         ...(env.DRIFTNET_LLM_EFFORT ? { reasoningEffort: env.DRIFTNET_LLM_EFFORT } : {}),
       });
     default:
-      throw new Error(`Unknown DRIFTNET_LLM_PROVIDER=${provider} (expected ${["anthropic", "openai", "grok", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli", ...registeredProviders(), "off"].join(", ")})`);
+      throw new Error(
+        `Unknown DRIFTNET_LLM_PROVIDER=${provider} (expected ${["anthropic", "openai", "grok", "gemini", "bedrock", "vertex", "claude-cli", "gemini-cli", ...registeredProviders(), "off"].join(", ")})`,
+      );
   }
 }

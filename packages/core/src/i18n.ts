@@ -267,7 +267,5 @@ export function categoryLabel(id: string, locale: Locale = resolveLocale()): str
 
 /** Labels for every locale, for clients (the web page) that switch language themselves. */
 export function categoryLabels(ids: string[]): Record<string, Record<Locale, string>> {
-  return Object.fromEntries(
-    ids.map((id) => [id, Object.fromEntries(LOCALES.map((l) => [l, categoryLabel(id, l)])) as Record<Locale, string>]),
-  );
+  return Object.fromEntries(ids.map((id) => [id, Object.fromEntries(LOCALES.map((l) => [l, categoryLabel(id, l)])) as Record<Locale, string>]));
 }

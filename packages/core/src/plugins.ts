@@ -39,14 +39,16 @@ export async function loadPlugins(env: NodeJS.ProcessEnv = process.env): Promise
   const dir = resolve(env.DRIFTNET_PLUGINS || join(driftnetHome(env), "plugins"));
   if (!existsSync(dir)) return [];
   const loaded: string[] = [];
-  for (const file of readdirSync(dir).filter((f) => /\.m?js$/.test(f)).sort()) {
+  for (const file of readdirSync(dir)
+    .filter((f) => /\.m?js$/.test(f))
+    .sort()) {
     try {
       const mod = (await import(pathToFileURL(join(dir, file)).href)) as { default?: unknown } & PluginExports;
       let value = mod.default;
       if (typeof value === "function") value = await (value as (api: PluginApi) => unknown)({ fetch: safeFetch });
       const shaped = (value && typeof value === "object" && !Array.isArray(value) && !isExtractor(value) ? value : { extractors: undefined }) as PluginExports;
       // Named exports work too: `export const judges = {...}`.
-      const extractors = shaped.extractors ?? (isExtractor(value) || Array.isArray(value) ? ((Array.isArray(value) ? value : [value]) as unknown[]) : mod.extractors ?? []);
+      const extractors = shaped.extractors ?? (isExtractor(value) || Array.isArray(value) ? ((Array.isArray(value) ? value : [value]) as unknown[]) : (mod.extractors ?? []));
       const providers = shaped.providers ?? mod.providers ?? {};
       const judges = shaped.judges ?? mod.judges ?? {};
       const valid = (extractors as unknown[]).filter(isExtractor);
@@ -59,11 +61,7 @@ export async function loadPlugins(env: NodeJS.ProcessEnv = process.env): Promise
       for (const ex of [...valid].reverse()) registerExtractor(ex);
       for (const [name, factory] of provNames) registerProvider(name, factory);
       for (const [name, factory] of judgeNames) registerJudge(name, factory);
-      loaded.push(
-        ...valid.map((ex) => `${ex.name} (${file})`),
-        ...provNames.map(([n]) => `provider ${n} (${file})`),
-        ...judgeNames.map(([n]) => `judge ${n} (${file})`),
-      );
+      loaded.push(...valid.map((ex) => `${ex.name} (${file})`), ...provNames.map(([n]) => `provider ${n} (${file})`), ...judgeNames.map(([n]) => `judge ${n} (${file})`));
     } catch (err) {
       console.warn(`[driftnet] plugin ${file} not loaded: ${(err as Error).message}`);
     }

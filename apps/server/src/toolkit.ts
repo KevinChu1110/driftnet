@@ -2,20 +2,23 @@ import { z } from "zod";
 import { guard, type Driftnet, type Item } from "@driftnet/core";
 
 const schema = z.object({
-  steps: z.array(z.object({
-    itemId: z.number().int().positive(),
-    role: z.string().max(120),
-    reason: z.string().max(500),
-    limitation: z.string().max(500),
-  })).max(8),
+  steps: z
+    .array(
+      z.object({
+        itemId: z.number().int().positive(),
+        role: z.string().max(120),
+        reason: z.string().max(500),
+        limitation: z.string().max(500),
+      }),
+    )
+    .max(8),
 });
 
 export async function buildToolkit(dn: Driftnet, task: string, language: string) {
   if (!dn.llm) throw new Error("needs an AI model (Settings → AI)");
   const cards = dn.store.list({ clean: true, minWorth: "low", limit: 200, sort: "newest" });
   if (!cards.length) throw new Error("no eligible cards in the catalogue");
-  const eligible = cards.filter((card) =>
-    !guard(JSON.stringify({ title: card.title, summary: card.summary })).flags.includes("injection"));
+  const eligible = cards.filter((card) => !guard(JSON.stringify({ title: card.title, summary: card.summary })).flags.includes("injection"));
   if (!eligible.length) throw new Error("no eligible cards in the catalogue");
   const byId = new Map(eligible.map((card) => [card.id, card]));
   const out = await dn.llm.complete({

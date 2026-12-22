@@ -13,9 +13,15 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const CHROME = process.env.CHROME;
-if (!CHROME) { console.error("Set CHROME to a Chrome or Chromium binary."); process.exit(2); }
+if (!CHROME) {
+  console.error("Set CHROME to a Chrome or Chromium binary.");
+  process.exit(2);
+}
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../../dist/demo");
-if (!existsSync(join(DIST, "index.html"))) { console.error("dist/demo is missing: run `pnpm build:demo` first."); process.exit(2); }
+if (!existsSync(join(DIST, "index.html"))) {
+  console.error("dist/demo is missing: run `pnpm build:demo` first.");
+  process.exit(2);
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = "/driftnet/";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json" };
@@ -25,10 +31,16 @@ const requests = [];
 const site = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   requests.push(path);
-  if (!path.startsWith(BASE)) { res.writeHead(404); return res.end("not found"); }
+  if (!path.startsWith(BASE)) {
+    res.writeHead(404);
+    return res.end("not found");
+  }
   const rel = normalize(path.slice(BASE.length) || "index.html").replace(/^(\.\.[/\\])+/, "");
   const file = join(DIST, rel.endsWith("/") ? rel + "index.html" : rel);
-  if (!existsSync(file) || !file.startsWith(DIST)) { res.writeHead(404); return res.end("not found"); }
+  if (!existsSync(file) || !file.startsWith(DIST)) {
+    res.writeHead(404);
+    return res.end("not found");
+  }
   res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
   res.end(readFileSync(file));
 });
@@ -40,7 +52,11 @@ const profile = mkdtempSync(join(tmpdir(), "driftnet-demo-chrome-"));
 const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const wsUrl = await new Promise((resolve, reject) => {
   let err = "";
-  chrome.stderr.on("data", (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
+  chrome.stderr.on("data", (d) => {
+    err += d;
+    const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+    if (m) resolve(m[1]);
+  });
   chrome.on("exit", () => reject(new Error(`Chrome exited:\n${err}`)));
 });
 const ws = new WebSocket(wsUrl);
@@ -50,13 +66,19 @@ const pending = new Map();
 const pageErrors = [];
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
+  if (m.id && pending.has(m.id)) {
+    const { resolve, reject } = pending.get(m.id);
+    pending.delete(m.id);
+    m.error ? reject(new Error(m.error.message)) : resolve(m.result);
+  }
   if (m.method === "Runtime.exceptionThrown") pageErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
 });
-const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-  const id = ++nextId; pending.set(id, { resolve, reject });
-  ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
+const cdp = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
 const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await cdp("Target.attachToTarget", { targetId, flatten: true });
 await cdp("Runtime.enable", {}, s);
@@ -68,7 +90,12 @@ const evaluate = async (expression) => {
 };
 const waitFor = async (expression, what, ms = 8000) => {
   const end = Date.now() + ms;
-  for (;;) { const v = await evaluate(expression).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(100); }
+  for (;;) {
+    const v = await evaluate(expression).catch(() => null);
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(100);
+  }
 };
 const cards = () => evaluate(`[...document.querySelectorAll(".swipe")].map((e) => Number(e.dataset.id))`);
 
@@ -148,7 +175,11 @@ try {
   await waitFor(`document.documentElement.lang === "zh-TW" && /展示/.test(document.getElementById("demo-banner").textContent)`, "zh-TW banner");
   await waitFor(`/[\\u4e00-\\u9fff]/.test(document.querySelector(".swipe")?.textContent ?? "")`, "cards in zh-TW");
   assert.equal(await evaluate(`${star}.getAttribute("aria-pressed")`), "true", "the star is still on in the other language");
-  assert.deepEqual((await cards()).sort((a, b) => a - b), [...all].sort((a, b) => a - b), "the same cards (same ids) in both languages");
+  assert.deepEqual(
+    (await cards()).sort((a, b) => a - b),
+    [...all].sort((a, b) => a - b),
+    "the same cards (same ids) in both languages",
+  );
   assert.match(await evaluate(`document.querySelector("#demo-banner a").href`), /README\.zh-TW\.md#-/, "zh-TW install link goes to the Chinese README");
   await evaluate(`document.getElementById("lang").click()`);
   await waitFor(`document.documentElement.lang === "en"`, "back to English");
@@ -160,8 +191,13 @@ try {
   failed = true;
   console.error(err);
 } finally {
-  try { await cdp("Browser.close"); } catch { /* already gone */ }
-  chrome.kill(); site.close();
+  try {
+    await cdp("Browser.close");
+  } catch {
+    /* already gone */
+  }
+  chrome.kill();
+  site.close();
   rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // Chrome may still be writing its profile
 }
 process.exit(failed ? 1 : 0);

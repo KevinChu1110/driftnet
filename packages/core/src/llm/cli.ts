@@ -40,7 +40,13 @@ export class CliProvider implements LlmProvider {
   readonly label: string;
   private readonly workdir = mkdtempSync(join(tmpdir(), "driftnet-cli-"));
   private readonly queue: Semaphore;
-  private readonly cleanup = () => { try { rmSync(this.workdir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  private readonly cleanup = () => {
+    try {
+      rmSync(this.workdir, { recursive: true, force: true });
+    } catch {
+      /* best effort */
+    }
+  };
 
   constructor(private readonly opts: CliOptions) {
     this.label = `${opts.kind}-cli${opts.model ? `:${opts.model}` : ""}`;
@@ -63,21 +69,26 @@ export class CliProvider implements LlmProvider {
 
   private async claude<T extends z.ZodType>(req: StructuredRequest<T>): Promise<z.infer<T>> {
     const args = [
-      "-p", req.user,
-      "--system-prompt", req.system,
-      "--output-format", "json",
-      "--json-schema", JSON.stringify(strictJsonSchema(req.schema)),
-      "--tools", "",
-      "--setting-sources", "",
+      "-p",
+      req.user,
+      "--system-prompt",
+      req.system,
+      "--output-format",
+      "json",
+      "--json-schema",
+      JSON.stringify(strictJsonSchema(req.schema)),
+      "--tools",
+      "",
+      "--setting-sources",
+      "",
       "--strict-mcp-config",
       "--no-session-persistence",
-      "--model", this.opts.model ?? "haiku",
+      "--model",
+      this.opts.model ?? "haiku",
       ...(this.opts.effort ? ["--effort", this.opts.effort] : []),
     ];
     const run = await this.exec(this.opts.bin ?? "claude", args, {});
-    const out = lastJsonObject(run.stdout) as
-      | { is_error?: boolean; result?: string; structured_output?: unknown; subtype?: string; api_error_status?: number }
-      | undefined;
+    const out = lastJsonObject(run.stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; subtype?: string; api_error_status?: number } | undefined;
     if (!out) throw new Error(`claude exited ${run.code}: ${tail(run.stderr || run.stdout)}`);
     // Usage limits and auth problems will not fix themselves on a retry.
     if (out.is_error) throw new Error(`claude: ${out.subtype ?? "error"}${out.api_error_status ? ` (HTTP ${out.api_error_status})` : ""}: ${tail(out.result ?? "")}`);
@@ -90,14 +101,7 @@ export class CliProvider implements LlmProvider {
     // Gemini CLI has no schema flag: put the schema in the system prompt and
     // validate the reply ourselves.
     const system = `${req.system}\n\nReply with a single JSON object, no code fence, matching this JSON Schema:\n${JSON.stringify(strictJsonSchema(req.schema))}`;
-    const args = [
-      "-p", req.user,
-      "-o", "json",
-      "--approval-mode", "plan",
-      "-e", "none",
-      "--skip-trust",
-      ...(this.opts.model ? ["-m", this.opts.model] : []),
-    ];
+    const args = ["-p", req.user, "-o", "json", "--approval-mode", "plan", "-e", "none", "--skip-trust", ...(this.opts.model ? ["-m", this.opts.model] : [])];
     const run = await this.exec(this.opts.bin ?? "gemini", args, {
       GEMINI_SYSTEM_MD: this.systemFile(system),
       GEMINI_CLI_SYSTEM_SETTINGS_PATH: join(this.workdir, "gemini-settings.json"),
@@ -131,9 +135,21 @@ export class CliProvider implements LlmProvider {
 const GEMINI_LOCKDOWN = {
   tools: {
     exclude: [
-      "read_file", "read_many_files", "list_directory", "glob", "grep_search", "search_file_content",
-      "google_web_search", "web_fetch", "run_shell_command", "write_file", "replace", "save_memory",
-      "write_todos", "invoke_agent", "codebase_investigator",
+      "read_file",
+      "read_many_files",
+      "list_directory",
+      "glob",
+      "grep_search",
+      "search_file_content",
+      "google_web_search",
+      "web_fetch",
+      "run_shell_command",
+      "write_file",
+      "replace",
+      "save_memory",
+      "write_todos",
+      "invoke_agent",
+      "codebase_investigator",
     ],
   },
   mcpServers: {},
@@ -154,7 +170,11 @@ interface RunResult {
 
 function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
   if (!pid || process.platform === "win32") return;
-  try { process.kill(-pid, signal); } catch { /* already gone */ }
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    /* already gone */
+  }
 }
 
 function run(bin: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number }): Promise<RunResult> {
@@ -164,14 +184,21 @@ function run(bin: string, args: string[], opts: { cwd: string; env: NodeJS.Proce
     let stdout = "";
     let stderr = "";
     let settled = false;
-    child.stdout.on("data", (d) => { if (stdout.length < 5_000_000) stdout += d; });
-    child.stderr.on("data", (d) => { if (stderr.length < 200_000) stderr += d; });
+    child.stdout.on("data", (d) => {
+      if (stdout.length < 5_000_000) stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      if (stderr.length < 200_000) stderr += d;
+    });
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       killGroup(child.pid, "SIGTERM");
       child.kill("SIGTERM");
-      setTimeout(() => { killGroup(child.pid, "SIGKILL"); child.kill("SIGKILL"); }, 500).unref();
+      setTimeout(() => {
+        killGroup(child.pid, "SIGKILL");
+        child.kill("SIGKILL");
+      }, 500).unref();
       reject(new Error(`${bin} timed out after ${opts.timeoutMs} ms`));
     }, opts.timeoutMs);
     child.on("error", (err) => {

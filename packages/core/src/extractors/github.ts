@@ -21,9 +21,16 @@ export async function extractGithub(url: string): Promise<Digest | null> {
   const repoRes = await fetchText(api, { headers });
   if (repoRes.status !== 200) return null;
   const repo = JSON.parse(repoRes.body) as {
-    full_name: string; description: string | null; stargazers_count: number; language: string | null;
-    topics?: string[]; homepage: string | null; pushed_at: string; license?: { spdx_id: string } | null;
-    archived: boolean; default_branch?: string;
+    full_name: string;
+    description: string | null;
+    stargazers_count: number;
+    language: string | null;
+    topics?: string[];
+    homepage: string | null;
+    pushed_at: string;
+    license?: { spdx_id: string } | null;
+    archived: boolean;
+    default_branch?: string;
   };
 
   const readmeRes = await fetchText(`${api}/readme`, {
@@ -63,7 +70,8 @@ async function repoSocialImage(pageUrl: string): Promise<string | null> {
   return og && /^https?:\/\//i.test(og) ? og : null;
 }
 
-const BADGE_HOSTS = /(^|\.)(shields\.io|badge\.fury\.io|badgen\.net|travis-ci\.(org|com)|codecov\.io|coveralls\.io|circleci\.com|buymeacoffee\.com|ko-fi\.com|liberapay\.com|opencollective\.com|sonarcloud\.io|snyk\.io|bestpractices\.dev|app\.fossa\.com|api\.codacy\.com|readthedocs\.org|visitor-badge\.[\w.]+|hits\.seeyoufarm\.com|komarev\.com|api\.star-history\.com)$/i;
+const BADGE_HOSTS =
+  /(^|\.)(shields\.io|badge\.fury\.io|badgen\.net|travis-ci\.(org|com)|codecov\.io|coveralls\.io|circleci\.com|buymeacoffee\.com|ko-fi\.com|liberapay\.com|opencollective\.com|sonarcloud\.io|snyk\.io|bestpractices\.dev|app\.fossa\.com|api\.codacy\.com|readthedocs\.org|visitor-badge\.[\w.]+|hits\.seeyoufarm\.com|komarev\.com|api\.star-history\.com)$/i;
 const BADGE_PATH = /badge|sponsor|buy-?me-?a-?coffee|donate|\/workflows\/.*\.svg|favicon|\/avatars?\//i;
 
 /**
@@ -87,7 +95,10 @@ export function readmeImages(md: string, owner: string, repo: string, branch: st
     const src = a["src"];
     if (!src) continue;
     // A pixel size ("40", "40px"); a percentage is not a size.
-    const num = (k: string) => { const m = /^\s*(\d+)(%?)/.exec(a[k] ?? ""); return m && !m[2] ? Number(m[1]) : undefined; };
+    const num = (k: string) => {
+      const m = /^\s*(\d+)(%?)/.exec(a[k] ?? "");
+      return m && !m[2] ? Number(m[1]) : undefined;
+    };
     found.push({ at: t.start, src: decodeEntities(src), alt: decodeEntities(a["alt"] ?? ""), w: num("width"), h: num("height") });
   }
   found.sort((a, b) => a.at - b.at);
@@ -98,7 +109,9 @@ export function readmeImages(md: string, owner: string, repo: string, branch: st
     let url: string;
     try {
       url = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(f.src) ? new URL(f.src, "https://x/").href : new URL(f.src.replace(/^\.?\//, ""), base).href;
-    } catch { continue; }
+    } catch {
+      continue;
+    }
     // github.com/o/r/blob/main/x.png is an HTML page; /raw/ redirects to the file.
     url = url.replace(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/blob\//, "$1/raw/");
     if (!/^https?:\/\//.test(url)) continue;

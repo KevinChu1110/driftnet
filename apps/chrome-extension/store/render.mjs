@@ -15,10 +15,16 @@ const CHROME = process.env.CHROME;
 if (!CHROME) throw new Error("Set CHROME to a Chrome for Testing or Chromium binary.");
 
 const profile = mkdtempSync(join(tmpdir(), "driftnet-store-"));
-const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--allow-file-access-from-files", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--allow-file-access-from-files", "about:blank"], {
+  stdio: ["ignore", "ignore", "pipe"],
+});
 const wsUrl = await new Promise((resolve, reject) => {
   let err = "";
-  chrome.stderr.on("data", (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
+  chrome.stderr.on("data", (d) => {
+    err += d;
+    const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+    if (m) resolve(m[1]);
+  });
   chrome.on("exit", () => reject(new Error(err)));
 });
 const ws = new WebSocket(wsUrl);
@@ -27,12 +33,17 @@ let id = 0;
 const pending = new Map();
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); }
+  if (m.id && pending.has(m.id)) {
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+  }
 });
-const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-  pending.set(++id, { resolve, reject });
-  ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
+const cdp = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    pending.set(++id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
 
 try {
   const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });

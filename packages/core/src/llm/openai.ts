@@ -92,8 +92,5 @@ export function strictJsonSchema(schema: z.ZodType): Record<string, unknown> {
 export function userContent(req: StructuredRequest<z.ZodType>): string | Record<string, unknown>[] {
   const images = (req.attachments ?? []).filter((a) => a.type === "image");
   if (!images.length) return req.user;
-  return [
-    { type: "text", text: req.user },
-    ...images.map((a) => ({ type: "image_url", image_url: { url: `data:${a.mime};base64,${(a as { data: string }).data}` } })),
-  ];
+  return [{ type: "text", text: req.user }, ...images.map((a) => ({ type: "image_url", image_url: { url: `data:${a.mime};base64,${(a as { data: string }).data}` } }))];
 }

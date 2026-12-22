@@ -79,7 +79,9 @@ export class VertexProvider implements LlmProvider {
     if (this.opts.accessToken) return this.opts.accessToken;
     if (this.token && this.token.expiresAt > this.now()) return this.token.value;
     // One exchange at a time: a burst of items shouldn't each mint a token.
-    this.inflight ??= this.exchange().finally(() => { this.inflight = undefined; });
+    this.inflight ??= this.exchange().finally(() => {
+      this.inflight = undefined;
+    });
     return this.inflight;
   }
 

@@ -32,12 +32,18 @@ test("prefix beats word start beats substring", () => {
 });
 
 test("an exact name wins over a longer name that starts with it", () => {
-  const list = [{ id: "a", name: "Learning more" }, { id: "b", name: "Learning" }];
-  assert.deepEqual(fuzzyRank("learning", list, (f) => [f.name]).map((f) => f.id), ["b", "a"]);
+  const list = [
+    { id: "a", name: "Learning more" },
+    { id: "b", name: "Learning" },
+  ];
+  assert.deepEqual(
+    fuzzyRank("learning", list, (f) => [f.name]).map((f) => f.id),
+    ["b", "a"],
+  );
 });
 
 test("letters in order only count from three characters on, in the first field", () => {
-  assert.deepEqual(rank("cda"), ["coding"]);   // c-o-d-i-n-g a-gents
+  assert.deepEqual(rank("cda"), ["coding"]); // c-o-d-i-n-g a-gents
   assert.deepEqual(rank("cd"), []);
   assert.deepEqual(rank("zzz"), []);
 });
@@ -45,5 +51,8 @@ test("letters in order only count from three characters on, in the first field",
 test("matching ignores case and the hidden id is the last resort", () => {
   assert.deepEqual(rank("NEWS"), ["news"]);
   const list = [{ id: "other", name: "Misc" }];
-  assert.deepEqual(fuzzyRank("other", list, (f) => [f.name, "", f.id]).map((f) => f.id), ["other"]);
+  assert.deepEqual(
+    fuzzyRank("other", list, (f) => [f.name, "", f.id]).map((f) => f.id),
+    ["other"],
+  );
 });

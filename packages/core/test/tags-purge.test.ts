@@ -12,20 +12,30 @@ function seed() {
   const b = store.upsert({ url: "https://p.test/b", aliases: [], title: "b", judgement: j, summary: null, flags: [], source: "s" }).id;
   return { store, a, b };
 }
-const count = (s: Store, sql: string, ...a: number[]) =>
-  ((s as unknown as { db: { prepare(q: string): { get(...x: number[]): { n: number } } } }).db.prepare(sql).get(...a)).n;
+const count = (s: Store, sql: string, ...a: number[]) => (s as unknown as { db: { prepare(q: string): { get(...x: number[]): { n: number } } } }).db.prepare(sql).get(...a).n;
 
 test("setTags validates, replaces the list, records history and reindexes search", () => {
   const { store, a, b } = seed();
   const it = store.setTags(a, ["  Zebra-Crossing ", "zebra-crossing", "Mühle"], "admin")!;
   assert.deepEqual(it.summary!.tags, ["zebra-crossing", "mühle"], "trimmed, lower-cased, deduped");
-  assert.deepEqual(store.list({ q: "zebra-crossing" }).map((i) => i.id), [a], "search finds the new tag");
+  assert.deepEqual(
+    store.list({ q: "zebra-crossing" }).map((i) => i.id),
+    [a],
+    "search finds the new tag",
+  );
   assert.equal(store.list({ q: "old" }).length, 0, "and no longer the old one");
   const h = store.history(a);
   assert.equal(h[0]!.fields.join("+"), "summary");
   assert.equal(h[0]!.actor, "admin");
   assert.equal(store.setTags(a, [], "admin")!.summary!.tags.length, 0, "[] clears");
-  assert.throws(() => store.setTags(a, Array.from({ length: 9 }, (_, i) => `t${i}`)), ItemError);
+  assert.throws(
+    () =>
+      store.setTags(
+        a,
+        Array.from({ length: 9 }, (_, i) => `t${i}`),
+      ),
+    ItemError,
+  );
   assert.throws(() => store.setTags(a, ["x".repeat(41)]), /1-40/);
   assert.throws(() => store.setTags(a, ["  "]), /1-40/);
   assert.throws(() => store.setTags(a, ["a\nb"]), /control/);
@@ -52,16 +62,26 @@ test("purgeItem only takes trashed items and removes every row keyed by them", (
 
   assert.equal(store.get(a), null);
   assert.ok(store.get(b), "the other card stays");
-  for (const q of ["SELECT COUNT(*) AS n FROM items WHERE id = ?", "SELECT COUNT(*) AS n FROM aliases WHERE item_id = ?",
-    "SELECT COUNT(*) AS n FROM shares WHERE item_id = ?", "SELECT COUNT(*) AS n FROM feedback WHERE item_id = ?",
+  for (const q of [
+    "SELECT COUNT(*) AS n FROM items WHERE id = ?",
+    "SELECT COUNT(*) AS n FROM aliases WHERE item_id = ?",
+    "SELECT COUNT(*) AS n FROM shares WHERE item_id = ?",
+    "SELECT COUNT(*) AS n FROM feedback WHERE item_id = ?",
     "SELECT COUNT(*) AS n FROM found_in WHERE parent_id = ?",
-    "SELECT COUNT(*) AS n FROM found_in WHERE child_id = ?", "SELECT COUNT(*) AS n FROM item_fts WHERE rowid = ?",
-    "SELECT COUNT(*) AS n FROM item_vec WHERE item_id = ?", "SELECT COUNT(*) AS n FROM item_history WHERE item_id = ?"]) {
+    "SELECT COUNT(*) AS n FROM found_in WHERE child_id = ?",
+    "SELECT COUNT(*) AS n FROM item_fts WHERE rowid = ?",
+    "SELECT COUNT(*) AS n FROM item_vec WHERE item_id = ?",
+    "SELECT COUNT(*) AS n FROM item_history WHERE item_id = ?",
+  ]) {
     assert.equal(count(store, q, a), 0, q);
   }
   assert.equal(store.vectors.count(), 1);
   assert.deepEqual(store.vectors.nearest(normalize([1, 0, 0]), { floor: 0.5, max: 5 }), [], "the vector index no longer returns it");
-  assert.deepEqual(store.vectors.nearest(normalize([0, 1, 0]), { floor: 0.5, max: 5 }).map((h) => h.id), [b], "the survivor still resolves");
+  assert.deepEqual(
+    store.vectors.nearest(normalize([0, 1, 0]), { floor: 0.5, max: 5 }).map((h) => h.id),
+    [b],
+    "the survivor still resolves",
+  );
 });
 
 test("purgeTrash removes every trashed card and nothing else", () => {

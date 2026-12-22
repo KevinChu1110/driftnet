@@ -23,9 +23,7 @@ export async function handleSlack(
 ): Promise<{ status: number; body?: string }> {
   const ts = Number(headers.timestamp);
   if (!ts || Math.abs(Date.now() / 1000 - ts) > 300) return { status: 401 };
-  const expected = Buffer.from(
-    "v0=" + createHmac("sha256", signingSecret).update(`v0:${ts}:${rawBody}`).digest("hex"),
-  );
+  const expected = Buffer.from("v0=" + createHmac("sha256", signingSecret).update(`v0:${ts}:${rawBody}`).digest("hex"));
   const given = Buffer.from(headers.signature ?? "");
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return { status: 401 };
 
@@ -64,7 +62,12 @@ export async function sendSlackReply(dn: Driftnet, botToken: string, channel: st
   let res: Awaited<ReturnType<typeof post>> | undefined;
   if (reply.rich?.items.length) {
     res = await post(botToken, {
-      channel, thread_ts: threadTs, text: slackEscape(reply.text), blocks: slackBlocks(reply.rich), unfurl_links: false, unfurl_media: false,
+      channel,
+      thread_ts: threadTs,
+      text: slackEscape(reply.text),
+      blocks: slackBlocks(reply.rich),
+      unfurl_links: false,
+      unfurl_media: false,
     }).catch((err) => ({ ok: false, error: (err as Error).message }));
     if (!res.ok) {
       warnOnce("slack", res.error ?? "request failed");
@@ -78,7 +81,9 @@ export async function sendSlackReply(dn: Driftnet, botToken: string, channel: st
 /** A message event from either transport: reply in a thread, ignore bots, edits and broadcasts. */
 export function onSlackEvent(dn: Driftnet, ev: any, botToken: string): Promise<void> {
   if (ev?.type === "reaction_added") {
-    return Promise.resolve().then(() => void onSlackReaction(dn, ev)).catch((err) => console.warn("[slack]", (err as Error).message));
+    return Promise.resolve()
+      .then(() => void onSlackReaction(dn, ev))
+      .catch((err) => console.warn("[slack]", (err as Error).message));
   }
   if (ev?.type !== "message" || ev.subtype || ev.bot_id || !ev.text) return Promise.resolve();
   // Slack wraps links as <https://x|label>; unwrap before extracting.
@@ -125,7 +130,10 @@ export function startSlackSocket(dn: Driftnet, appToken: string, botToken: strin
           console.warn("[slack] socket message:", (err as Error).message);
         }
       };
-      ws.onopen = () => { console.log("[slack] socket mode connected"); report("connected"); };
+      ws.onopen = () => {
+        console.log("[slack] socket mode connected");
+        report("connected");
+      };
       ws.onclose = () => setTimeout(() => void connect(), 2000);
     } catch (err) {
       if (stopped) return;

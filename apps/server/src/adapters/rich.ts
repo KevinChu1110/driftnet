@@ -43,7 +43,11 @@ export function publicBase(env: NodeJS.ProcessEnv = process.env): string | undef
   const raw = env.DRIFTNET_TUNNEL_URL || env.DRIFTNET_PUBLIC_URL;
   if (!raw) return undefined;
   let u: URL;
-  try { u = new URL(raw); } catch { return undefined; }
+  try {
+    u = new URL(raw);
+  } catch {
+    return undefined;
+  }
   const host = u.hostname;
   if (!/^https?:$/.test(u.protocol) || PRIVATE_HOST.test(host) || !host.includes(".") || /\.(local|internal|lan|home|localdomain)$/i.test(host)) return undefined;
   return u.origin + u.pathname.replace(/\/$/, "");
@@ -57,10 +61,7 @@ export function flatten(results: IngestResult[]): IngestResult[] {
 }
 export const itemIds = (results: IngestResult[]): number[] => [...new Set(flatten(results).map((r) => r.item.id))];
 
-export function richItems(
-  results: IngestResult[],
-  o: { base?: string | CardLinker; env?: NodeJS.ProcessEnv; t: Messages; label: (folder: string) => string; full: boolean },
-): RichItem[] {
+export function richItems(results: IngestResult[], o: { base?: string | CardLinker; env?: NodeJS.ProcessEnv; t: Messages; label: (folder: string) => string; full: boolean }): RichItem[] {
   const pub = publicBase(o.env);
   return flatten(results).map((r) => {
     const { item } = r;

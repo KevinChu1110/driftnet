@@ -25,7 +25,7 @@ export async function failFromResponse(res: Response, secrets: readonly (string 
   let detail = raw;
   try {
     const j = JSON.parse(raw) as { error?: { message?: string } | string; message?: string; Message?: string };
-    const msg = typeof j.error === "string" ? j.error : j.error?.message ?? j.message ?? j.Message;
+    const msg = typeof j.error === "string" ? j.error : (j.error?.message ?? j.message ?? j.Message);
     if (msg) detail = msg;
   } catch {
     // not JSON: keep the text

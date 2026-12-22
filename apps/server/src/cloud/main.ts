@@ -67,8 +67,14 @@ setMediaSecret(env.DRIFTNET_CLOUD_MEDIA_SECRET ?? randomBytes(32).toString("base
 const control = new ControlDb(join(dataDir, "control.db"));
 const hosted = { signOut: `${scheme}://${domain}/logout`, signIn: `${scheme}://${domain}/` };
 const pool = new TenantPool({
-  dataDir, platformEnv: env, maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50), signOutUrl: hosted.signOut, signInUrl: hosted.signIn,
-  aiGate: (userId) => () => { if (!control.useAi(userId)) throw new Error("this account's AI allowance for today is used up"); },
+  dataDir,
+  platformEnv: env,
+  maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50),
+  signOutUrl: hosted.signOut,
+  signInUrl: hosted.signIn,
+  aiGate: (userId) => () => {
+    if (!control.useAi(userId)) throw new Error("this account's AI allowance for today is used up");
+  },
 });
 const shell = createShell(dataDir, env, hosted);
 const mailer = env.RESEND_API_KEY && env.DRIFTNET_CLOUD_MAIL_FROM ? resendMailer(env.RESEND_API_KEY, env.DRIFTNET_CLOUD_MAIL_FROM) : consoleMailer;
@@ -94,8 +100,26 @@ const billing = paddleSet.length
       proAiDaily,
     }
   : undefined;
-const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) }) : undefined;
-const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, telegram, social, billing, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
+const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN
+  ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) })
+  : undefined;
+const server = createServer(
+  createFront({
+    control,
+    pool,
+    mailer,
+    domain,
+    scheme,
+    shell,
+    env,
+    telegram,
+    social,
+    billing,
+    onSignUp: (u) => {
+      if (aiDaily > 0) control.setAiDaily(u.id, aiDaily);
+    },
+  }),
+);
 // A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;
@@ -103,6 +127,13 @@ const PORT = Number(env.PORT ?? 8790);
 const HOST = env.DRIFTNET_CLOUD_HOST ?? "127.0.0.1";
 const stopDigests = startDigestSweep(control, pool, tenantUrl);
 const stopReleases = startReleaseSweep(control, pool, tenantUrl);
-const stop = () => { stopDigests(); stopReleases(); telegram?.stop(); pool.closeAll(); control.close(); process.exit(0); };
+const stop = () => {
+  stopDigests();
+  stopReleases();
+  telegram?.stop();
+  pool.closeAll();
+  control.close();
+  process.exit(0);
+};
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 server.listen(PORT, HOST, () => console.log(`driftnet cloud on http://${HOST}:${PORT} for ${scheme}://${domain}`));

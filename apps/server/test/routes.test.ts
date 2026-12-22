@@ -11,10 +11,19 @@ import type { Route } from "../src/route.ts";
 const PASSWORD = "route-table-test-password-1A!";
 const READ_KEY = "route-table-read-key";
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 async function start(extra: Record<string, string> = {}) {
-  const env: NodeJS.ProcessEnv = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-routes-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_READ_KEY: READ_KEY, ...extra };
+  const env: NodeJS.ProcessEnv = {
+    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-routes-")),
+    DRIFTNET_JUDGE: "off",
+    DRIFTNET_LOCALE: "en",
+    DRIFTNET_TOKEN: PASSWORD,
+    DRIFTNET_READ_KEY: READ_KEY,
+    ...extra,
+  };
   const dn = createDriftnet(env);
   const server = createApp({ dn, env, port: 0 });
   servers.push(server);
@@ -27,11 +36,14 @@ async function start(extra: Record<string, string> = {}) {
   let n = 0;
   const call = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
     new Promise<{ status: number; body: string }>((ok, fail) => {
-      const r = request({ host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...(body ? { "content-type": "application/json" } : {}), ...headers } }, (res) => {
-        let b = "";
-        res.on("data", (c) => (b += c));
-        res.on("end", () => ok({ status: res.statusCode!, body: b }));
-      });
+      const r = request(
+        { host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...(body ? { "content-type": "application/json" } : {}), ...headers } },
+        (res) => {
+          let b = "";
+          res.on("data", (c) => (b += c));
+          res.on("end", () => ok({ status: res.statusCode!, body: b }));
+        },
+      );
       r.on("error", fail);
       r.end(body ? JSON.stringify(body) : undefined);
     });
@@ -39,7 +51,7 @@ async function start(extra: Record<string, string> = {}) {
 }
 
 const methodOf = (r: Route) => (Array.isArray(r.method) ? r.method[0]! : r.method === "*" || r.method === "NON_GET" ? "POST" : r.method);
-const pathOf = (r: Route) => ("example" in r ? r.example : r.pattern as string);
+const pathOf = (r: Route) => ("example" in r ? r.example : (r.pattern as string));
 
 test("route table: every route says who may call it", () => {
   assert.ok(routes.length > 30);
@@ -162,10 +174,11 @@ test("ingest: one link that can't be saved says why instead of answering with no
 test("a signed card link shows the card as published, not the owner's note or flags, and never a trashed or flagged card", async () => {
   const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
   const j = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
-  const mk = (url: string, flags: string[] = []) => dn.store.upsert({ url, aliases: [], title: "t", judgement: j, summary: { name: "N", oneLiner: "o", highlights: [], useCases: [], tags: [] }, flags, source: "s" });
+  const mk = (url: string, flags: string[] = []) =>
+    dn.store.upsert({ url, aliases: [], title: "t", judgement: j, summary: { name: "N", oneLiner: "o", highlights: [], useCases: [], tags: [] }, flags, source: "s" });
   const a = mk("https://sig.test/a");
   dn.store.setNote(a.id, "my private thought");
-  const body = (await call("GET", `/api/items/${a.id}?s=${cardSig(dn.store, a.id)}`));
+  const body = await call("GET", `/api/items/${a.id}?s=${cardSig(dn.store, a.id)}`);
   assert.equal(body.status, 200);
   const card = JSON.parse(body.body) as Record<string, unknown>;
   assert.equal(card.note, undefined, "the owner's note stays out");

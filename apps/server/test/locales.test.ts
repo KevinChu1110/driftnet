@@ -23,7 +23,8 @@ function inlineEnglish(): Flat {
   const html = fs.readFileSync(new URL("index.html", PUBLIC), "utf8");
   const start = html.indexOf("  const STRINGS = {");
   const open = html.indexOf("{", html.indexOf("    en: {", start));
-  let depth = 0, end = open;
+  let depth = 0,
+    end = open;
   for (; end < html.length; end++) {
     if (html[end] === "{") depth++;
     else if (html[end] === "}" && --depth === 0) break;
@@ -32,7 +33,13 @@ function inlineEnglish(): Flat {
 }
 
 const load = async (code: string) => flat((await import(new URL(`locales/${code}.js`, PUBLIC).href)).default as Record<string, unknown>);
-const placeholders = (v: unknown) => (typeof v === "string" ? [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort().join(",") : "");
+const placeholders = (v: unknown) =>
+  typeof v === "string"
+    ? [...v.matchAll(/\{(\w+)\}/g)]
+        .map((m) => m[1]!)
+        .sort()
+        .join(",")
+    : "";
 
 test("every locale has the same keys as zh-TW and the inline English table", async () => {
   const en = inlineEnglish();

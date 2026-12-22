@@ -3,11 +3,16 @@ import type { Route } from "../route.ts";
 /** Free-standing notes. A feature owns its routes like this and app.ts concatenates them. */
 export const routes: Route[] = [
   {
-    method: "GET", pattern: "/api/notes", access: "read",
+    method: "GET",
+    pattern: "/api/notes",
+    access: "read",
     handler: ({ send, url, app }) => send(200, app.dn.store.listNotes(url.searchParams.get("q") ?? undefined)),
   },
   {
-    method: "NON_GET", pattern: /^\/api\/notes(?:\/(\d+))?$/, example: "/api/notes", access: "write",
+    method: "NON_GET",
+    pattern: /^\/api\/notes(?:\/(\d+))?$/,
+    example: "/api/notes",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn } }) => {
       const id = m[1] ? Number(m[1]) : undefined;
       if (req.method === "DELETE" && id) return dn.store.deleteNote(id) ? send(200, { ok: true }) : send(404, { error: "not found" });

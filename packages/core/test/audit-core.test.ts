@@ -10,10 +10,16 @@ import { safeFetch } from "../src/extractors/net.ts";
 function seed() {
   const store = new Store(":memory:");
   store.seedFolders({ coding: "x", other: "y" });
-  const add = (url: string, title: string, summary: any = null) => store.upsert({
-    url, aliases: [], title, summary, flags: [], source: "t",
-    judgement: { isAiTool: 1, category: "coding", kind: "repo", worth: "normal", engine: "llm", confidence: 1 },
-  });
+  const add = (url: string, title: string, summary: any = null) =>
+    store.upsert({
+      url,
+      aliases: [],
+      title,
+      summary,
+      flags: [],
+      source: "t",
+      judgement: { isAiTool: 1, category: "coding", kind: "repo", worth: "normal", engine: "llm", confidence: 1 },
+    });
   return { store, add };
 }
 
@@ -21,8 +27,15 @@ test("search: terms are ANDed and summary fields are matched one by one", () => 
   const { store, add } = seed();
   add("https://a.test/1", "pdf2md", { name: "pdf2md", oneLiner: "Convert PDF files to Markdown", highlights: ["fast"], useCases: [], tags: ["docs"] });
   add("https://a.test/2", "other", { name: "other", oneLiner: "Something else", highlights: [], useCases: [], tags: ["cli"] });
-  assert.deepEqual(store.list({ q: "markdown pdf" }).map((i) => i.title), ["pdf2md"]);
-  assert.deepEqual(store.list({ q: "docs" }).map((i) => i.title), ["pdf2md"], "tags are searched");
+  assert.deepEqual(
+    store.list({ q: "markdown pdf" }).map((i) => i.title),
+    ["pdf2md"],
+  );
+  assert.deepEqual(
+    store.list({ q: "docs" }).map((i) => i.title),
+    ["pdf2md"],
+    "tags are searched",
+  );
   assert.equal(store.list({ q: "tags" }).length, 0, "field names are not content");
   assert.equal(store.list({ q: "oneLiner" }).length, 0);
   assert.equal(store.list({ q: "100%" }).length, 0, "% is literal");
@@ -34,7 +47,10 @@ test("refreshItem keeps summary and judge fields when there is no new summary", 
   const { store, add } = seed();
   const item = add("https://a.test/3", "t", { name: "n", oneLiner: "keep me", highlights: [], useCases: [], tags: [] });
   const out = store.refreshItem(item.id, {
-    title: "new", summary: null, flags: [], source: "t",
+    title: "new",
+    summary: null,
+    flags: [],
+    source: "t",
     judgement: { isAiTool: 0.5, category: "other", kind: "article", worth: "skip", engine: "heuristic", confidence: 0 },
   })!;
   assert.equal(out.summary?.oneLiner, "keep me");
@@ -57,15 +73,30 @@ test("replaceFolders and deleteFolder nest inside an outer transaction", () => {
     store.deleteFolder(f.id);
     store.replaceFolders({ a: "one", other: "two" });
   });
-  assert.deepEqual(store.folders().map((x) => x.id), ["a", "other"]);
-  assert.throws(() => store.transaction(() => { store.createFolder({ name: "gone" }); store.deleteFolder("other"); }));
+  assert.deepEqual(
+    store.folders().map((x) => x.id),
+    ["a", "other"],
+  );
+  assert.throws(() =>
+    store.transaction(() => {
+      store.createFolder({ name: "gone" });
+      store.deleteFolder("other");
+    }),
+  );
   assert.ok(!store.folders().some((x) => x.name === "gone"), "outer rollback undoes the nested work");
 });
 
 test("findByUrl finds by canonical url and by alias", () => {
   const { store } = seed();
-  const it = store.upsert({ url: "https://a.test/x", aliases: ["https://short.test/y"], title: "t", summary: null, flags: [], source: "t",
-    judgement: { isAiTool: 1, category: "coding", kind: "repo", worth: "normal", engine: "llm", confidence: 1 } });
+  const it = store.upsert({
+    url: "https://a.test/x",
+    aliases: ["https://short.test/y"],
+    title: "t",
+    summary: null,
+    flags: [],
+    source: "t",
+    judgement: { isAiTool: 1, category: "coding", kind: "repo", worth: "normal", engine: "llm", confidence: 1 },
+  });
   assert.equal(store.findByUrl("https://a.test/x")?.id, it.id);
   assert.equal(store.findByUrl("https://short.test/y")?.id, it.id);
   assert.equal(store.findByUrl("https://nope.test"), null);
@@ -109,7 +140,9 @@ test("a redirect to another origin drops credentials; POST becomes GET without a
   process.env.DRIFTNET_ALLOW_PRIVATE_URLS = "1";
   try {
     const res = await safeFetch(`http://127.0.0.1:${rport}/`, {
-      method: "POST", body: "payload", headers: { authorization: "Bearer x", "x-driftnet-signature": "sha256=1", "content-type": "text/plain" },
+      method: "POST",
+      body: "payload",
+      headers: { authorization: "Bearer x", "x-driftnet-signature": "sha256=1", "content-type": "text/plain" },
     });
     await res.text();
     assert.equal(seen.length, 1);

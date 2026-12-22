@@ -16,10 +16,20 @@ function build(withModel = true) {
   let n = 0;
   const llm: LlmProvider = {
     label: "fixture",
-    complete: async () => ({
-      name: `tool v${++n}`, one_liner: `summary ${n}`, highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [],
-      ai_tool: true, category: "other", kind: "article", worth: "normal",
-    }) as any,
+    complete: async () =>
+      ({
+        name: `tool v${++n}`,
+        one_liner: `summary ${n}`,
+        highlights: [],
+        use_cases: [],
+        tags: [],
+        primary_url: "",
+        mentions: [],
+        ai_tool: true,
+        category: "other",
+        kind: "article",
+        worth: "normal",
+      }) as any,
   };
   const store = new Store(":memory:");
   store.seedFolders(DEFAULT_CATEGORIES);
@@ -100,7 +110,11 @@ test("a summary-less card is analysed again when a model is configured and it is
   page = { title: "x", text: "real text" };
   const first = await bare.ingest("https://refresh.test/g", { platform: "t", chatId: "c" });
   assert.equal(first.item.summary, null);
-  const llm: LlmProvider = { label: "f", complete: async () => ({ name: "n", one_liner: "now summarised", highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [], ai_tool: true, category: "other", kind: "article", worth: "normal" }) as any };
+  const llm: LlmProvider = {
+    label: "f",
+    complete: async () =>
+      ({ name: "n", one_liner: "now summarised", highlights: [], use_cases: [], tags: [], primary_url: "", mentions: [], ai_tool: true, category: "other", kind: "article", worth: "normal" }) as any,
+  };
   const smart = new Pipeline({ store, categories: DEFAULT_CATEGORIES, summarizer: new Summarizer(llm, "English") });
   const again = await smart.ingest("https://refresh.test/g", { platform: "t", chatId: "d" });
   assert.equal(again.cached, true);

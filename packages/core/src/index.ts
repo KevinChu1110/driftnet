@@ -42,7 +42,25 @@ export { HealthChecker, healthFor, isPrivateTarget } from "./health.ts";
 export { cardLink, linkTo, type CardLinker } from "./render.ts";
 export { cardSig, cardSigOk, linkSigOk, signLink } from "./sign.ts";
 export { loadPlugins, type PluginApi, type PluginExports } from "./plugins.ts";
-export { FolderError, HistoryError, HISTORY_KEEP, HISTORY_DAYS, ItemError, Store, type HistoryEntry, hashToken, type AgentToken, type Folder, type FolderRow, type Note, type ListQuery, type Reputation, type RepoFacts, type ReleaseEvent, type ReleaseWatch } from "./store.ts";
+export {
+  FolderError,
+  HistoryError,
+  HISTORY_KEEP,
+  HISTORY_DAYS,
+  ItemError,
+  Store,
+  type HistoryEntry,
+  hashToken,
+  type AgentToken,
+  type Folder,
+  type FolderRow,
+  type Note,
+  type ListQuery,
+  type Reputation,
+  type RepoFacts,
+  type ReleaseEvent,
+  type ReleaseWatch,
+} from "./store.ts";
 export { createProvider, registerProvider, IncompleteOutput, parseStructured, type LlmProvider, type ProviderFactory, type StructuredRequest } from "./llm/index.ts";
 export { registerJudge, type JudgeFactory } from "./judge/index.ts";
 export { parseRules, RulesJudge } from "./judge/rules.ts";
@@ -53,8 +71,37 @@ export { keywordSuggestions, cleanSuggestions, suggestionsFor } from "./suggest.
 export { applyPlan, proposePlan, validatePlan, PlanError, PLAN_MAX_OPS, PLAN_MAX_CARDS, type PlanOp, type PlanResult } from "./folderPlan.ts";
 export { defaultDbPath, driftnetHome, loadHomeEnv } from "./home.ts";
 export { sendWebhook, sendDigestWebhook, shouldNotify, webhookPayload, signBody } from "./webhook.ts";
-export { IMPORT_CAP, IMPORT_FOLDER, IMPORT_FORMATS, detectFormat, importFolder, parseImport, planImport, runImport, runPackImport, type ImportEntry, type ImportFormat, type ImportPlan, type ImportProgress } from "./import.ts";
-export { PACK_MAX_BYTES, PACK_MAX_ITEMS, PackError, buildPack, isPackJson, packDisposition, packFileName, packSigOk, parsePack, signPack, type Pack, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
+export {
+  IMPORT_CAP,
+  IMPORT_FOLDER,
+  IMPORT_FORMATS,
+  detectFormat,
+  importFolder,
+  parseImport,
+  planImport,
+  runImport,
+  runPackImport,
+  type ImportEntry,
+  type ImportFormat,
+  type ImportPlan,
+  type ImportProgress,
+} from "./import.ts";
+export {
+  PACK_MAX_BYTES,
+  PACK_MAX_ITEMS,
+  PackError,
+  buildPack,
+  isPackJson,
+  packDisposition,
+  packFileName,
+  packSigOk,
+  parsePack,
+  signPack,
+  type Pack,
+  type PackFolder,
+  type PackItem,
+  type ParsedPack,
+} from "./pack.ts";
 export { Semantic, contextualEmbedding, embedText, EMBED_TEXT_MAX, type SemanticOptions } from "./semantic.ts";
 export { createEmbedder, EmbedConfigError, geminiEmbedder, ollamaEmbedder, openaiEmbedder, DEFAULT_MODELS, type Embedder } from "./llm/embed.ts";
 export { DEFAULT_FLOOR } from "./store.ts";
@@ -96,8 +143,7 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env, opts: Drift
   const store = new Store(env.DRIFTNET_DB ?? defaultDbPath(env));
   // The reader's folder tree is the taxonomy; the built-in shelves only seed it.
   store.seedFolders(loadCategories(env));
-  const folderLabel = (id: string, locale: Locale = resolveLocale(env)): string =>
-    store.folders().find((f) => f.id === id)?.name ?? categoryLabel(id, locale);
+  const folderLabel = (id: string, locale: Locale = resolveLocale(env)): string => store.folders().find((f) => f.id === id)?.name ?? categoryLabel(id, locale);
   const folderLabeler = (locale: Locale = resolveLocale(env)) => {
     const names = new Map(store.folders().map((f) => [f.id, f.name]));
     return (id: string): string => names.get(id) ?? categoryLabel(id, locale);
@@ -108,7 +154,9 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env, opts: Drift
   // A broken model setting (no model name, no key) must not stop driftnet: start without summaries and say why.
   let modelError: string | undefined;
   let built: ReturnType<typeof buildEngines>;
-  try { built = buildEngines(env, opts); } catch (err) {
+  try {
+    built = buildEngines(env, opts);
+  } catch (err) {
     modelError = (err as Error).message;
     built = buildEngines(env, { ...opts, noModel: true });
   }
@@ -122,7 +170,9 @@ export function createDriftnet(env: NodeJS.ProcessEnv = process.env, opts: Drift
   });
   pipeline.configure(built.engines);
   // Read per event, so ⚙ Settings can set the webhook without a restart. Fire and forget.
-  pipeline.onItem = (item, event) => { if (env.DRIFTNET_WEBHOOK_URL) void sendWebhook(store, item, event, env); };
+  pipeline.onItem = (item, event) => {
+    if (env.DRIFTNET_WEBHOOK_URL) void sendWebhook(store, item, event, env);
+  };
   store.onTrash = (id, trashed) => {
     const item = store.get(id);
     if (item && env.DRIFTNET_WEBHOOK_URL) void sendWebhook(store, item, trashed ? "item.trashed" : "item.restored", env);
@@ -164,7 +214,15 @@ function buildEngines(env: NodeJS.ProcessEnv, opts: DriftnetOptions & { noModel?
   const judge = buildJudge(env);
   const llm = gated(opts.noModel ? undefined : createProvider(env), opts.llmGate);
   const summarizer = llm ? new Summarizer(llm, env.DRIFTNET_LANGUAGE || "English", env.DRIFTNET_SUMMARY_RULES?.trim() ?? "", summaryDepth(env), readerProfile(env.DRIFTNET_PROFILE)) : undefined;
-  const blockedDomains = (env.DRIFTNET_BLOCK_DOMAINS ?? "").split(/[\s,]+/).map((d) => d.trim().toLowerCase().replace(/^\*?\./, "")).filter(Boolean);
+  const blockedDomains = (env.DRIFTNET_BLOCK_DOMAINS ?? "")
+    .split(/[\s,]+/)
+    .map((d) =>
+      d
+        .trim()
+        .toLowerCase()
+        .replace(/^\*?\./, ""),
+    )
+    .filter(Boolean);
   const minConfidence = env.DRIFTNET_MIN_CONFIDENCE ? Number(env.DRIFTNET_MIN_CONFIDENCE) : undefined;
   return {
     llm,
@@ -184,7 +242,10 @@ function gated(llm: LlmProvider | undefined, gate: (() => void) | undefined): Ll
   return {
     label: llm.label,
     ...(llm.media ? { media: llm.media } : {}),
-    complete: (req) => { gate(); return llm.complete(req); },
+    complete: (req) => {
+      gate();
+      return llm.complete(req);
+    },
   };
 }
 

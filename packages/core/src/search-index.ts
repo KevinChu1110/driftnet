@@ -93,7 +93,7 @@ export function folderPathText(db: DatabaseSync, id: string): string {
   const read = db.prepare("SELECT parent_id AS parent, name FROM folders WHERE id = ?");
   const names: string[][] = [];
   const seen = new Set<string>();
-  for (let cur: string | null = id; cur && !seen.has(cur); ) {
+  for (let cur: string | null = id; cur && !seen.has(cur);) {
     seen.add(cur);
     const r = read.get(cur) as { parent: string | null; name: string | null } | undefined;
     if (!r) break;
@@ -124,7 +124,12 @@ function write(db: DatabaseSync, sql: string) {
     resets.set(db, reset);
   }
   const r = reset;
-  return { run: (...args: (string | number | null)[]) => { st.run(...args); r.run(); } };
+  return {
+    run: (...args: (string | number | null)[]) => {
+      st.run(...args);
+      r.run();
+    },
+  };
 }
 
 /** Take an item out of both indexes (it was deleted). */
@@ -138,20 +143,26 @@ export function unindexItem(db: DatabaseSync, id: number): void {
 export function reindexItem(db: DatabaseSync, id: number, folders?: Map<string, string>): void {
   unindexItem(db, id);
   const row = db.prepare("SELECT title, url, note, summary, category, worth FROM items WHERE id = ?").get(id) as
-    | { title: string; url: string; note: string | null; summary: string | null; category: string; worth: string } | undefined;
+    { title: string; url: string; note: string | null; summary: string | null; category: string; worth: string } | undefined;
   if (!row) return;
   let s: Record<string, unknown> = {};
-  try { const p = JSON.parse(row.summary ?? "null"); if (p && typeof p === "object") s = p as Record<string, unknown>; } catch { /* no summary */ }
+  try {
+    const p = JSON.parse(row.summary ?? "null");
+    if (p && typeof p === "object") s = p as Record<string, unknown>;
+  } catch {
+    /* no summary */
+  }
   // driftnet's own "Mentioned in …" / "Linked from …" bookkeeping is not something anyone said.
-  const chat = (db.prepare(
-    "SELECT note FROM shares WHERE item_id = ? AND note IS NOT NULL AND note NOT LIKE 'Mentioned in %' AND note NOT LIKE 'Linked from %'",
-  ).all(id) as { note: string }[]).map((r) => r.note).join("\n");
+  const chat = (db.prepare("SELECT note FROM shares WHERE item_id = ? AND note IS NOT NULL AND note NOT LIKE 'Mentioned in %' AND note NOT LIKE 'Linked from %'").all(id) as { note: string }[])
+    .map((r) => r.note)
+    .join("\n");
   let folder = folders?.get(row.category);
-  if (folder === undefined) { folder = folderPathText(db, row.category); folders?.set(row.category, folder); }
+  if (folder === undefined) {
+    folder = folderPathText(db, row.category);
+    folders?.set(row.category, folder);
+  }
   const text = [str(s.name), str(s.oneLiner), list(s.highlights), list(s.tags), list(s.useCases), str(s.demo), str(s.why), row.title, row.url, row.note ?? "", chat];
-  write(db, `INSERT INTO item_fts (rowid, ${FTS_COLUMNS.join(", ")}) VALUES (?, ${FTS_COLUMNS.map(() => "?").join(", ")})`).run(
-    id, ...text, folder, worthText(row.worth),
-  );
+  write(db, `INSERT INTO item_fts (rowid, ${FTS_COLUMNS.join(", ")}) VALUES (?, ${FTS_COLUMNS.map(() => "?").join(", ")})`).run(id, ...text, folder, worthText(row.worth));
   // The URL is left out of the vocabulary: "https", "www" and path slugs are not words to correct towards.
   const wordsText = text.filter((_, i) => i !== 8).join("\n");
   write(db, "INSERT INTO item_words (rowid, body) VALUES (?, ?)").run(id, wordsText);
@@ -182,7 +193,10 @@ export function reindexAll(db: DatabaseSync): void {
  */
 export function refreshFolderText(db: DatabaseSync, folderIds: Iterable<string>): void {
   const up = write(db, "UPDATE item_fts SET folder = ? WHERE rowid IN (SELECT id FROM items WHERE category = ?) AND folder IS NOT ?");
-  for (const id of new Set(folderIds)) { const text = folderPathText(db, id); up.run(text, id, text); }
+  for (const id of new Set(folderIds)) {
+    const text = folderPathText(db, id);
+    up.run(text, id, text);
+  }
 }
 
 /** Bring the folder column up to date for these cards (after they were moved). */
@@ -260,7 +274,10 @@ function nearWords(db: DatabaseSync, t: string, max: number, extra: Iterable<str
     const next = String.fromCodePoint(c.codePointAt(0)! + 1);
     for (const r of scan.all(c, next, t.length - max, t.length + max) as { term: string; doc: number }[]) seen.set(r.term, r.doc);
   }
-  for (const w of extra) { const k = w.toLowerCase(); if (!seen.has(k)) seen.set(k, 1); }
+  for (const w of extra) {
+    const k = w.toLowerCase();
+    if (!seen.has(k)) seen.set(k, 1);
+  }
   return seen;
 }
 
@@ -309,9 +326,7 @@ export function standaloneDocs(db: DatabaseSync, term: string, candidate: string
 /** Cards holding the CJK substring `term` but not `candidate`: the item_cjk counterpart of standaloneDocs (a trigram MATCH can't see two-character terms, so the substring table answers instead). */
 export function standaloneCjkDocs(db: DatabaseSync, term: string, candidate: string): number {
   if (!hasCjkTable(db)) return 0;
-  return (db.prepare(
-    "SELECT COUNT(*) AS n FROM item_cjk WHERE term = ? AND item_id NOT IN (SELECT item_id FROM item_cjk WHERE term = ?)",
-  ).get(term, candidate) as { n: number }).n;
+  return (db.prepare("SELECT COUNT(*) AS n FROM item_cjk WHERE term = ? AND item_id NOT IN (SELECT item_id FROM item_cjk WHERE term = ?)").get(term, candidate) as { n: number }).n;
 }
 
 /**
@@ -432,10 +447,13 @@ function fixMixedTerm(db: DatabaseSync, term: string, extra: Iterable<string>, s
   const changed = segs.map((_, i) => i).filter((i) => options[i]!.length > 0);
   if (!changed.length) return null;
   const hits = db.prepare("SELECT 1 FROM item_fts WHERE item_fts MATCH ? LIMIT 1");
-  const joined = (pick: Map<number, number>) => segs.map((seg, i) => {
-    const p = pick.get(i);
-    return p === undefined ? seg.text : options[i]![p]!.word;
-  }).join("");
+  const joined = (pick: Map<number, number>) =>
+    segs
+      .map((seg, i) => {
+        const p = pick.get(i);
+        return p === undefined ? seg.text : options[i]![p]!.word;
+      })
+      .join("");
   const best = new Map(changed.map((i) => [i, 0]));
   const first = joined(best);
   if (first !== term && hits.get(ftsMatchQuery([first]))) return first;
@@ -501,9 +519,10 @@ function nearCjkWords(db: DatabaseSync, t: string, max: number): Map<string, num
     const head = chars.slice(0, i).join("");
     const tail = chars.slice(i + 1).join("");
     const revTail = [...tail].reverse().join("");
-    const rows = head.length >= tail.length
-      ? (byHead.all(head, prefixUpper(head), n - max, n + max) as { term: string; docs: number }[])
-      : (byTail.all(revTail, prefixUpper(revTail), n - max, n + max) as { term: string; docs: number }[]);
+    const rows =
+      head.length >= tail.length
+        ? (byHead.all(head, prefixUpper(head), n - max, n + max) as { term: string; docs: number }[])
+        : (byTail.all(revTail, prefixUpper(revTail), n - max, n + max) as { term: string; docs: number }[]);
     for (const r of rows) if (!seen.has(r.term)) seen.set(r.term, r.docs);
   }
   return seen;

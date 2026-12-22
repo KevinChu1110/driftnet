@@ -46,8 +46,7 @@ export function shouldNotify(item: Item, event?: WebhookEvent): boolean {
  * where `timestamp` is the x-driftnet-timestamp header (unix seconds) and `body` the raw request body.
  * Receivers should recompute it and reject timestamps that are too old.
  */
-export const signBody = (body: string, secret: string, timestamp: string | number) =>
-  `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
+export const signBody = (body: string, secret: string, timestamp: string | number) => `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 
 const RETRY_DELAY_MS = 1000;
 
@@ -81,8 +80,10 @@ async function deliver(makeBody: () => string, label: string, env: NodeJS.Proces
       // Fresh timestamp (and signature) per attempt; the delivery id stays, so receivers can de-duplicate.
       const timestamp = String(Math.floor(Date.now() / 1000));
       const headers: Record<string, string> = {
-        "content-type": "application/json", "user-agent": "driftnet",
-        "x-driftnet-timestamp": timestamp, "x-driftnet-delivery": delivery,
+        "content-type": "application/json",
+        "user-agent": "driftnet",
+        "x-driftnet-timestamp": timestamp,
+        "x-driftnet-delivery": delivery,
         ...(secret ? { "x-driftnet-signature": signBody(body, secret, timestamp) } : {}),
       };
       try {

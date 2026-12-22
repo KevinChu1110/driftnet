@@ -13,8 +13,7 @@ const home = mkdtempSync(join(tmpdir(), "driftnet-lint-"));
 const dn = createDriftnet({ DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" });
 const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string) => ({ name, oneLiner: "x", highlights: [], useCases: [], tags: [] });
-const add = (url: string, title: string, summary: ReturnType<typeof sum> | null = sum(title)) =>
-  dn.store.upsert({ url, aliases: [], title, judgement, summary, flags: [], source: "s" });
+const add = (url: string, title: string, summary: ReturnType<typeof sum> | null = sum(title)) => dn.store.upsert({ url, aliases: [], title, judgement, summary, flags: [], source: "s" });
 
 async function connect(readOnly = false) {
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -116,9 +115,20 @@ test("lint finds duplicates, missing summaries, empty folders and dead links, fr
   const empty = dn.store.createFolder({ name: "Nothing here", parent: null });
 
   const report = lintCatalogue(dn.store);
-  const titles = report.duplicates.map((d) => d.cards.map((c) => c.title).sort().join("|"));
-  assert.ok(report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/same2")), `title dup: ${titles}`);
-  assert.ok(report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/near2")), "near title dup");
+  const titles = report.duplicates.map((d) =>
+    d.cards
+      .map((c) => c.title)
+      .sort()
+      .join("|"),
+  );
+  assert.ok(
+    report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/same2")),
+    `title dup: ${titles}`,
+  );
+  assert.ok(
+    report.duplicates.some((d) => d.reason === "title" && d.cards.some((c) => c.url === "https://lint.test/near2")),
+    "near title dup",
+  );
   assert.ok(report.noSummary.some((c) => c.url === "https://lint.test/bare"));
   assert.ok(report.emptyFolders.some((f) => f.id === empty.id));
   assert.ok(!report.emptyFolders.some((f) => dn.store.folders().find((x) => x.id === f.id)?.builtin), "built-in shelves are never reported");
@@ -137,7 +147,17 @@ test("lint finds duplicates, missing summaries, empty folders and dead links, fr
 
 test("cli lint prints the report as text or JSON", async () => {
   const out: string[] = [];
-  const ctx = { env: { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" }, out: (s: string) => out.push(s), err: () => {}, writeBytes: () => {}, fetch, isTTY: false, confirm: async () => true, open: () => {}, sleep: async () => {} };
+  const ctx = {
+    env: { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" },
+    out: (s: string) => out.push(s),
+    err: () => {},
+    writeBytes: () => {},
+    fetch,
+    isTTY: false,
+    confirm: async () => true,
+    open: () => {},
+    sleep: async () => {},
+  };
   assert.equal(await HANDLERS.lint!(ctx, []), 0);
   assert.match(out[0]!, /cards checked \(nothing was fetched/);
   out.length = 0;

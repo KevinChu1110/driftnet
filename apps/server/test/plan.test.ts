@@ -12,13 +12,18 @@ const op = (o: object) => ({ reason: "r", ref: "", name: "", description: "", pa
 
 function setup(withModel: boolean) {
   const dn = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-plan-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" }) as Driftnet;
-  const ids = [1, 2, 3].map((i) => dn.store.upsert({ url: `https://plan.test/${i}`, aliases: [], title: `maple ${i}`, judgement: { ...j, category: "other" }, summary: null, flags: [], source: "s" }).id);
+  const ids = [1, 2, 3].map(
+    (i) => dn.store.upsert({ url: `https://plan.test/${i}`, aliases: [], title: `maple ${i}`, judgement: { ...j, category: "other" }, summary: null, flags: [], source: "s" }).id,
+  );
   let seen = "";
   if (withModel) {
-    const llm: LlmProvider = { label: "fake", complete: async (req) => { seen = req.user; return { operations: [
-      op({ op: "create", ref: "maple", name: "MapleStory", description: "Maple helpers" }),
-      op({ op: "move", folder: "new:maple", cards: ids.slice(0, 2) }),
-    ] } as any; } };
+    const llm: LlmProvider = {
+      label: "fake",
+      complete: async (req) => {
+        seen = req.user;
+        return { operations: [op({ op: "create", ref: "maple", name: "MapleStory", description: "Maple helpers" }), op({ op: "move", folder: "new:maple", cards: ids.slice(0, 2) })] } as any;
+      },
+    };
     Object.defineProperty(dn, "llm", { get: () => llm });
   }
   return { dn, ids, seen: () => seen };
@@ -34,13 +39,23 @@ test("no model: the endpoint answers 409 with a clear message and changes nothin
 
 test("propose sends names and tags only, apply runs the ticked operations, undo reverts the whole plan", async () => {
   const { dn, ids, seen } = setup(true);
-  const before = dn.store.folders().map((f) => f.id).sort();
+  const before = dn.store
+    .folders()
+    .map((f) => f.id)
+    .sort();
   const r = await suggestFolders(dn, "English");
   const body = r.body as Body;
   assert.equal(r.status, 200);
   assert.equal(body.operations!.length, 2);
   assert.match(seen(), /maple 1/);
-  assert.deepEqual(dn.store.folders().map((f) => f.id).sort(), before, "proposing changes nothing");
+  assert.deepEqual(
+    dn.store
+      .folders()
+      .map((f) => f.id)
+      .sort(),
+    before,
+    "proposing changes nothing",
+  );
 
   assert.equal(applySuggested(dn, { plan: "nope", accept: ["1"] }).status, 404);
   assert.equal(applySuggested(dn, { plan: body.plan, accept: [] }).status, 409, "nothing ticked");
@@ -53,8 +68,17 @@ test("propose sends names and tags only, apply runs the ticked operations, undo 
   assert.equal(applySuggested(dn, { plan: body.plan, accept: ["1"] }).status, 404, "a plan applies once");
 
   assert.equal(bulkUndo(dn.store, { undo: done.undo }).status, 200);
-  assert.deepEqual(dn.store.folders().map((f) => f.id).sort(), before);
-  assert.deepEqual(ids.map((id) => dn.store.get(id)!.category), ["other", "other", "other"]);
+  assert.deepEqual(
+    dn.store
+      .folders()
+      .map((f) => f.id)
+      .sort(),
+    before,
+  );
+  assert.deepEqual(
+    ids.map((id) => dn.store.get(id)!.category),
+    ["other", "other", "other"],
+  );
   assert.equal(dn.store.get(ids[0]!)!.placed, false);
 });
 

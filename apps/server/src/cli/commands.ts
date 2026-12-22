@@ -33,11 +33,21 @@ export function realCtx(): Ctx {
     isTTY: !!process.stdin.isTTY && !!process.stdout.isTTY,
     confirm: async (q) => {
       const rl = createInterface({ input: process.stdin, output: process.stderr });
-      try { return /^y(es)?$/i.test((await rl.question(q + " [y/N] ")).trim()); } finally { rl.close(); }
+      try {
+        return /^y(es)?$/i.test((await rl.question(q + " [y/N] ")).trim());
+      } finally {
+        rl.close();
+      }
     },
     open: (url) => {
       const [command, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
-      try { spawn(command, args as string[], { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch { /* no browser */ }
+      try {
+        spawn(command, args as string[], { stdio: "ignore", detached: true })
+          .on("error", () => {})
+          .unref();
+      } catch {
+        /* no browser */
+      }
     },
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
@@ -49,7 +59,12 @@ const DOWN_HINT = "no driftnet server answered. Start it with `npx driftnet` (or
 const FALLBACK_NOTE = "(server not running; read the database directly)";
 
 interface PubItem {
-  id: number; url: string; title: string; worth: string; kind?: string; category?: string;
+  id: number;
+  url: string;
+  title: string;
+  worth: string;
+  kind?: string;
+  category?: string;
   summary?: { name?: string; oneLiner?: string } | null;
 }
 
@@ -79,9 +94,18 @@ async function guarded(ctx: Ctx, body: () => Promise<number>): Promise<number> {
   try {
     return await body();
   } catch (e) {
-    if (e instanceof UsageError) { ctx.err(`driftnet: ${e.message}`); return 2; }
-    if (e instanceof HttpError) { ctx.err(`driftnet: ${e.message}`); return 1; }
-    if (e instanceof ServerDown) { ctx.err(`driftnet: ${DOWN_HINT}`); return 1; }
+    if (e instanceof UsageError) {
+      ctx.err(`driftnet: ${e.message}`);
+      return 2;
+    }
+    if (e instanceof HttpError) {
+      ctx.err(`driftnet: ${e.message}`);
+      return 1;
+    }
+    if (e instanceof ServerDown) {
+      ctx.err(`driftnet: ${DOWN_HINT}`);
+      return 1;
+    }
     throw e;
   }
 }
@@ -98,7 +122,10 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
     const note = typeof flags.note === "string" ? flags.note : undefined;
     const r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: positional[0], ...(note ? { note } : {}) } });
     const results = ok<{ item: PubItem; cached?: boolean }[]>(r);
-    if (!results.length) { ctx.err("driftnet: no link found in that argument"); return 1; }
+    if (!results.length) {
+      ctx.err("driftnet: no link found in that argument");
+      return 1;
+    }
     for (const { item, cached } of results) {
       const line = clean(item.summary?.oneLiner ?? "");
       ctx.out(`#${item.id} ${nameOf(item)}${line ? ` — ${line}` : ""}${cached ? "  (already saved)" : ""}`);
@@ -108,7 +135,13 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
   });
 }
 
-interface ListOpts { q?: string; folder?: string; kind?: string; view?: string; limit: number }
+interface ListOpts {
+  q?: string;
+  folder?: string;
+  kind?: string;
+  view?: string;
+  limit: number;
+}
 
 async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items: PubItem[]; direct: boolean }> {
   const qs = new URLSearchParams();
@@ -129,7 +162,9 @@ async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items:
       ...(o.folder ? { category: o.folder } : {}),
       ...(o.kind ? { kind: o.kind as never } : {}),
       ...(o.view ? { view: o.view as never } : {}),
-      clean: true, limit: o.limit, offset: 0,
+      clean: true,
+      limit: o.limit,
+      offset: 0,
     });
     return { items: items.map((i) => publicItem(i)) as unknown as PubItem[], direct: true };
   }
@@ -217,7 +252,9 @@ async function exportSite(ctx: Ctx, c: Connection, outDir: string, opts: { folde
     const [items, folders, ui] = await Promise.all([
       allItemsJson(ctx, c, true) as Promise<Parameters<typeof toShowcaseFromApi>[0]>,
       call(c, ctx.fetch, "GET", "/api/folders", { timeoutMs: 30_000 }).then((r) => ok<Parameters<typeof toShowcaseFromApi>[1]>(r)),
-      call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 30_000 }).then((r) => ok<{ locale?: Locale }>(r)).catch(() => ({ locale: undefined })),
+      call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 30_000 })
+        .then((r) => ok<{ locale?: Locale }>(r))
+        .catch(() => ({ locale: undefined })),
     ]);
     built = toShowcaseFromApi(items, folders, { ...opts, locale: ui.locale ?? resolveLocale(c.env) });
   } catch (e) {
@@ -252,8 +289,20 @@ async function exportDirect(c: Connection, format: string): Promise<Uint8Array> 
   return format === "vault" ? zip(toVault(data)) : new TextEncoder().encode(toMarkdown(data));
 }
 
-interface Counts { total: number; duplicates: number; skipped: number }
-interface JobState { state: "running" | "done" | "failed"; total: number; done: number; added: number; already: number; failed: number; errors?: unknown[] }
+interface Counts {
+  total: number;
+  duplicates: number;
+  skipped: number;
+}
+interface JobState {
+  state: "running" | "done" | "failed";
+  total: number;
+  done: number;
+  added: number;
+  already: number;
+  failed: number;
+  errors?: unknown[];
+}
 
 export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
   return guarded(ctx, async () => {
@@ -262,22 +311,37 @@ export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
     // A link is a folder pack to pull in (the server fetches it); anything else is a file to read.
     let src: { url: string } | { content: string };
     if (/^https?:\/\//i.test(positional[0]!)) src = { url: positional[0]! };
-    else try { src = { content: readFileSync(positional[0]!, "utf8") }; } catch (e) {
-      ctx.err(`driftnet: cannot read ${positional[0]}: ${(e as NodeJS.ErrnoException).code ?? e}`);
-      return 1;
-    }
+    else
+      try {
+        src = { content: readFileSync(positional[0]!, "utf8") };
+      } catch (e) {
+        ctx.err(`driftnet: cannot read ${positional[0]}: ${(e as NodeJS.ErrnoException).code ?? e}`);
+        return 1;
+      }
     const c = conn(ctx, flags);
     const folders = flags["keep-folders"] ? "keep" : "none";
     const preview = ok<Counts>(await call(c, ctx.fetch, "POST", "/api/import", { json: { ...src, folders, dryRun: true } }));
     // total is what will be imported: duplicates and skipped links are already left out of it.
     ctx.out(`${preview.total + preview.duplicates + preview.skipped} links found: ${preview.total} new, ${preview.duplicates} already saved, ${preview.skipped} skipped.`);
-    if (preview.total <= 0) { ctx.out("nothing new to import."); return 0; }
+    if (preview.total <= 0) {
+      ctx.out("nothing new to import.");
+      return 0;
+    }
     if (!flags.yes) {
-      if (!ctx.isTTY) { ctx.err("driftnet: not a terminal, so I can't ask. Re-run with --yes to import."); return 1; }
-      if (!(await ctx.confirm("Import these links?"))) { ctx.err("cancelled."); return 1; }
+      if (!ctx.isTTY) {
+        ctx.err("driftnet: not a terminal, so I can't ask. Re-run with --yes to import.");
+        return 1;
+      }
+      if (!(await ctx.confirm("Import these links?"))) {
+        ctx.err("cancelled.");
+        return 1;
+      }
     }
     const started = await call(c, ctx.fetch, "POST", "/api/import", { json: { ...src, folders } });
-    if (started.status === 409) { ctx.err("driftnet: an import is already running; wait for it to finish."); return 1; }
+    if (started.status === 409) {
+      ctx.err("driftnet: an import is already running; wait for it to finish.");
+      return 1;
+    }
     const { job } = ok<{ job: string }>(started, [200, 202]);
     let last = "";
     for (;;) {
@@ -300,9 +364,12 @@ export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
 export async function videoLine(env: NodeJS.ProcessEnv, version?: (bin: string) => Promise<string>): Promise<string> {
   const tools = videoTools(env);
   if (!tools.ytdlp) return "";
-  const run = version ?? ((bin: string) => new Promise<string>((resolve) => {
-    execFile(bin, ["--version"], { timeout: 3000, env: { PATH: env.PATH ?? "" } }, (err, out) => resolve(err ? "" : String(out).trim()));
-  }));
+  const run =
+    version ??
+    ((bin: string) =>
+      new Promise<string>((resolve) => {
+        execFile(bin, ["--version"], { timeout: 3000, env: { PATH: env.PATH ?? "" } }, (err, out) => resolve(err ? "" : String(out).trim()));
+      }));
   const v = await run(tools.ytdlp);
   const js = tools.jsRuntime ? `JS runtime ${tools.jsRuntime.name}` : "no JS runtime (install deno or node; YouTube may be unreadable)";
   return `video: yt-dlp ${v || "(version unknown)"}, ${js}`;
@@ -352,7 +419,15 @@ export async function completion(ctx: Ctx, argv: string[]): Promise<number> {
 }
 
 export const HANDLERS: Record<string, (ctx: Ctx, argv: string[]) => Promise<number>> = {
-  add, search, open, export: exportCmd, import: importCmd, completion, status, init, lint,
+  add,
+  search,
+  open,
+  export: exportCmd,
+  import: importCmd,
+  completion,
+  status,
+  init,
+  lint,
   backup: (ctx, argv) => guarded(ctx, () => backupCmd(ctx, argv)),
   restore: (ctx, argv) => guarded(ctx, () => restoreCmd(ctx, argv)),
   service: (ctx, argv) => guarded(ctx, () => service(ctx, argv)),

@@ -1,4 +1,22 @@
-import { chmodSync, closeSync, copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -53,7 +71,13 @@ export function workDir(dbPath: string, prefix: string): string {
   mkdirSync(parent, { recursive: true });
   return mkdtempSync(join(parent, `.${prefix}-`));
 }
-export const removeDir = (dir: string) => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } };
+export const removeDir = (dir: string) => {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* best effort */
+  }
+};
 
 // ── Snapshot ──────────────────────────────────────────────────────────────────
 
@@ -199,7 +223,11 @@ export function settingsForBackup(file: string, secrets: boolean): string {
   const raw = readFileSync(file, "utf8");
   if (secrets) return raw;
   let parsed: Record<string, string | undefined> = {};
-  try { parsed = parseEnv(raw); } catch { return ""; }
+  try {
+    parsed = parseEnv(raw);
+  } catch {
+    return "";
+  }
   const known = new Set(SETTINGS.map((s) => s.key));
   const lines = Object.entries(parsed)
     .filter(([k, v]) => v !== undefined && known.has(k) && !isSecretSetting(k) && !v.includes("`") && !CREDENTIAL_VALUE.test(v))
@@ -211,8 +239,16 @@ export function settingsForBackup(file: string, secrets: boolean): string {
 
 type Source = { name: string; data: Buffer } | { name: string; file: string };
 
-function u16(n: number) { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; }
-function u32(n: number) { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; }
+function u16(n: number) {
+  const b = Buffer.alloc(2);
+  b.writeUInt16LE(n);
+  return b;
+}
+function u32(n: number) {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(n >>> 0);
+  return b;
+}
 
 /**
  * Yields the zip piece by piece: a file is read, deflated and written through, never held whole.
@@ -223,38 +259,78 @@ export async function* zipStream(sources: Source[], now = new Date()): AsyncGene
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
   const central: Buffer[] = [];
   let offset = 0;
-  const emit = (b: Buffer) => { offset += b.length; return b; };
+  const emit = (b: Buffer) => {
+    offset += b.length;
+    return b;
+  };
   for (const s of sources) {
     const name = Buffer.from(s.name, "utf8");
     const start = offset;
     yield emit(Buffer.concat([u32(0x04034b50), u16(20), u16(0x0808), u16(8), u16(time), u16(date), u32(0), u32(0), u32(0), u16(name.length), u16(0), name]));
-    let crc = 0, usize = 0, csize = 0;
+    let crc = 0,
+      usize = 0,
+      csize = 0;
     if ("data" in s) {
-      crc = crc32(s.data); usize = s.data.length;
+      crc = crc32(s.data);
+      usize = s.data.length;
       const z = deflateRawSync(s.data);
       csize = z.length;
       yield emit(z);
     } else {
       const deflate = createDeflateRaw();
       const src = createReadStream(s.file);
-      src.on("data", (c) => { crc = crc32(c as Buffer, crc); usize += (c as Buffer).length; });
+      src.on("data", (c) => {
+        crc = crc32(c as Buffer, crc);
+        usize += (c as Buffer).length;
+      });
       src.on("error", (e) => deflate.destroy(e));
       src.pipe(deflate);
-      for await (const chunk of deflate) { csize += (chunk as Buffer).length; yield emit(chunk as Buffer); }
+      for await (const chunk of deflate) {
+        csize += (chunk as Buffer).length;
+        yield emit(chunk as Buffer);
+      }
     }
     if (usize > 0xfffffffe || csize > 0xfffffffe || offset > 0xfffffffe) throw new BackupError("backup is larger than a plain zip can hold (4 GB)");
     yield emit(Buffer.concat([u32(0x08074b50), u32(crc), u32(csize), u32(usize)]));
-    central.push(Buffer.concat([
-      u32(0x02014b50), u16(20), u16(20), u16(0x0808), u16(8), u16(time), u16(date), u32(crc), u32(csize), u32(usize),
-      u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(start), name,
-    ]));
+    central.push(
+      Buffer.concat([
+        u32(0x02014b50),
+        u16(20),
+        u16(20),
+        u16(0x0808),
+        u16(8),
+        u16(time),
+        u16(date),
+        u32(crc),
+        u32(csize),
+        u32(usize),
+        u16(name.length),
+        u16(0),
+        u16(0),
+        u16(0),
+        u16(0),
+        u32(0),
+        u32(start),
+        name,
+      ]),
+    );
   }
   const dir = Buffer.concat(central);
   yield Buffer.concat([dir, u32(0x06054b50), u16(0), u16(0), u16(sources.length), u16(sources.length), u32(dir.length), u32(offset), u16(0)]);
 }
 
-export interface BackupOptions { dbPath: string; envFile: string; version: string; secrets: boolean; now?: Date }
-export interface BuiltBackup { manifest: Manifest; stream: () => AsyncGenerator<Buffer>; cleanup: () => void }
+export interface BackupOptions {
+  dbPath: string;
+  envFile: string;
+  version: string;
+  secrets: boolean;
+  now?: Date;
+}
+export interface BuiltBackup {
+  manifest: Manifest;
+  stream: () => AsyncGenerator<Buffer>;
+  cleanup: () => void;
+}
 
 /** Snapshot now, stream later; `cleanup` removes the temp folder and must always be called. */
 export async function buildBackup(o: BackupOptions): Promise<BuiltBackup> {
@@ -299,7 +375,14 @@ export async function writeBackupFile(o: BackupOptions, out: string): Promise<Ma
 
 // ── Reading a zip, defensively ────────────────────────────────────────────────
 
-interface ZEntry { name: string; method: number; crc: number; csize: number; usize: number; offset: number }
+interface ZEntry {
+  name: string;
+  method: number;
+  crc: number;
+  csize: number;
+  usize: number;
+  offset: number;
+}
 
 function readAt(fd: number, pos: number, len: number): Buffer {
   const b = Buffer.alloc(len);
@@ -316,9 +399,15 @@ export function listZip(file: string): ZEntry[] {
     const tailLen = Math.min(size, 22 + 0xffff);
     const tail = readAt(fd, size - tailLen, tailLen);
     let e = -1;
-    for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { e = i; break; }
+    for (let i = tail.length - 22; i >= 0; i--)
+      if (tail.readUInt32LE(i) === 0x06054b50) {
+        e = i;
+        break;
+      }
     if (e < 0) throw new BackupError("this is not a driftnet backup (not a zip file)");
-    const count = tail.readUInt16LE(e + 10), cdSize = tail.readUInt32LE(e + 12), cdOff = tail.readUInt32LE(e + 16);
+    const count = tail.readUInt16LE(e + 10),
+      cdSize = tail.readUInt32LE(e + 12),
+      cdOff = tail.readUInt32LE(e + 16);
     if (tail.readUInt16LE(e + 4) !== 0 || tail.readUInt16LE(e + 6) !== 0 || tail.readUInt16LE(e + 8) !== count) throw new BackupError("multi-part zips are not supported");
     if (count === 0 || count > ALLOWED.size) throw new BackupError("a driftnet backup holds exactly manifest.json, driftnet.db and settings.env");
     if (cdOff + cdSize > size || cdSize > 64 * 1024) throw new BackupError("this is not a valid zip file");
@@ -327,14 +416,21 @@ export function listZip(file: string): ZEntry[] {
     let p = 0;
     for (let i = 0; i < count; i++) {
       if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw new BackupError("this is not a valid zip file");
-      const flags = cd.readUInt16LE(p + 8), method = cd.readUInt16LE(p + 10), crc = cd.readUInt32LE(p + 16);
-      const csize = cd.readUInt32LE(p + 20), usize = cd.readUInt32LE(p + 24);
-      const nl = cd.readUInt16LE(p + 28), xl = cd.readUInt16LE(p + 30), cl = cd.readUInt16LE(p + 32), offset = cd.readUInt32LE(p + 42);
+      const flags = cd.readUInt16LE(p + 8),
+        method = cd.readUInt16LE(p + 10),
+        crc = cd.readUInt32LE(p + 16);
+      const csize = cd.readUInt32LE(p + 20),
+        usize = cd.readUInt32LE(p + 24);
+      const nl = cd.readUInt16LE(p + 28),
+        xl = cd.readUInt16LE(p + 30),
+        cl = cd.readUInt16LE(p + 32),
+        offset = cd.readUInt32LE(p + 42);
       if (p + 46 + nl > cd.length) throw new BackupError("this is not a valid zip file");
       const name = cd.subarray(p + 46, p + 46 + nl).toString("utf8");
       p += 46 + nl + xl + cl;
       // Names first: a traversal attempt gets the clearest message.
-      if (/(^|[\\/])\.\.([\\/]|$)/.test(name) || /^[\\/]/.test(name) || /^[A-Za-z]:/.test(name) || name.includes("\0")) throw new BackupError(`unsafe path in the zip: ${JSON.stringify(name.slice(0, 60))}`);
+      if (/(^|[\\/])\.\.([\\/]|$)/.test(name) || /^[\\/]/.test(name) || /^[A-Za-z]:/.test(name) || name.includes("\0"))
+        throw new BackupError(`unsafe path in the zip: ${JSON.stringify(name.slice(0, 60))}`);
       if (!ALLOWED.has(name)) throw new BackupError(`unexpected file in the backup: ${JSON.stringify(name.slice(0, 60))}`);
       if (out.some((x) => x.name === name)) throw new BackupError(`${name} appears twice in the zip`);
       if (flags & 1) throw new BackupError("encrypted zips are not supported");
@@ -356,7 +452,8 @@ async function extract(file: string, e: ZEntry, dest: string, max: number): Prom
   try {
     const h = readAt(fd, e.offset, 30);
     if (h.readUInt32LE(0) !== 0x04034b50) throw new BackupError("this is not a valid zip file");
-    const nl = h.readUInt16LE(26), xl = h.readUInt16LE(28);
+    const nl = h.readUInt16LE(26),
+      xl = h.readUInt16LE(28);
     if (readAt(fd, e.offset + 30, nl).toString("utf8") !== e.name) throw new BackupError("this is not a valid zip file");
     start = e.offset + 30 + nl + xl;
   } finally {
@@ -368,7 +465,8 @@ async function extract(file: string, e: ZEntry, dest: string, max: number): Prom
     return;
   }
   if (start + e.csize > statSync(file).size) throw new BackupError("this is not a valid zip file");
-  let n = 0, crc = 0;
+  let n = 0,
+    crc = 0;
   const guard = new Transform({
     transform(chunk: Buffer, _enc, cb) {
       n += chunk.length;
@@ -385,10 +483,16 @@ async function extract(file: string, e: ZEntry, dest: string, max: number): Prom
     if (err instanceof BackupError) throw err;
     throw new BackupError(`${e.name} in the zip is damaged`);
   }
-  if (n !== e.usize || (crc >>> 0) !== e.crc) throw new BackupError(`${e.name} in the zip is damaged (checksum mismatch)`);
+  if (n !== e.usize || crc >>> 0 !== e.crc) throw new BackupError(`${e.name} in the zip is damaged (checksum mismatch)`);
 }
 
-export interface Checked { manifest: Manifest; db: string; settings: string; schema: number; items: number }
+export interface Checked {
+  manifest: Manifest;
+  db: string;
+  settings: string;
+  schema: number;
+  items: number;
+}
 
 /** Validate a backup zip, unpacking into `dir`. Throws BackupError with a plain reason; nothing outside `dir` is touched. */
 export async function checkBackupZip(zipFile: string, dir: string): Promise<Checked> {
@@ -396,7 +500,9 @@ export async function checkBackupZip(zipFile: string, dir: string): Promise<Chec
   const get = (n: string) => entries.find((e) => e.name === n);
   const [m, d, s] = [get("manifest.json"), get("driftnet.db"), get("settings.env")];
   if (!m || !d) throw new BackupError("this is not a driftnet backup (manifest.json or driftnet.db is missing)");
-  const mf = join(dir, "manifest.json"), db = join(dir, "driftnet.db"), sf = join(dir, "settings.env");
+  const mf = join(dir, "manifest.json"),
+    db = join(dir, "driftnet.db"),
+    sf = join(dir, "settings.env");
   await extract(zipFile, m, mf, TEXT_MAX_BYTES);
   let manifest: Manifest;
   try {
@@ -404,13 +510,18 @@ export async function checkBackupZip(zipFile: string, dir: string): Promise<Chec
   } catch {
     throw new BackupError("manifest.json is not valid JSON");
   }
-  if (manifest?.format !== BACKUP_FORMAT || !Number.isInteger(manifest.schema) || typeof manifest.driftnet !== "string") throw new BackupError("this is not a driftnet backup (the manifest does not say so)");
-  if (manifest.schema > SCHEMA_LATEST) throw new BackupError(`this backup was made by a newer driftnet (schema ${manifest.schema}); upgrade driftnet first (this version knows schema ${SCHEMA_LATEST})`);
+  if (manifest?.format !== BACKUP_FORMAT || !Number.isInteger(manifest.schema) || typeof manifest.driftnet !== "string")
+    throw new BackupError("this is not a driftnet backup (the manifest does not say so)");
+  if (manifest.schema > SCHEMA_LATEST)
+    throw new BackupError(`this backup was made by a newer driftnet (schema ${manifest.schema}); upgrade driftnet first (this version knows schema ${SCHEMA_LATEST})`);
   await extract(zipFile, d, db, DB_MAX_BYTES);
   const { schema, items } = await inspectDb(db);
   if (schema !== manifest.schema) throw new BackupError("the manifest does not match the database");
   let settings = "";
-  if (s) { await extract(zipFile, s, sf, TEXT_MAX_BYTES); settings = readFileSync(sf, "utf8"); }
+  if (s) {
+    await extract(zipFile, s, sf, TEXT_MAX_BYTES);
+    settings = readFileSync(sf, "utf8");
+  }
   return { manifest, db, settings, schema, items };
 }
 
@@ -439,7 +550,8 @@ export async function stageRestore(zipFile: string, dbPath: string): Promise<Che
 export function pruneRestoreLeftovers(dbPath: string, keep = 2): void {
   if (dbPath === ":memory:") return;
   try {
-    const dir = dirname(dbPath), base = basename(dbPath);
+    const dir = dirname(dbPath),
+      base = basename(dbPath);
     const names = readdirSync(dir);
     for (const kind of [".before-restore-", ".restore-rejected-"]) {
       const prefix = base + kind;
@@ -452,7 +564,9 @@ export function pruneRestoreLeftovers(dbPath: string, keep = 2): void {
       // The timestamp is ISO-like, so the name sorts by time.
       for (const g of [...groups.keys()].sort().reverse().slice(keep)) for (const n of groups.get(g)!) rmSync(join(dir, n), { force: true });
     }
-  } catch { /* housekeeping only */ }
+  } catch {
+    /* housekeeping only */
+  }
 }
 
 /**
@@ -480,7 +594,11 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
       before = `${dbPath}.before-restore-${ts}`;
       try {
         const live = new DatabaseSync(dbPath, { readOnly: true });
-        try { live.exec(`VACUUM INTO '${quote(before)}'`); } finally { live.close(); }
+        try {
+          live.exec(`VACUUM INTO '${quote(before)}'`);
+        } finally {
+          live.close();
+        }
         chmodSync(before, 0o600);
       } catch {
         // The live file can't be read as a database: keep its bytes as they are (with their WAL) instead.
@@ -492,10 +610,22 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
   } catch (err) {
     // Half-way (the live file removed, the swap failed): put the kept copy back so the current database survives.
     if (before && !existsSync(dbPath)) {
-      try { for (const sfx of ["", "-wal", "-shm"]) if (existsSync(before + sfx)) renameSync(before + sfx, dbPath + sfx); } catch { /* best effort */ }
+      try {
+        for (const sfx of ["", "-wal", "-shm"]) if (existsSync(before + sfx)) renameSync(before + sfx, dbPath + sfx);
+      } catch {
+        /* best effort */
+      }
     }
     const aside = `${dbPath}.restore-rejected-${ts}`;
-    try { if (existsSync(pending)) renameSync(pending, aside); } catch { try { unlinkSync(pending); } catch { /* nothing more to do */ } }
+    try {
+      if (existsSync(pending)) renameSync(pending, aside);
+    } catch {
+      try {
+        unlinkSync(pending);
+      } catch {
+        /* nothing more to do */
+      }
+    }
     log(`[restore] WARNING: the staged restore was not applied (${(err as Error).message}); kept as ${aside}, starting with the current database`);
     pruneRestoreLeftovers(dbPath);
     return null;
@@ -506,4 +636,10 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
 }
 
 /** Used by the CLI to read a backup's secrets-free settings for display. */
-export const settingKeys = (text: string): string[] => { try { return Object.keys(parseEnv(text)); } catch { return []; } };
+export const settingKeys = (text: string): string[] => {
+  try {
+    return Object.keys(parseEnv(text));
+  } catch {
+    return [];
+  }
+};

@@ -1,6 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export interface Hit { id: number; sim: number }
+export interface Hit {
+  id: number;
+  sim: number;
+}
 
 /**
  * Item embeddings: stored as Float32 BLOBs (L2-normalised, so cosine is a plain dot product) and
@@ -17,7 +20,9 @@ export class VectorIndex {
 
   constructor(private readonly db: DatabaseSync) {}
 
-  get activeModel(): string | null { return this.model; }
+  get activeModel(): string | null {
+    return this.model;
+  }
 
   /** Make `model` the one whose vectors are used; vectors of any other model are deleted. null = semantic search off. */
   setModel(model: string | null): void {
@@ -27,7 +32,11 @@ export class VectorIndex {
   }
 
   private reset(): void {
-    this.loaded = false; this.ids = []; this.pos.clear(); this.mat = new Float32Array(0); this.dim = 0;
+    this.loaded = false;
+    this.ids = [];
+    this.pos.clear();
+    this.mat = new Float32Array(0);
+    this.dim = 0;
   }
 
   meta(id: number): { model: string; hash: string } | undefined {
@@ -36,10 +45,12 @@ export class VectorIndex {
 
   put(id: number, model: string, hash: string, vec: Float32Array): void {
     const blob = new Uint8Array(vec.buffer, vec.byteOffset, vec.byteLength);
-    this.db.prepare(
-      `INSERT INTO item_vec (item_id, model, dim, hash, vec, updated_at) VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    this.db
+      .prepare(
+        `INSERT INTO item_vec (item_id, model, dim, hash, vec, updated_at) VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
        ON CONFLICT(item_id) DO UPDATE SET model = excluded.model, dim = excluded.dim, hash = excluded.hash, vec = excluded.vec, updated_at = excluded.updated_at`,
-    ).run(id, model, vec.length, hash, blob);
+      )
+      .run(id, model, vec.length, hash, blob);
     if (this.loaded && model === this.model) this.cachePut(id, vec);
   }
 
@@ -68,9 +79,9 @@ export class VectorIndex {
 
   /** Items with no vector yet (newest first), for the background backfill. */
   missing(limit: number): number[] {
-    return (this.db.prepare(
-      "SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_vec WHERE model = ?) ORDER BY id DESC LIMIT ?",
-    ).all(this.model ?? "", limit) as { id: number }[]).map((r) => r.id);
+    return (this.db.prepare("SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_vec WHERE model = ?) ORDER BY id DESC LIMIT ?").all(this.model ?? "", limit) as { id: number }[]).map(
+      (r) => r.id,
+    );
   }
 
   /** Ids that have a vector for the active model (empty when semantic search is off). */
@@ -106,10 +117,13 @@ export class VectorIndex {
       }
       if (id === o.exclude || (o.allowed && !o.allowed.has(id))) continue;
       // Binary search for the slot: best first, equal similarity by lower id.
-      let lo = 0, hi = top.length;
+      let lo = 0,
+        hi = top.length;
       while (lo < hi) {
-        const mid = (lo + hi) >> 1, m = top[mid]!;
-        if (m.sim > dot || (m.sim === dot && m.id < id)) lo = mid + 1; else hi = mid;
+        const mid = (lo + hi) >> 1,
+          m = top[mid]!;
+        if (m.sim > dot || (m.sim === dot && m.id < id)) lo = mid + 1;
+        else hi = mid;
       }
       top.splice(lo, 0, { id, sim: dot });
       if (top.length > max) top.pop();

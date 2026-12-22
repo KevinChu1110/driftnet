@@ -21,7 +21,10 @@ registerExtractor({
 registerExtractor({
   name: "slow-fixture",
   matches: (u) => u.startsWith("https://slow.test/"),
-  extract: async (url) => { await new Promise((r) => setTimeout(r, 150)); return { url, kind: "repo", title: "Slow tool", text: "", outlinks: [], meta: {} }; },
+  extract: async (url) => {
+    await new Promise((r) => setTimeout(r, 150));
+    return { url, kind: "repo", title: "Slow tool", text: "", outlinks: [], meta: {} };
+  },
 });
 
 const t = messages("en");
@@ -46,7 +49,15 @@ const ctx = { platform: "telegram", chatId: "g", userId: "u" };
 const fake = (id: number, over: Record<string, unknown> = {}, summary: Record<string, unknown> = {}): IngestResult =>
   ({
     item: {
-      id, url: `https://x.test/${id}`, title: `Tool ${id}`, category: "coding-agent", worth: "must-see", flags: [], source: "x.test", shareCount: 1, pending: false,
+      id,
+      url: `https://x.test/${id}`,
+      title: `Tool ${id}`,
+      category: "coding-agent",
+      worth: "must-see",
+      flags: [],
+      source: "x.test",
+      shareCount: 1,
+      pending: false,
       summary: { name: `Tool ${id}`, oneLiner: `Does thing ${id}`, highlights: ["fast", "free"], useCases: [], tags: ["cli", "ai"], primaryUrl: `https://x.test/${id}` },
       media: [{ url: "https://origin.example/p.png", kind: "image", alt: "pic" }],
       ...over,
@@ -56,7 +67,9 @@ const fake = (id: number, over: Record<string, unknown> = {}, summary: Record<st
   }) as unknown as IngestResult;
 const label = (f: string) => f;
 const rep = (results: IngestResult[], full = false, env: NodeJS.ProcessEnv = { DRIFTNET_PUBLIC_URL: "https://dn.example" }, base?: string): RichReply => ({
-  items: richItems(results, { base, env, t, label, full }), full, t,
+  items: richItems(results, { base, env, t, label, full }),
+  full,
+  t,
 });
 
 // ---- text style is today's reply, byte for byte -----------------------------------
@@ -106,7 +119,10 @@ test("pictures: only through a public address, and never with the read key", () 
 
 test("related repos become items of their own; a pending card says it is queued", () => {
   const parent = { ...fake(1), related: [fake(2), fake(3)] } as IngestResult;
-  assert.deepEqual(rep([parent]).items.map((i) => i.id), [1, 2, 3]);
+  assert.deepEqual(
+    rep([parent]).items.map((i) => i.id),
+    [1, 2, 3],
+  );
   const pending = rep([fake(4, { pending: true, summary: null })]).items[0]!;
   assert.equal(pending.oneLiner, t.queued);
   assert.equal(pending.name, "Tool 4");
@@ -120,12 +136,18 @@ test("discord: an embed per item with name link, one-liner, worth and folder; �
   assert.equal(e.title, "⭐ Tool 1");
   assert.equal(e.url, "https://x.test/1");
   assert.equal(e.description, "Does thing 1");
-  assert.deepEqual(e.fields.map((f) => f.name), ["Worth", "Folder"]);
+  assert.deepEqual(
+    e.fields.map((f) => f.name),
+    ["Worth", "Folder"],
+  );
   assert.equal(e.fields[1]!.value, "coding-agent");
   assert.match(e.thumbnail!.url, /^https:\/\/dn\.example\/api\/media\/1\/0/);
   const full = discordEmbeds(rep([fake(1)], true)).embeds[0]!;
   assert.match(full.description!, /• fast\n• free/);
-  assert.deepEqual(full.fields.map((f) => f.name), ["Worth", "Folder", "Tags"]);
+  assert.deepEqual(
+    full.fields.map((f) => f.name),
+    ["Worth", "Folder", "Tags"],
+  );
 
   const many = Array.from({ length: 14 }, (_, i) => fake(i + 1, {}, { oneLiner: "x".repeat(500), highlights: Array(5).fill("y".repeat(300)) }));
   for (const full of [false, true]) {
@@ -141,7 +163,10 @@ test("discord: an embed per item with name link, one-liner, worth and folder; �
 test("slack: Block Kit with escaped mrkdwn, a context line and an https-only image", () => {
   const hostile = fake(1, { url: "https://x.test/a|b" }, { name: "<!channel> & <@U1>", oneLiner: "see <https://evil.test|click> & more", highlights: [] });
   const blocks = slackBlocks(rep([hostile]));
-  assert.deepEqual(blocks.map((b) => b.type), ["section", "context"]);
+  assert.deepEqual(
+    blocks.map((b) => b.type),
+    ["section", "context"],
+  );
   const text: string = blocks[0].text.text;
   assert.ok(text.startsWith("*<"));
   assert.ok(!/<!channel>|<@U1>|<https:\/\/evil/.test(text), text);
@@ -169,19 +194,32 @@ test("line: a bubble for one item, a carousel of at most 12, vote postbacks, alt
   assert.equal(many.contents.type, "carousel");
   assert.equal(many.contents.contents.length, 12);
   assert.equal(many.altText.length, 400);
-  const labels = JSON.stringify(many).match(/"label":"([^"]*)"/g)!.map((l) => [...l.slice(9, -1)].length);
+  const labels = JSON.stringify(many)
+    .match(/"label":"([^"]*)"/g)!
+    .map((l) => [...l.slice(9, -1)].length);
   assert.ok(labels.every((n) => n <= 20));
   assert.equal(lineFlex(rep([fake(1)], false, { DRIFTNET_PUBLIC_URL: "http://pics.example.com" }), "x").contents.hero, undefined);
 });
 
 test("telegram: HTML with escaped text and links, a 👍 / 👎 row per item, within 4096", () => {
-  const r = telegramRich(rep([fake(1, {}, { name: "A <b>&</b> \"q\"", oneLiner: "1 < 2 && 3 > 2", highlights: [] }), fake(2)]));
+  const r = telegramRich(rep([fake(1, {}, { name: 'A <b>&</b> "q"', oneLiner: "1 < 2 && 3 > 2", highlights: [] }), fake(2)]));
   assert.match(r.text, /^<b>⭐ <a href="https:\/\/x\.test\/1">A &lt;b&gt;&amp;&lt;\/b&gt; "q"<\/a><\/b>｜coding-agent\n1 &lt; 2 &amp;&amp; 3 &gt; 2/);
-  assert.deepEqual(r.reply_markup.inline_keyboard.map((row) => row.map((b: any) => b.callback_data)), [["v:1:up", "v:1:down"], ["v:2:up", "v:2:down"]]);
+  assert.deepEqual(
+    r.reply_markup.inline_keyboard.map((row) => row.map((b: any) => b.callback_data)),
+    [
+      ["v:1:up", "v:1:down"],
+      ["v:2:up", "v:2:down"],
+    ],
+  );
   assert.equal(r.reply_markup.inline_keyboard[0]![0].text, "👍 #1");
   const href = telegramRich(rep([fake(1, { url: 'https://x.test/?a="1"&b=<2>' }, { primaryUrl: 'https://x.test/?a="1"&b=<2>' })])).text;
   assert.match(href, /href="https:\/\/x\.test\/\?a=&quot;1&quot;&amp;b=&lt;2&gt;"/);
-  const big = telegramRich(rep(Array.from({ length: 10 }, (_, i) => fake(i + 1, {}, { oneLiner: "z".repeat(400), highlights: Array(5).fill("h".repeat(300)) })), true));
+  const big = telegramRich(
+    rep(
+      Array.from({ length: 10 }, (_, i) => fake(i + 1, {}, { oneLiner: "z".repeat(400), highlights: Array(5).fill("h".repeat(300)) })),
+      true,
+    ),
+  );
   assert.ok(big.text.length <= 4096);
   assert.equal(big.reply_markup.inline_keyboard.length, (big.text.match(/<b>/g) ?? []).length, "a button row only for items that fit");
 });
@@ -198,7 +236,14 @@ test("discord: rich reply, seeded reactions, remembered; refused embeds fall bac
   const reply = await replyFor(dn, "https://rich.test/a");
   const calls: Record<string, unknown>[] = [];
   const reacted: string[] = [];
-  await sendDiscordReply(dn, async (o) => { calls.push(o); return { id: "m1", react: async (e) => void reacted.push(e) }; }, reply);
+  await sendDiscordReply(
+    dn,
+    async (o) => {
+      calls.push(o);
+      return { id: "m1", react: async (e) => void reacted.push(e) };
+    },
+    reply,
+  );
   assert.equal(calls.length, 1);
   assert.equal((calls[0]!.embeds as unknown[]).length, 1);
   assert.deepEqual(calls[0]!.allowedMentions, { parse: [] });
@@ -208,11 +253,20 @@ test("discord: rich reply, seeded reactions, remembered; refused embeds fall bac
   for (const n of [2, 3]) {
     const calls2: Record<string, unknown>[] = [];
     const r2 = await replyFor(dn, `https://rich.test/f${n}`);
-    await sendDiscordReply(dn, async (o) => {
-      calls2.push(o);
-      if (o.embeds) throw new Error("Missing Permissions");
-      return { id: `p${n}`, react: async () => { throw new Error("should not react"); } };
-    }, r2);
+    await sendDiscordReply(
+      dn,
+      async (o) => {
+        calls2.push(o);
+        if (o.embeds) throw new Error("Missing Permissions");
+        return {
+          id: `p${n}`,
+          react: async () => {
+            throw new Error("should not react");
+          },
+        };
+      },
+      r2,
+    );
     assert.equal(calls2.length, 2);
     assert.equal(calls2[1]!.content, r2.text);
     assert.deepEqual(calls2[1]!.flags, ["SuppressEmbeds"]);
@@ -224,7 +278,19 @@ test("discord: rich reply, seeded reactions, remembered; refused embeds fall bac
   process.env.DRIFTNET_REPLY_STYLE = "text";
   const plain = await replyFor(dn, "https://rich.test/t");
   const calls3: Record<string, unknown>[] = [];
-  await sendDiscordReply(dn, async (o) => { calls3.push(o); return { id: "t1", react: async () => { throw new Error("no"); } }; }, plain);
+  await sendDiscordReply(
+    dn,
+    async (o) => {
+      calls3.push(o);
+      return {
+        id: "t1",
+        react: async () => {
+          throw new Error("no");
+        },
+      };
+    },
+    plain,
+  );
   assert.deepEqual(calls3, [{ content: plain.text.slice(0, 2000), flags: ["SuppressEmbeds"], allowedMentions: { parse: [] } }]);
 });
 
@@ -232,17 +298,35 @@ test("telegram: rich send with a button keyboard; a refusal retries as plain tex
   const dn = fresh();
   const reply = await replyFor(dn, "https://rich.test/a");
   const sent: any[] = [];
-  await sendTelegramReply(async (m, b) => { sent.push([m, b]); return { ok: true, result: { message_id: 55 } }; }, dn, 9, 3, reply);
+  await sendTelegramReply(
+    async (m, b) => {
+      sent.push([m, b]);
+      return { ok: true, result: { message_id: 55 } };
+    },
+    dn,
+    9,
+    3,
+    reply,
+  );
   assert.equal(sent[0][1].parse_mode, "HTML");
-  assert.deepEqual(sent[0][1].reply_markup.inline_keyboard[0].map((b: any) => b.callback_data), ["v:1:up", "v:1:down"]);
+  assert.deepEqual(
+    sent[0][1].reply_markup.inline_keyboard[0].map((b: any) => b.callback_data),
+    ["v:1:up", "v:1:down"],
+  );
   assert.deepEqual(repliedItems(dn.store, "telegram:9:55"), [1]);
 
   const sent2: any[] = [];
   const r2 = await replyFor(dn, "https://rich.test/b");
-  await sendTelegramReply(async (m, b: any) => {
-    sent2.push(b);
-    return b.parse_mode ? { ok: false, description: "can't parse entities" } : { ok: true, result: { message_id: 56 } };
-  }, dn, 9, 4, r2);
+  await sendTelegramReply(
+    async (m, b: any) => {
+      sent2.push(b);
+      return b.parse_mode ? { ok: false, description: "can't parse entities" } : { ok: true, result: { message_id: 56 } };
+    },
+    dn,
+    9,
+    4,
+    r2,
+  );
   assert.equal(sent2.length, 2);
   assert.deepEqual(Object.keys(sent2[1]).sort(), ["chat_id", "link_preview_options", "reply_parameters", "text"]);
   assert.equal(sent2[1].text, r2.text);
@@ -296,7 +380,13 @@ test("line: a Flex reply; a rejected Flex retries the same token with plain text
 
   reject = true;
   await sendLineReply("tok", "rt2", await replyFor(dn, "https://rich.test/b"));
-  assert.deepEqual(sent.slice(1).map((s) => [s.replyToken, s.messages[0].type]), [["rt2", "flex"], ["rt2", "text"]]);
+  assert.deepEqual(
+    sent.slice(1).map((s) => [s.replyToken, s.messages[0].type]),
+    [
+      ["rt2", "flex"],
+      ["rt2", "text"],
+    ],
+  );
   assert.equal(warnings.length, 1);
 
   process.env.DRIFTNET_REPLY_STYLE = "text";
@@ -308,13 +398,18 @@ test("line: a Flex reply; a rejected Flex retries the same token with plain text
 test("line webhook: a quick link is answered with the reply token; a slow one gets 'reading' now and the card as a push", async () => {
   const dn = fresh();
   const sent: { url: string; body: any }[] = [];
-  globalThis.fetch = (async (u: any, init: any) => { sent.push({ url: String(u), body: JSON.parse(init.body) }); return new Response("{}", { status: 200 }); }) as typeof fetch;
+  globalThis.fetch = (async (u: any, init: any) => {
+    sent.push({ url: String(u), body: JSON.parse(init.body) });
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
   const secret = "s3cret";
   const post = (text: string) => {
     const body = JSON.stringify({ events: [{ type: "message", replyToken: "rt-" + text.length, message: { type: "text", text }, source: { type: "group", groupId: "G1", userId: "U1" } }] });
     return handleLine(dn, body, createHmac("sha256", secret).update(body).digest("base64"), secret, "tok", { quickMs: 60 });
   };
-  const settle = async (n: number) => { for (let i = 0; i < 100 && sent.length < n; i++) await new Promise((r) => setTimeout(r, 10)); };
+  const settle = async (n: number) => {
+    for (let i = 0; i < 100 && sent.length < n; i++) await new Promise((r) => setTimeout(r, 10));
+  };
   assert.equal(await handleLine(dn, "{}", "nope", secret, "tok"), 401, "a forged signature");
   assert.equal(await post("https://rich.test/quick"), 200);
   await settle(1);
@@ -324,7 +419,10 @@ test("line webhook: a quick link is answered with the reply token; a slow one ge
   sent.length = 0;
   await post("https://slow.test/a");
   await settle(2);
-  assert.deepEqual(sent.map((s) => s.url.split("/").pop()), ["reply", "push"]);
+  assert.deepEqual(
+    sent.map((s) => s.url.split("/").pop()),
+    ["reply", "push"],
+  );
   assert.equal(sent[0]!.body.messages[0].text, t.working, "the token is spent on 'reading' before it expires");
   assert.equal(sent[1]!.body.to, "G1");
   assert.equal(sent[1]!.body.messages[0].type, "flex", "then the card itself, pushed to the group");
@@ -359,8 +457,7 @@ test("discord: reacting 👍 / 👎 on the bot's reply votes on all its items, o
   const dn = fresh();
   const reply = await replyFor(dn, "https://rich.test/a https://rich.test/b");
   await sendDiscordReply(dn, async () => ({ id: "M", react: async () => {} }), reply);
-  const r = (over: Partial<Parameters<typeof onDiscordReaction>[1]> = {}) =>
-    onDiscordReaction(dn, { messageId: "M", channelId: "C", emoji: "👍", userId: "u1", fromBot: false, ...over }, () => true);
+  const r = (over: Partial<Parameters<typeof onDiscordReaction>[1]> = {}) => onDiscordReaction(dn, { messageId: "M", channelId: "C", emoji: "👍", userId: "u1", fromBot: false, ...over }, () => true);
   // (both cards share a source, so the source's tally counts each vote twice)
   assert.deepEqual(r(), [1, 2]);
   assert.deepEqual(tally(dn, 1), [2, 0]);
@@ -406,7 +503,12 @@ test("telegram: inline buttons vote and answer with a toast; message_reaction vo
   assert.equal(onTelegramCallback(dn, cq("v:1:up"), new Set(["42"])), null, "chat allowlist applies");
 
   const mr = (over: Record<string, unknown> = {}) => ({
-    chat: { id: -100 }, message_id: 70, user: { id: 8 }, old_reaction: [], new_reaction: [{ type: "emoji", emoji: "👍" }], ...over,
+    chat: { id: -100 },
+    message_id: 70,
+    user: { id: 8 },
+    old_reaction: [],
+    new_reaction: [{ type: "emoji", emoji: "👍" }],
+    ...over,
   });
   assert.deepEqual(onTelegramReaction(dn, mr(), null), [1]);
   assert.deepEqual(tally(dn, 1), [1, 1]);

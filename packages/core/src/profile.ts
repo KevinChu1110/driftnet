@@ -12,7 +12,10 @@ export const PROFILE_MAX_TOKENS = 125;
  * say so) and never echoed into cards.
  */
 export function readerProfile(raw: string | undefined): string {
-  let text = (raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
+  let text = (raw ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (text.length > PROFILE_MAX_CHARS) text = text.slice(0, PROFILE_MAX_CHARS);
   while (text.length > 1 && estimateTokens(text) > PROFILE_MAX_TOKENS) text = text.slice(0, Math.floor(text.length * 0.9));
   return text.trim();

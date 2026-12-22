@@ -18,28 +18,50 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = join(ROOT, "apps/server");
 const CHROME = process.env.CHROME || join(homedir(), "Library/Caches/ms-playwright/chromium-1208/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
 const FFMPEG = process.env.FFMPEG || (existsSync("/opt/homebrew/bin/ffmpeg") ? "/opt/homebrew/bin/ffmpeg" : "ffmpeg");
-const FPS = 12, W = 1280, H = 800, OUT_W = 960;
+const FPS = 12,
+  W = 1280,
+  H = 800,
+  OUT_W = 960;
 const args = process.argv.slice(2);
 const only = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const freePort = () =>
+  new Promise((r) => {
+    const s = createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => r(port));
+    });
+  });
 
 const TEXT = {
   en: {
-    locale: "en", language: "English", font: `-apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif`,
-    chatUser: "Mia", channel: "reading-list", userMsg: "look at this https://www.facebook.com/reel/…",
+    locale: "en",
+    language: "English",
+    font: `-apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif`,
+    chatUser: "Mia",
+    channel: "reading-list",
+    userMsg: "look at this https://www.facebook.com/reel/…",
     reply: (id) => `Paperclip — open-source control plane for AI agent teams · driftnet.example/#item-${id}`,
     search: "agents",
     caps: ["Drop a link in any chat", "It becomes a sorted, explained card", "Search everything you saved", "What it is, what you'll see, why it matters", "Or see it as a mind map", ""],
-    tagline: "Drop links in a chat. Get sorted, explained, searchable cards.", agent: "Your agents read the same catalogue over MCP.", typing: "driftnet is typing",
+    tagline: "Drop links in a chat. Get sorted, explained, searchable cards.",
+    agent: "Your agents read the same catalogue over MCP.",
+    typing: "driftnet is typing",
   },
   "zh-TW": {
-    locale: "zh-TW", language: "Traditional Chinese (Taiwan)", font: `-apple-system, "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif`,
-    chatUser: "小米", channel: "待看清單", userMsg: "看看這個 https://www.facebook.com/reel/…",
+    locale: "zh-TW",
+    language: "Traditional Chinese (Taiwan)",
+    font: `-apple-system, "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif`,
+    chatUser: "小米",
+    channel: "待看清單",
+    userMsg: "看看這個 https://www.facebook.com/reel/…",
     reply: (id) => `Paperclip — 開源的 AI 代理團隊控制台 · driftnet.example/#item-${id}`,
     search: "代理",
     caps: ["在任何聊天室丟出連結", "自動變成分類好、附說明的卡片", "搜尋你存過的一切", "它是什麼、會看到什麼、為什麼值得看", "也能用心智圖瀏覽", ""],
-    tagline: "把連結丟進聊天室，變成分類好、可搜尋的卡片。", agent: "你的代理也能透過 MCP 讀同一份資料。", typing: "driftnet 正在輸入",
+    tagline: "把連結丟進聊天室，變成分類好、可搜尋的卡片。",
+    agent: "你的代理也能透過 MCP 讀同一份資料。",
+    typing: "driftnet 正在輸入",
   },
 };
 
@@ -102,17 +124,36 @@ const pageInject = `
 // ── Chrome ──────────────────────────────────────────────────────────────────
 async function launchChrome() {
   const profile = mkdtempSync(join(tmpdir(), "driftnet-gif-chrome-"));
-  const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--hide-scrollbars", "--force-color-profile=srgb", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--hide-scrollbars", "--force-color-profile=srgb", "about:blank"], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = "";
-    chrome.stderr.on("data", (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
+    chrome.stderr.on("data", (d) => {
+      err += d;
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+      if (m) resolve(m[1]);
+    });
     chrome.on("exit", () => reject(new Error(`Chrome exited:\n${err}`)));
   });
   const ws = new WebSocket(wsUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-  let nextId = 0; const pending = new Map();
-  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); } });
-  const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = ++nextId; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  let nextId = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pending.has(m.id)) {
+      const { resolve, reject } = pending.get(m.id);
+      pending.delete(m.id);
+      m.error ? reject(new Error(m.error.message)) : resolve(m.result);
+    }
+  });
+  const cdp = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
   const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
   const { sessionId: s } = await cdp("Target.attachToTarget", { targetId, flatten: true });
   await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1.5, mobile: false }, s);
@@ -123,9 +164,20 @@ async function launchChrome() {
   };
   const waitFor = async (expression, what, ms = 10000) => {
     const end = Date.now() + ms;
-    for (;;) { const v = await evaluate(expression).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(80); }
+    for (;;) {
+      const v = await evaluate(expression).catch(() => null);
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`timed out: ${what}`);
+      await sleep(80);
+    }
   };
-  const close = () => { try { ws.close(); } catch {} chrome.kill(); rmSync(profile, { recursive: true, force: true }); };
+  const close = () => {
+    try {
+      ws.close();
+    } catch {}
+    chrome.kill();
+    rmSync(profile, { recursive: true, force: true });
+  };
   return { cdp, s, evaluate, waitFor, close };
 }
 
@@ -134,47 +186,84 @@ async function makeOne(lang) {
   const t = TEXT[lang];
   const home = mkdtempSync(join(tmpdir(), "driftnet-gif-"));
   const frames = process.env.FRAMES ? join(process.env.FRAMES, lang) : mkdtempSync(join(tmpdir(), "driftnet-gif-frames-"));
-  rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true });
+  rmSync(frames, { recursive: true, force: true });
+  mkdirSync(frames, { recursive: true });
   const port = await freePort();
   writeFileSync(join(home, ".env"), `PORT=${port}\nDRIFTNET_JUDGE=off\nDRIFTNET_LANGUAGE=${t.language}\n`);
   const items = JSON.parse(readFileSync(join(SERVER, "e2e/demo-items.json"), "utf8"))[lang];
   const tsx = join(ROOT, "node_modules/.bin/tsx");
-  const run = (code, env) => new Promise((resolve, reject) => {
-    const p = spawn(tsx, ["--eval", code], { cwd: SERVER, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_LANG: lang, ...env } });
-    p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("seeding failed"))));
-  });
+  const run = (code, env) =>
+    new Promise((resolve, reject) => {
+      const p = spawn(tsx, ["--eval", code], { cwd: SERVER, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_LANG: lang, ...env } });
+      p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("seeding failed"))));
+    });
   const up = `store.upsert({ url: i.url, aliases: [], title: i.title, flags: [], source: "demo", summary: i.summary, judgement: { isAiTool: 1, category: i.category, kind: i.kind, worth: i.worth, engine: "llm", confidence: 1 } });`;
   const star = (i) => /paperclip/i.test(i.url);
   // Everything but the card that "arrives" in the chat scene.
-  await run(`import { loadCategories, Store } from "@driftnet/core";
+  await run(
+    `import { loadCategories, Store } from "@driftnet/core";
     const items = JSON.parse(process.env.DEMO_ITEMS); const store = new Store(process.env.DEMO_DB); store.seedFolders(loadCategories());
     const life = store.createFolder({ name: "Everyday", description: "Tips, recipes, travel and other everyday finds" });
     if (process.env.DEMO_LANG === "zh-TW") store.updateFolder(life.id, { name: "生活" });
     for (const i of items) { ${up} }
-    for (const [id, n] of [[1, 2], [2, 1]]) for (let k = 0; k < n; k++) store.recordShare(id, { platform: "line", chatId: "demo" });`, { DEMO_ITEMS: JSON.stringify(items.filter((i) => !star(i))) });
+    for (const [id, n] of [[1, 2], [2, 1]]) for (let k = 0; k < n; k++) store.recordShare(id, { platform: "line", chatId: "demo" });`,
+    { DEMO_ITEMS: JSON.stringify(items.filter((i) => !star(i))) },
+  );
   const server = spawn(tsx, ["src/main.ts"], { cwd: SERVER, env: { ...process.env, DRIFTNET_HOME: home, DRIFTNET_OPEN: "0" }, stdio: "ignore" });
   const b = await launchChrome();
   const { cdp, s, evaluate, waitFor } = b;
   try {
-    for (let i = 0; i < 60; i++) { if (await fetch(`http://127.0.0.1:${port}/api/stats`).then(() => true, () => false)) break; await sleep(200); }
+    for (let i = 0; i < 60; i++) {
+      if (
+        await fetch(`http://127.0.0.1:${port}/api/stats`).then(
+          () => true,
+          () => false,
+        )
+      )
+        break;
+      await sleep(200);
+    }
 
     // A steady capture loop on a virtual clock (time spent while paused does not count).
-    let busy = false, paused = true, stop = false, vt = 0, last = Date.now(), n = 0; const stamps = [];
+    let busy = false,
+      paused = true,
+      stop = false,
+      vt = 0,
+      last = Date.now(),
+      n = 0;
+    const stamps = [];
     const loop = (async () => {
       while (!stop) {
-        const now = Date.now(); if (!paused) vt += now - last; last = now;
-        if (paused) { await sleep(10); continue; }
+        const now = Date.now();
+        if (!paused) vt += now - last;
+        last = now;
+        if (paused) {
+          await sleep(10);
+          continue;
+        }
         const at = vt;
         busy = true;
         const { data } = await Promise.race([cdp("Page.captureScreenshot", { format: "jpeg", quality: 92 }, s), sleep(3000).then(() => ({ data: null }))]).catch(() => ({ data: null }));
         busy = false;
-        if (data) { writeFileSync(join(frames, `f${String(n).padStart(5, "0")}.jpg`), Buffer.from(data, "base64")); stamps.push(at); n++; }
+        if (data) {
+          writeFileSync(join(frames, `f${String(n).padStart(5, "0")}.jpg`), Buffer.from(data, "base64"));
+          stamps.push(at);
+          n++;
+        }
       }
     })();
-    const resume = () => { last = Date.now(); paused = false; };
+    const resume = () => {
+      last = Date.now();
+      paused = false;
+    };
     const hold = (ms) => sleep(ms);
     const load = async (url, ready) => {
-      paused = true; while (busy) await sleep(10); await cdp("Page.navigate", { url }, s); await sleep(250); await waitFor(ready, "page " + url); await sleep(150);
+      paused = true;
+      while (busy) await sleep(10);
+      await cdp("Page.navigate", { url }, s);
+      await sleep(250);
+      await waitFor(ready, "page " + url);
+      await sleep(150);
     };
     const log = (m) => console.log(`[${lang}] ${m}`);
     const caption = (txt) => evaluate(`window.cap(${JSON.stringify(txt)})`);
@@ -186,7 +275,11 @@ async function makeOne(lang) {
     const arriveId = items.length;
     writeFileSync(chatFile, chatHtml(t, arriveId));
     await load("file://" + chatFile, "!!document.getElementById('cap')");
-    resume(); await sleep(250); await caption(t.caps[0]); await waitFor("window.done", "chat scene", 12000); await hold(900);
+    resume();
+    await sleep(250);
+    await caption(t.caps[0]);
+    await waitFor("window.done", "chat scene", 12000);
+    await hold(900);
 
     // The card arrives (as if the bot had just filed it).
     const star1 = items.find(star);
@@ -196,28 +289,41 @@ async function makeOne(lang) {
     // 2 — the real page: the new card in the Inbox
     await load(`http://127.0.0.1:${port}/`, "1");
     await evaluate(`localStorage.setItem("driftnet-locale", ${JSON.stringify(t.locale)})`);
-    await cdp("Page.reload", {}, s); await sleep(300);
+    await cdp("Page.reload", {}, s);
+    await sleep(300);
     await waitFor(`document.querySelectorAll(".swipe").length >= 3`, "cards");
     await evaluate(`document.querySelector('[data-field="view"][data-value="inbox"]').click()`);
     await waitFor(`!!document.getElementById("item-${arriveId}")`, "the new card");
     await evaluate(pageInject);
     await evaluate(`document.getElementById("item-${arriveId}").classList.add("newcard"); window.scrollTo(0,0)`);
-    await sleep(300); resume(); await caption(t.caps[1]); await hold(1500);
+    await sleep(300);
+    resume();
+    await caption(t.caps[1]);
+    await hold(1500);
     await evaluate(`document.getElementById("item-${arriveId}").classList.remove("newcard")`);
 
     log("scene 3");
     // 3 — search
     const moveCursor = async (x0, y0, x1, y1, ms = 500) => {
       const steps = Math.max(2, Math.round(ms / 40));
-      for (let k = 1; k <= steps; k++) { const e = 1 - Math.pow(1 - k / steps, 3); await evaluate(`window.cur(${x0 + (x1 - x0) * e},${y0 + (y1 - y0) * e})`); await sleep(40); }
+      for (let k = 1; k <= steps; k++) {
+        const e = 1 - Math.pow(1 - k / steps, 3);
+        await evaluate(`window.cur(${x0 + (x1 - x0) * e},${y0 + (y1 - y0) * e})`);
+        await sleep(40);
+      }
     };
     await evaluate(`document.querySelector('[data-field="view"][data-value="all"]').click()`);
-    await sleep(500); await caption(t.caps[2]);
+    await sleep(500);
+    await caption(t.caps[2]);
     const box = (sel) => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
     const q = await box("#q");
     await moveCursor(W - 300, 520, q.x + q.w / 2, q.y + q.h / 2, 600);
-    await evaluate(`document.getElementById("q").focus()`); await sleep(200);
-    for (const ch of [...t.search]) { await cdp("Input.insertText", { text: ch }, s); await sleep(110 + Math.random() * 50); }
+    await evaluate(`document.getElementById("q").focus()`);
+    await sleep(200);
+    for (const ch of [...t.search]) {
+      await cdp("Input.insertText", { text: ch }, s);
+      await sleep(110 + Math.random() * 50);
+    }
     await waitFor(`document.querySelectorAll(".swipe").length < ${items.length}`, "the list filters", 4000).catch(() => {});
     await hold(1100);
 
@@ -228,7 +334,8 @@ async function makeOne(lang) {
     await moveCursor(q.x + q.w / 2, q.y + q.h / 2, c.x + c.w * 0.45, c.y + c.h * 0.4, 600);
     await sleep(150);
     await evaluate(`document.querySelector('#item-${arriveId} .card').click()`);
-    await waitFor(`document.getElementById("item-dlg").open`, "modal"); await evaluate(`window.cur(-100,-100)`);
+    await waitFor(`document.getElementById("item-dlg").open`, "modal");
+    await evaluate(`window.cur(-100,-100)`);
     await hold(1700);
     await evaluate(`document.getElementById("item-dlg").close(); history.replaceState(null, "", location.pathname)`).catch(() => {});
 
@@ -239,17 +346,24 @@ async function makeOne(lang) {
     const mb = await box('[data-field="view"][data-value="map"]');
     await moveCursor(c.x + c.w * 0.45, c.y + c.h * 0.4, mb.x + mb.w / 2, mb.y + mb.h / 2, 600);
     await evaluate(`document.querySelector('[data-field="view"][data-value="map"]').click()`);
-    await waitFor(`!!document.querySelector('.mnode[data-key="root"]')`, "map"); await evaluate(`window.cur(-100,-100)`);
-    await evaluate(`document.querySelector('.map-hint button, [data-act="hint-close"]')?.click(); [...document.querySelectorAll('button')].find((b) => /Expand all|全部展開/.test(b.textContent))?.click()`).catch(() => {});
+    await waitFor(`!!document.querySelector('.mnode[data-key="root"]')`, "map");
+    await evaluate(`window.cur(-100,-100)`);
+    await evaluate(
+      `document.querySelector('.map-hint button, [data-act="hint-close"]')?.click(); [...document.querySelectorAll('button')].find((b) => /Expand all|全部展開/.test(b.textContent))?.click()`,
+    ).catch(() => {});
     await hold(1800);
-    paused = true; while (busy) await sleep(10);
+    paused = true;
+    while (busy) await sleep(10);
 
     log("scene 6");
     // 6 — end card
-    const endFile = join(home, "end.html"); writeFileSync(endFile, endHtml(t));
+    const endFile = join(home, "end.html");
+    writeFileSync(endFile, endHtml(t));
     await load("file://" + endFile, "document.body.innerText.length > 5");
-    resume(); await hold(1500);
-    stop = true; await loop;
+    resume();
+    await hold(1500);
+    stop = true;
+    await loop;
 
     // Assemble: timestamps → concat durations → palette GIF.
     const list = stamps.map((a, i) => `file 'f${String(i).padStart(5, "0")}.jpg'\nduration ${(((stamps[i + 1] ?? a + 1000 / FPS) - a) / 1000).toFixed(4)}`);
@@ -257,10 +371,31 @@ async function makeOne(lang) {
     writeFileSync(join(frames, "list.txt"), list.join("\n"));
     const out = join(ROOT, "assets", `demo-${lang}.gif`);
     const vf = `fps=${FPS},scale=${OUT_W}:-1:flags=lanczos`;
-    execFileSync(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", join(frames, "list.txt"), "-vf", `${vf},split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`, "-loop", "0", out], { stdio: "inherit" });
+    execFileSync(
+      FFMPEG,
+      [
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        join(frames, "list.txt"),
+        "-vf",
+        `${vf},split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,
+        "-loop",
+        "0",
+        out,
+      ],
+      { stdio: "inherit" },
+    );
     console.log(`${lang}: ${stamps.length} frames captured, ${(vt / 1000).toFixed(1)} s, ${(statSync(out).size / 1e6).toFixed(2)} MB → ${out}`);
   } finally {
-    b.close(); server.kill(); rmSync(home, { recursive: true, force: true });
+    b.close();
+    server.kill();
+    rmSync(home, { recursive: true, force: true });
     if (!process.env.FRAMES) rmSync(frames, { recursive: true, force: true });
   }
 }

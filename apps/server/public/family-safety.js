@@ -1,9 +1,5 @@
 const SHORTENERS = ["bit.ly", "t.co", "tinyurl.com", "rebrand.ly"];
-const ADULT_PHRASES = [
-  /\bexplicit adult content\b/i,
-  /\badults only\b/i,
-  /(?:僅限成人|只限成人|限成人觀看)/
-];
+const ADULT_PHRASES = [/\bexplicit adult content\b/i, /\badults only\b/i, /(?:僅限成人|只限成人|限成人觀看)/];
 function normalizedDomain(domain) {
   if (!domain || domain !== domain.trim() || /[\\/:?#@\s]/.test(domain)) {
     throw new TypeError("domain list entries must be hostnames");
@@ -37,7 +33,8 @@ function checkFamilySafety(input) {
   let listStatus = "unavailable";
   if (input.list) {
     const list = input.list;
-    if (!list.version.trim() || !Number.isSafeInteger(list.updatedAt) || !Number.isSafeInteger(list.expiresAt) || list.updatedAt < 0 || list.expiresAt <= list.updatedAt || !Array.isArray(list.adultDomains) || !Array.isArray(list.scamDomains)) throw new TypeError("invalid family safety list");
+    if (!list.version.trim() || !Number.isSafeInteger(list.updatedAt) || !Number.isSafeInteger(list.expiresAt) || list.updatedAt < 0 || list.expiresAt <= list.updatedAt || !Array.isArray(list.adultDomains) || !Array.isArray(list.scamDomains))
+      throw new TypeError("invalid family safety list");
     const adultDomains = list.adultDomains.map(normalizedDomain);
     const scamDomains = list.scamDomains.map(normalizedDomain);
     listStatus = now < list.updatedAt ? "not_yet_valid" : now >= list.expiresAt ? "expired" : "active";

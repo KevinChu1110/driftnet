@@ -28,7 +28,8 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
       throw new UsageError("--secrets needs the admin password again: pass --token (or set DRIFTNET_TOKEN)");
     }
     reply = await call(c, ctx.fetch, "GET", `/api/backup${secrets ? "?secrets=1" : ""}`, {
-      timeoutMs: 600_000, ...(secrets ? { headers: { "X-Driftnet-Confirm": c.token! } } : {}),
+      timeoutMs: 600_000,
+      ...(secrets ? { headers: { "X-Driftnet-Confirm": c.token! } } : {}),
     });
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
@@ -43,7 +44,10 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
       return 1;
     }
   }
-  if (reply.status !== 200) { ctx.err(`driftnet: ${errorOf(reply)}`); return 1; }
+  if (reply.status !== 200) {
+    ctx.err(`driftnet: ${errorOf(reply)}`);
+    return 1;
+  }
   writeFileSync(out, reply.bytes, { mode: 0o600 });
   ctx.out(`wrote ${out} (${reply.bytes.length} bytes, ${secrets ? "WITH passwords and keys" : "passwords and keys removed"})`);
   return 0;
@@ -65,19 +69,30 @@ export async function restoreCmd(ctx: Ctx, argv: string[]): Promise<number> {
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
   }
-  if (!existsSync(file) || !statSync(file).isFile()) { ctx.err(`driftnet: cannot read ${file}`); return 1; }
-  if (statSync(file).size > RESTORE_MAX_BYTES) { ctx.err(`driftnet: that file is larger than ${RESTORE_MAX_BYTES / 1024 / 1024} MB`); return 1; }
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    ctx.err(`driftnet: cannot read ${file}`);
+    return 1;
+  }
+  if (statSync(file).size > RESTORE_MAX_BYTES) {
+    ctx.err(`driftnet: that file is larger than ${RESTORE_MAX_BYTES / 1024 / 1024} MB`);
+    return 1;
+  }
   const dbPath = dbFileOf(c.env);
   try {
     const checked = await stageRestore(file, dbPath);
     const why: string[] = [];
     const done = await applyPendingRestore(dbPath, (m) => why.push(m));
-    if (!done) { ctx.err(`driftnet: ${why.join(" ") || "the restore could not be applied"}`); return 1; }
+    if (!done) {
+      ctx.err(`driftnet: ${why.join(" ") || "the restore could not be applied"}`);
+      return 1;
+    }
     ctx.out(`restored ${checked.items} items (schema ${checked.schema}, made by driftnet ${checked.manifest.driftnet})`);
     if (done?.before) ctx.out(`your previous database is kept as ${done.before}`);
     const keys = settingKeys(checked.settings);
     if (keys.length) {
-      ctx.out(`the backup also holds ${keys.length} settings; they are NOT applied (${keys.join(", ")}). Add the ones you want to ${join(driftnetHome(c.env), ".env")}${flags["print-settings"] ? "" : "; --print-settings shows them"}.`);
+      ctx.out(
+        `the backup also holds ${keys.length} settings; they are NOT applied (${keys.join(", ")}). Add the ones you want to ${join(driftnetHome(c.env), ".env")}${flags["print-settings"] ? "" : "; --print-settings shows them"}.`,
+      );
       if (flags["print-settings"]) ctx.out(checked.settings.trimEnd());
     }
     return 0;

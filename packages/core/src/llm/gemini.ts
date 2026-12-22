@@ -10,9 +10,7 @@ export const GEMINI_MEDIA: MediaSupport = { images: true, videoUrl: true, videoI
 
 /** One attachment as a generateContent part. */
 function attachmentPart(a: Attachment): Record<string, unknown> {
-  return a.type === "video_url"
-    ? { file_data: { mime_type: a.mime, file_uri: a.url } }
-    : { inline_data: { mime_type: a.mime, data: a.data } };
+  return a.type === "video_url" ? { file_data: { mime_type: a.mime, file_uri: a.url } } : { inline_data: { mime_type: a.mime, data: a.data } };
 }
 
 /** The generateContent request body, shared by the Gemini API and Vertex AI. Attachments go before the text, as Google recommends for video. */
@@ -37,7 +35,10 @@ interface GenerateContentResponse {
 export function parseGenerateContent<T extends z.ZodType>(schema: T, data: GenerateContentResponse): z.infer<T> {
   if (data.promptFeedback?.blockReason) throw new IncompleteOutput(`blocked: ${data.promptFeedback.blockReason}`);
   const cand = data.candidates?.[0];
-  const text = (cand?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");
+  const text = (cand?.content?.parts ?? [])
+    .filter((p) => !p.thought)
+    .map((p) => p.text ?? "")
+    .join("");
   if (!text) throw new IncompleteOutput(cand?.finishReason ? `no text, finishReason=${cand.finishReason}` : "empty reply");
   if (cand?.finishReason && cand.finishReason !== "STOP") throw new IncompleteOutput(`finishReason=${cand.finishReason}`);
   return parseStructured(schema, text);

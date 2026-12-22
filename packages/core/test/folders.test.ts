@@ -17,7 +17,14 @@ function seed() {
 
 test("the seed becomes the starting tree once, with “other” always there", () => {
   const { store } = seed();
-  assert.deepEqual(store.folders().map((f) => [f.id, f.parent, f.name]), [["news", null, null], ["coding", null, null], ["other", null, null]]);
+  assert.deepEqual(
+    store.folders().map((f) => [f.id, f.parent, f.name]),
+    [
+      ["news", null, null],
+      ["coding", null, null],
+      ["other", null, null],
+    ],
+  );
   store.seedFolders({ games: "never applied" });
   assert.equal(store.folders().length, 3, "an existing tree is never re-seeded");
   assert.equal(store.folders().find((f) => f.id === "news")!.count, 1);
@@ -44,7 +51,10 @@ test("a folder shows everything below it, and deleting one moves its contents up
   const games = store.createFolder({ name: "Games" });
   const maple = store.createFolder({ name: "Maple", parent: games.id });
   assert.ok(store.moveItem(id, maple.id));
-  assert.deepEqual(store.list({ category: "games" }).map((i) => i.id), [id]);
+  assert.deepEqual(
+    store.list({ category: "games" }).map((i) => i.id),
+    [id],
+  );
   assert.equal(store.list({ category: "news" }).length, 0);
   store.deleteFolder(maple.id);
   assert.equal(store.get(id)!.category, "games");
@@ -107,14 +117,24 @@ test("bulk move is one transaction: user_placed is set, the earlier state comes 
   const { store, ids } = seedMany();
   store.moveItem(ids[2]!, "other"); // already placed by the reader
   const before = store.moveItems(ids, "coding");
-  assert.deepEqual(before.map((b) => [b.id, b.category, b.user_placed]), [[ids[0], "news", 0], [ids[1], "news", 0], [ids[2], "other", 1]]);
+  assert.deepEqual(
+    before.map((b) => [b.id, b.category, b.user_placed]),
+    [
+      [ids[0], "news", 0],
+      [ids[1], "news", 0],
+      [ids[2], "other", 1],
+    ],
+  );
   for (const id of ids) assert.equal(store.get(id)!.category, "coding");
   assert.equal(store.list({ category: "coding" }).length, 3);
   assert.throws(() => store.moveItems([ids[0]!, 9999], "news"), ItemError);
   assert.equal(store.get(ids[0]!)!.category, "coding", "rolled back");
   assert.throws(() => store.moveItems(ids, "nope"), FolderError);
   store.restoreItems(before.map((b) => ({ id: b.id, category: b.category, user_placed: b.user_placed })));
-  assert.deepEqual(ids.map((id) => store.get(id)!.category), ["news", "news", "other"]);
+  assert.deepEqual(
+    ids.map((id) => store.get(id)!.category),
+    ["news", "news", "other"],
+  );
 });
 
 test("bulk trash and star report what undo needs and are all-or-nothing", () => {
@@ -122,7 +142,10 @@ test("bulk trash and star report what undo needs and are all-or-nothing", () => 
   store.setTrashed(ids[1]!, true);
   const trashedBefore = store.get(ids[1]!)!.trashedAt;
   const prev = store.setTrashedMany(ids, true);
-  assert.deepEqual(prev.map((p) => p.trashed_at === null), [true, false, true]);
+  assert.deepEqual(
+    prev.map((p) => p.trashed_at === null),
+    [true, false, true],
+  );
   assert.equal(store.list({ view: "trash" }).length, 3);
   assert.throws(() => store.setTrashedMany([ids[0]!, 9999], false), ItemError);
   assert.equal(store.list({ view: "trash" }).length, 3, "rolled back");
@@ -131,7 +154,10 @@ test("bulk trash and star report what undo needs and are all-or-nothing", () => 
   assert.equal(store.get(ids[1]!)!.trashedAt, trashedBefore);
   store.setFavorite(ids[0]!, true);
   const stars = store.setFavoriteMany(ids, true);
-  assert.deepEqual(stars.map((s) => s.favorite), [1, 0, 0]);
+  assert.deepEqual(
+    stars.map((s) => s.favorite),
+    [1, 0, 0],
+  );
   assert.equal(store.list({ view: "favorites" }).length, 2, "the trashed one is not listed");
   assert.throws(() => store.setFavoriteMany([9999], true), ItemError);
   store.restoreItems(stars);
@@ -144,14 +170,27 @@ test("folder use counts: moves bump, undo and delete take them back, top folders
   assert.deepEqual(store.topFolders(), [], "nothing used yet");
   store.moveItem(id, "coding");
   store.moveItem(b, "news");
-  assert.deepEqual(store.topFolders().map((f) => f.id), ["news", "coding"], "a tie goes to tree order");
+  assert.deepEqual(
+    store.topFolders().map((f) => f.id),
+    ["news", "coding"],
+    "a tie goes to tree order",
+  );
   const before = store.moveItems([id, b], "coding");
-  assert.deepEqual(store.topFolders().map((f) => [f.id, f.uses]), [["coding", 3], ["news", 1]]);
+  assert.deepEqual(
+    store.topFolders().map((f) => [f.id, f.uses]),
+    [
+      ["coding", 3],
+      ["news", 1],
+    ],
+  );
   store.restoreItems(before.map(({ id, category, user_placed }) => ({ id, category, user_placed })));
   assert.equal(store.folders().find((f) => f.id === "coding")!.uses, 1);
   store.bumpFolderUse("news", -50);
   assert.equal(store.folders().find((f) => f.id === "news")!.uses, 0, "floors at 0");
-  assert.deepEqual(store.topFolders(1).map((f) => f.id), ["coding"]);
+  assert.deepEqual(
+    store.topFolders(1).map((f) => f.id),
+    ["coding"],
+  );
   store.deleteFolder("coding");
   assert.deepEqual(store.topFolders(), []);
 });

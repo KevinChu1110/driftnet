@@ -31,11 +31,14 @@ function accessView(req: IncomingMessage, { env, tunnel, hosted }: App) {
  * need a same-origin request with a JSON body. The JSON content type forces a
  * CORS preflight, which this server never grants.
  */
-const shapeDenied = (app: App, hint?: string) => ({ error: token(app.env) ? "unauthorized" : hint ?? "unauthorized" });
+const shapeDenied = (app: App, hint?: string) => ({ error: token(app.env) ? "unauthorized" : (hint ?? "unauthorized") });
 
 export const routes: Route[] = [
   {
-    method: ["GET", "PUT"], pattern: "/api/settings", access: "password", noPasswordHint: SETTINGS_HINT,
+    method: ["GET", "PUT"],
+    pattern: "/api/settings",
+    access: "password",
+    noPasswordHint: SETTINGS_HINT,
     handler: async ({ req, send, json, app }) => {
       const { env, dn, settings, tunnel, plugins } = app;
       if (!app.settingsShape(req)) return send(403, shapeDenied(app, SETTINGS_HINT));
@@ -52,7 +55,11 @@ export const routes: Route[] = [
           }
           // A half-filled model (no model name, no key) would stop driftnet from starting next time: refuse it now.
           const changed = settings.update(values, (next) => {
-            try { createProvider(next); } catch (err) { throw new SettingsError(`model: ${(err as Error).message}`); }
+            try {
+              createProvider(next);
+            } catch (err) {
+              throw new SettingsError(`model: ${(err as Error).message}`);
+            }
           });
           if (changed.length) {
             dn.reconfigure(env);
@@ -68,25 +75,39 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "GET", pattern: "/api/settings/detect-ai", access: "password", noPasswordHint: SETTINGS_HINT,
+    method: "GET",
+    pattern: "/api/settings/detect-ai",
+    access: "password",
+    noPasswordHint: SETTINGS_HINT,
     handler: async ({ req, send, app }) => {
       if (!app.settingsShape(req)) return send(403, shapeDenied(app, SETTINGS_HINT));
       return send(200, { detected: await detectLocalAi({ env: app.env }) });
     },
   },
   {
-    method: "POST", pattern: "/api/settings/test-ai", access: "password", noPasswordHint: SETTINGS_HINT,
+    method: "POST",
+    pattern: "/api/settings/test-ai",
+    access: "password",
+    noPasswordHint: SETTINGS_HINT,
     handler: async ({ req, send, json, app }) => {
       if (!app.settingsShape(req)) return send(403, shapeDenied(app, SETTINGS_HINT));
       const { values = {} } = await json<{ values?: Record<string, unknown> }>();
-      const locked = new Set(app.settings.view().settings.filter((s) => s.locked).map((s) => s.key));
+      const locked = new Set(
+        app.settings
+          .view()
+          .settings.filter((s) => s.locked)
+          .map((s) => s.key),
+      );
       const r = await testAiConnection(app.env, values, { locked });
       return send(r.ok ? 200 : 400, r);
     },
   },
   // Agent tokens: one named key per agent. Admin password only, never a token itself (tokenRoute adds the per-method rules).
   {
-    method: "*", pattern: /^\/api\/agent-tokens(?:\/([^/]+))?$/, example: "/api/agent-tokens", access: "password",
+    method: "*",
+    pattern: /^\/api\/agent-tokens(?:\/([^/]+))?$/,
+    example: "/api/agent-tokens",
+    access: "password",
     noPasswordHint: "set an admin password to manage agent tokens remotely",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const id = m[1] ? decodeURIComponent(m[1]) : null;
@@ -97,7 +118,10 @@ export const routes: Route[] = [
   },
   // Unlock a phone, step 1: the password makes a one-time code.
   {
-    method: "*", pattern: "/api/pair", access: "password", noPasswordHint: "set an admin password to pair a device remotely",
+    method: "*",
+    pattern: "/api/pair",
+    access: "password",
+    noPasswordHint: "set an admin password to pair a device remotely",
     handler: async ({ req, send, json, app: { dn, env } }) => {
       const body = req.method === "POST" ? await json<unknown>() : undefined;
       const r = pairRoute(dn.store, env, req, "create", body);
@@ -106,7 +130,9 @@ export const routes: Route[] = [
   },
   // Step 2: the phone swaps the code for its own token. The code is the credential and carries no header, so a wrong guess is counted by hand.
   {
-    method: "*", pattern: "/api/pair/claim", access: "public",
+    method: "*",
+    pattern: "/api/pair/claim",
+    access: "public",
     handler: async ({ req, send, json, app }) => {
       if (app.throttled(req)) return send(429, { error: "too many wrong codes; try again in 15 minutes" });
       const body = req.method === "POST" ? await json<unknown>() : undefined;
@@ -117,7 +143,9 @@ export const routes: Route[] = [
   },
   // A fresh read-only key; the old one stops working at once.
   {
-    method: "POST", pattern: "/api/read-key", access: "password",
+    method: "POST",
+    pattern: "/api/read-key",
+    access: "password",
     handler: ({ req, send, app }) => {
       if (!app.settingsShape(req)) return send(403, shapeDenied(app));
       try {
@@ -131,7 +159,9 @@ export const routes: Route[] = [
   },
   // The public URL: a Cloudflare quick tunnel, only with a password, and the catalogue goes private.
   {
-    method: "POST", pattern: "/api/tunnel", access: "password",
+    method: "POST",
+    pattern: "/api/tunnel",
+    access: "password",
     handler: async ({ req, send, json, app }) => {
       const { env, tunnel, settings } = app;
       if (!app.settingsShape(req)) return send(403, shapeDenied(app));

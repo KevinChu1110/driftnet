@@ -9,7 +9,14 @@ import { createApp } from "../src/app.ts";
 
 const PASSWORD = "history-test-password-1A!";
 const READ_KEY = "history-test-read-key";
-const env: NodeJS.ProcessEnv = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-hist-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_READ_KEY: READ_KEY, DRIFTNET_ACCESS: "private" };
+const env: NodeJS.ProcessEnv = {
+  DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-hist-")),
+  DRIFTNET_JUDGE: "off",
+  DRIFTNET_LOCALE: "en",
+  DRIFTNET_TOKEN: PASSWORD,
+  DRIFTNET_READ_KEY: READ_KEY,
+  DRIFTNET_ACCESS: "private",
+};
 const dn = createDriftnet(env);
 const server: Server = createApp({ dn, env, port: 0 });
 after(() => server.close());
@@ -24,7 +31,7 @@ async function call(method: string, path: string, key?: string, body?: unknown) 
     headers: { "x-forwarded-for": `198.51.100.${(++n % 250) + 1}`, ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return { status: res.status, body: await res.json().catch(() => null) as any };
+  return { status: res.status, body: (await res.json().catch(() => null)) as any };
 }
 
 test("history: the read key can list it, only the password can restore, and restoring is recorded", async () => {
@@ -105,8 +112,7 @@ test("release tracking is opt-in and limited to the owner", async () => {
 });
 
 test("owner-confirmed source links combine timelines without changing cards", async () => {
-  const cards = ["social-a", "social-b", "social-c"].map((name) =>
-    dn.store.upsert({ url: `https://hist.test/${name}`, aliases: [], title: name, judgement, summary: null, flags: [], source: "s" }));
+  const cards = ["social-a", "social-b", "social-c"].map((name) => dn.store.upsert({ url: `https://hist.test/${name}`, aliases: [], title: name, judgement, summary: null, flags: [], source: "s" }));
   const [a, b, c] = cards;
   assert.ok(a && b && c);
   for (const card of cards) dn.store.recordShare(card.id, { platform: "discord", chatId: "room", note: `from ${card.title}` });
@@ -124,7 +130,10 @@ test("owner-confirmed source links combine timelines without changing cards", as
   assert.equal((await call("GET", path, READ_KEY)).status, 403);
   assert.equal((await call("DELETE", path, PASSWORD, { itemId: b.id })).status, 200);
   const separated = await call("GET", `/api/items/${a.id}/shares`, PASSWORD);
-  assert.deepEqual(separated.body.map((s: { cardId: number }) => s.cardId), [a.id]);
+  assert.deepEqual(
+    separated.body.map((s: { cardId: number }) => s.cardId),
+    [a.id],
+  );
   assert.equal(dn.store.get(b.id)?.favorite, true);
 });
 
@@ -139,13 +148,20 @@ test("share notes are not returned or searchable by share keys and agent tokens"
     for (const term of ["quizzicalword", "私密"]) {
       const search = await call("GET", `/api/items?q=${encodeURIComponent(term)}`, key);
       assert.equal(search.status, 200);
-      assert.equal(search.body.some((i: { id: number }) => i.id === card.id), false);
+      assert.equal(
+        search.body.some((i: { id: number }) => i.id === card.id),
+        false,
+      );
     }
   }
   const owner = await call("GET", `/api/items?q=quizzicalword`, PASSWORD);
   assert.equal(owner.body[0].said[0], "quizzicalword 私密");
   const port = (server.address() as { port: number }).port;
-  for (const [key, visible] of [[READ_KEY, false], [agent, false], [PASSWORD, true]] as const) {
+  for (const [key, visible] of [
+    [READ_KEY, false],
+    [agent, false],
+    [PASSWORD, true],
+  ] as const) {
     const res = await fetch(`http://127.0.0.1:${port}/api/export`, { headers: { authorization: `Bearer ${key}`, "x-forwarded-for": "198.51.100.5" } });
     assert.equal((await res.text()).includes("quizzicalword"), visible);
   }
