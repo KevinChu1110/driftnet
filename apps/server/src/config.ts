@@ -77,9 +77,19 @@ export function validateLocalConfig(env: NodeJS.ProcessEnv): void {
     throw new ConfigError("DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN");
   }
   if (env.DRIFTNET_LOCAL_TRUST)
-    enumValue("DRIFTNET_LOCAL_TRUST", env.DRIFTNET_LOCAL_TRUST, ["on", "off"], "on");
-  if (env.DRIFTNET_LOCAL_TRUST?.trim().toLowerCase() === "off" && !env.DRIFTNET_TOKEN) {
-    throw new ConfigError("DRIFTNET_LOCAL_TRUST=off needs DRIFTNET_TOKEN: without a password nobody could change anything");
+    enumValue(
+      "DRIFTNET_LOCAL_TRUST",
+      env.DRIFTNET_LOCAL_TRUST,
+      ["on", "off"],
+      "on",
+    );
+  if (
+    env.DRIFTNET_LOCAL_TRUST?.trim().toLowerCase() === "off" &&
+    !env.DRIFTNET_TOKEN
+  ) {
+    throw new ConfigError(
+      "DRIFTNET_LOCAL_TRUST=off needs DRIFTNET_TOKEN: without a password nobody could change anything",
+    );
   }
 }
 
