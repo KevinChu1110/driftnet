@@ -44,8 +44,10 @@ parent directories private too.
 
 ## Family-safety signals (core API only)
 
-The pre-share check examines only the URL in the browser; it does not fetch
-pages, follow redirects, inspect images or consult a blocklist. The core
+The pre-share check runs in the browser. It examines the URL and, when opened
+from a card, that card's saved title and summary for a few adult-content
+phrases; it does not fetch pages, follow redirects, inspect images or consult
+a blocklist. The core
 `checkFamilySafety` API can also inspect supplied text and caller-provided
 domain lists. Lists are not authenticated or bundled, and expired lists are
 not used. Signals request review, while no signals means **unknown**, not
