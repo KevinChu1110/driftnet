@@ -55,6 +55,8 @@ interface Step {
   client: Client;
   state: State;
   detail: string;
+  /** The skill file, not an MCP entry. */
+  skill?: true;
   apply?: () => Promise<string | void>;
 }
 interface Remote {
@@ -204,10 +206,10 @@ const CODEX_ENV = "[mcp_servers.driftnet.env]";
 /** The lines the user added to the env table of our old block, as they are. */
 function codexUserEnv(old: string): string[] {
   const lines = old.split(/\r?\n/);
-  const from = lines.findIndex((l) => l.trim() === CODEX_ENV) + 1;
+  const from = lines.findIndex((l) => l.replace(/#.*$/, "").trim() === CODEX_ENV) + 1;
   if (!from) return [];
   const to = lines.findIndex((l, i) => i >= from && (l.trim().startsWith("[") || l.trim() === END));
-  const own = new RegExp(`^\\s*"?(${OWN_ENV.join("|")})"?\\s*=`);
+  const own = new RegExp(`^\\s*["']?(${OWN_ENV.join("|")})["']?\\s*=`);
   return lines.slice(from, to).filter((l) => !own.test(l));
 }
 function codexBlock(location: Vars, old = "", remote?: Remote): string {
@@ -233,6 +235,8 @@ function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote
   let state: State;
   if (m) {
     if (m[0] === block) return { client: "codex", state: "same", detail: file };
+    // The user's variables are copied line by line, which would cut a multi-line string in half.
+    if (!remote && /"""|'''/.test(m[0])) return { client: "codex", state: "fail", detail: `${file} has a multi-line value in the driftnet entry; put it on one line, nothing was changed` };
     next = text.replace(managed, () => block);
     state = "update";
   } else if (/^\s*\[mcp_servers\.driftnet(\.[^\]]*)?\]/m.test(text)) {
@@ -263,7 +267,9 @@ async function planClaudeCode(ctx: InitCtx, run: NonNullable<InitCtx["run"]>, lo
   if (existing.code === 0) {
     // `claude mcp get` lists the entry's env as KEY=value lines.
     const lines = existing.stdout.split(/\r?\n/).map((l) => l.trim());
-    const wrong = !remote && Object.entries(location).some(([k, v]) => !lines.includes(`${k}=${v}`));
+    // An old location left in the entry counts too: DRIFTNET_DB in particular wins over the right DRIFTNET_HOME.
+    const stale = lines.some((l) => /^DRIFTNET_(HOME|DB)=/.test(l) && !Object.entries(location).some(([k, v]) => l === `${k}=${v}`));
+    const wrong = !remote && (stale || Object.entries(location).some(([k, v]) => !lines.includes(`${k}=${v}`)));
     const hint = wrong
       ? `; it is left as is and may not open ${dataAt(location)}: run \`claude mcp remove driftnet\`, then run init again`
       : " (remove it with `claude mcp remove driftnet` to change it)";
@@ -305,6 +311,7 @@ function planSkill(ctx: InitCtx): Step | undefined {
     client: "claude-code",
     state: existsSync(dest) ? "update" : "add",
     detail: `skill ${dest}`,
+    skill: true,
     apply: async () => {
       const b = backup(dest);
       mkdirSync(dirname(dest), { recursive: true });
@@ -387,6 +394,7 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
   }
 
   const changed = new Set<Client>();
+  let entries = 0; // MCP entries written; a skill file alone does not change where the server looks
   let failed = steps.some((s) => s.state === "fail");
   ctx.out("driftnet init:");
   for (const s of steps) {
@@ -399,12 +407,13 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
       const note = await s.apply();
       ctx.out(`  ${name} ${WORD[s.state]}: ${scrub(s.detail)}${note ? ` [${scrub(note)}]` : ""}`);
       changed.add(s.client);
+      if (!s.skill) entries++;
     } catch (e) {
       failed = true;
       ctx.out(`  ${name} failed: ${scrub((e as Error).message)}`);
     }
   }
   for (const c of changed) ctx.out(`Restart ${LABEL[c]} to load driftnet.`);
-  if (changed.size && !remote) ctx.out(`The local MCP server opens ${dataAt(location)} directly; run \`npx driftnet\` too for the web page and chat bots.`);
+  if (entries && !remote) ctx.out(`The local MCP server opens ${dataAt(location)} directly; run \`npx driftnet\` too for the web page and chat bots.`);
   return failed ? 1 : 0;
 }

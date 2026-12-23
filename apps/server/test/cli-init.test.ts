@@ -478,6 +478,50 @@ test("init: an existing Claude Code entry is left alone; with a custom location 
   assert.doesNotMatch(r.text(), hint);
 });
 
+test("init: an old location left in the Claude Code entry is pointed out, and a new skill file does not claim the entry changed", async () => {
+  const data = mkdtempSync(join(tmpdir(), "driftnet-init-data-"));
+  const hint = /`claude mcp remove driftnet`, then run init again/;
+  const entry =
+    (...env: string[]) =>
+    async (_cmd: string, args: string[]) => ({ code: 0, stdout: args[1] === "get" ? ["driftnet:", "  Environment:", ...env.map((e) => `    ${e}`)].join("\n") : "", stderr: "" });
+  // The right home, but the old database wins over it.
+  const t = setup({ claude: "exists", env: { DRIFTNET_HOME: data } });
+  t.ctx.run = entry(`DRIFTNET_HOME=${data}`, "DRIFTNET_DB=/old/x.db");
+  assert.equal(await t.run("--yes", "--client", "claude-code"), 0);
+  assert.match(t.text(), hint);
+  assert.doesNotMatch(t.text(), /local MCP server opens/, "only the skill was written");
+  // Back on the default folder.
+  const d = setup({ claude: "exists" });
+  d.ctx.run = entry("DRIFTNET_HOME=/old");
+  assert.equal(await d.run("--yes", "--client", "claude-code"), 0);
+  assert.match(d.text(), hint);
+});
+
+test("init: Codex env written in less common TOML survives a re-run, or is refused, never broken", async () => {
+  const one = mkdtempSync(join(tmpdir(), "driftnet-init-one-"));
+  const t = setup({ env: { DRIFTNET_HOME: one } });
+  assert.equal(await t.run("--yes", "--client", "codex"), 0);
+  const file = codexFile(t.home);
+  const first = readFileSync(file, "utf8");
+  writeFileSync(
+    file,
+    first
+      .replace("[mcp_servers.driftnet.env]", "[mcp_servers.driftnet.env] # mine")
+      .replace("DRIFTNET_HOME =", "'DRIFTNET_HOME' =")
+      .replace("# <<< driftnet", 'HTTPS_PROXY = "http://p:1"\n# <<< driftnet'),
+  );
+  assert.equal(await t.run("--yes", "--client", "codex"), 0);
+  assert.equal(readFileSync(file, "utf8").match(/DRIFTNET_HOME/g)!.length, 1, "one key, not two");
+  assert.match(readFileSync(file, "utf8"), /HTTPS_PROXY = "http:\/\/p:1"/);
+
+  const multi = first.replace("# <<< driftnet", 'NOTE = """\n[not a table]\n"""\n# <<< driftnet').replace(JSON.stringify(one), '"/elsewhere"');
+  writeFileSync(file, multi);
+  t.out.length = 0;
+  assert.equal(await t.run("--yes", "--client", "codex"), 1);
+  assert.match(t.text(), /multi-line value/);
+  assert.equal(readFileSync(file, "utf8"), multi);
+});
+
 test("install doc: copies agree and name every MCP tool", () => {
   const txt = readFileSync(join(ROOT, "docs", "llms-install.txt"), "utf8");
   assert.equal(readFileSync(join(ROOT, "docs", "agents", "install.md"), "utf8"), txt, "docs/agents/install.md must equal docs/llms-install.txt");
