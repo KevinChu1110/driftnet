@@ -7,8 +7,11 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Added
 
-- The web page checks a link's address for family-safety signals before you share it. It looks only at
-  the URL: no signal means "unknown", not "safe".
+- The web page checks a link for family-safety signals before you share it. It looks at the address and,
+  when opened from a card, at that card's saved title and summary; it never opens the page. No signal
+  means "unknown", not "safe".
+- Settings › Chats says when a chat bot answers anyone who finds it, and which setting narrows it.
+- `DRIFTNET_LOCAL_TRUST=off` asks for credentials from this computer too. It needs an admin password.
 - driftnet cloud can snapshot every account's data on a schedule (`DRIFTNET_CLOUD_BACKUP_DIR`), and has
   an operator guide and a container image definition. See [Running driftnet cloud](docs/cloud.md).
 - Desktop: the build signs and notarizes the macOS app once the maintainer adds signing credentials.
@@ -17,6 +20,9 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 - Without an admin password, only requests from this computer can change the catalogue. Remote visitors
   can read in public mode and nothing more.
+- The web page keeps a session instead of the admin password. Changing the password ends every session.
+- Without an admin password, the only browser extension trusted is the Chrome Web Store one. For an
+  unpacked build, set `DRIFTNET_EXTENSION_ID` to its id.
 - The data folder is now readable by your user only (`0700`; the settings and database files `0600`).
   Existing files are tightened the next time driftnet starts.
 
