@@ -83,7 +83,7 @@
 `POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack`（`?s=` 簽名連結）· `GET /api/folders/:id/pack-link` · `POST /api/ingest` ·
 `POST /api/chat` · `POST /api/digest/send`（`{"dryRun": true}` 只顯示內容）· `POST /api/pending` · `POST /api/items/:id/enrich` · `GET /api/stats` ·
 `PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id`（限垃圾桶內）· `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export`（`?format=vault`）· `POST /api/import`（`{content}` 或資料夾包的 `{url}`）· `GET /api/import/:job` ·
-`GET|PUT /api/settings`（限本機，或帶 token）· `GET /api/backup`（`?secrets=1` 並在 `X-Driftnet-Confirm` 標頭再送一次密碼）· `POST /api/backup/restore`（body 是 zip；兩者都限管理密碼）· `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]`（撤銷，或移除已撤銷的；限管理密碼）· `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
+`GET|PUT /api/settings`（限本機，或帶 token）· `GET /api/backup`（`?secrets=1` 並在 `X-Driftnet-Confirm` 標頭再送一次密碼）· `POST /api/backup/restore`（body 是 zip；兩者都限管理密碼）· `POST|DELETE /api/session`（網頁登入：用密碼換工作階段，`DELETE` 結束它）· `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]`（撤銷，或移除已撤銷的；限管理密碼）· `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
 
 </details>
 
@@ -95,6 +95,7 @@
 
 | 變數 | 用途 |
 |---|---|
-| `DRIFTNET_EXTENSION_ID` | 只接受這一個擴充功能的 `chrome-extension://` 來源（預設：沒設密碼時，本機上任何擴充功能都能呼叫本機 driftnet）。 |
+| `DRIFTNET_EXTENSION_ID` | 沒設密碼時，哪個 Chrome 擴充功能可以呼叫本機 driftnet。預設只有 Chrome 線上應用程式商店的版本。未封裝的版本請填 `chrome://extensions` 顯示的 ID，或填 `any` 允許本機上所有擴充功能。填了 ID 之後，其他擴充功能即使帶密碼或 token 也會被拒絕。 |
+| `DRIFTNET_LOCAL_TRUST` | 設為 `off` 後，來自本機的請求不再視為擁有者：網頁、擴充功能和指令都需要密碼或 token（適合多人共用的電腦）。需要先設定 `DRIFTNET_TOKEN`。預設 `on`。 |
 | `DRIFTNET_TRUST_PROXY` | `cloudflare` 才相信 `CF-Connecting-IP`；`none` 只算連線來源位址；不設則讀本機代理的 `X-Forwarded-For` 最後一筆。 |
 | `DRIFTNET_OAUTH` / `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST` | 遠端 MCP 登入，見[放到網路上](online.md)。 |

@@ -998,7 +998,7 @@ try {
     assert.equal(await evaluate(s, `document.getElementById("ac-meter").dataset.s`), "strong");
     await evaluate(s, `(() => { document.querySelector('[data-key="DRIFTNET_ACCESS"]').value = "private"; document.getElementById("st-save").click(); return 1; })()`);
     await waitFor(s, `!document.getElementById("settings-dlg").open`, "saved password");
-    assert.equal(await evaluate(s, `localStorage.getItem("driftnet-token")`), pw, "the page keeps the password it set");
+    assert.match(await evaluate(s, `localStorage.getItem("driftnet-token")`), /^dns_/, "the page keeps a session, not the password it set");
     const remote = { "x-forwarded-for": "203.0.113.9" };
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/items`, { headers: remote })).status, 401, "private now (from elsewhere)");
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/items`, { headers: { ...remote, authorization: `Bearer ${pw}` } })).status, 200);
@@ -1132,7 +1132,15 @@ try {
     await evaluate(s, `(() => { document.getElementById("lg-pw").value = ${JSON.stringify(pw)}; document.getElementById("lg-ok").click(); return 1; })()`);
     await waitFor(s, `!document.getElementById("login-dlg").open && document.getElementById("lock").hidden`, "unlocked");
     await waitFor(s, `getComputedStyle(document.querySelector('#item-1 .tools')).display !== "none"`, "edit buttons back");
+    assert.match(await evaluate(s, `localStorage.getItem("driftnet-token")`), /^dns_/, "signing in keeps a session");
+    assert.ok(!(await evaluate(s, `JSON.stringify(Object.entries(localStorage))`)).includes(pw), "the password is nowhere in this browser");
     console.log("✓ 🔑 entry: a wrong password is refused, the right one unlocks editing");
+    // A password an older page left behind is swapped for a session on the next visit.
+    await evaluate(s, `localStorage.setItem("driftnet-token", ${JSON.stringify(pw)})`);
+    await cdp("Page.reload", {}, s);
+    await waitFor(s, `/^dns_/.test(localStorage.getItem("driftnet-token") ?? "") && document.querySelectorAll(".swipe").length > 1`, "stored password upgraded to a session");
+    await waitFor(s, `getComputedStyle(document.querySelector('#item-1 .tools')).display !== "none"`, "still the owner after the upgrade");
+    console.log("✓ a password left by an older page becomes a session");
   }
 
   // Paging: 60 cards a page, then "Show more (N left)" appends the next page without rebuilding the first.

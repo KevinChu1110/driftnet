@@ -1,6 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { createProvider } from "@driftnet/core";
-import { isLocal, isPrivate, newKey, readKey, strength, token } from "../access.ts";
+import { isLocal, isPasswordItself, isPrivate, localTrust, newKey, readKey, strength, token } from "../access.ts";
+import { createSession, endSession } from "../sessions.ts";
 import { detectLocalAi, testAiConnection } from "../ai-probe.ts";
 import { SettingsError } from "../settings.ts";
 import { pairRoute } from "../pair.ts";
@@ -14,7 +15,7 @@ const SETTINGS_HINT = "settings can only be changed from this machine; set an ad
 function accessView(req: IncomingMessage, { env, tunnel, hosted }: App) {
   return {
     access: {
-      local: isLocal(req),
+      local: isLocal(req) && localTrust(env),
       private: isPrivate(env),
       passwordSet: !!token(env),
       readKey: readKey(env) ?? null,
@@ -46,6 +47,7 @@ export const routes: Route[] = [
           const nextToken = "DRIFTNET_TOKEN" in values ? values.DRIFTNET_TOKEN : token(env);
           const nextAccess = "DRIFTNET_ACCESS" in values ? values.DRIFTNET_ACCESS : env.DRIFTNET_ACCESS;
           if (nextAccess === "private" && !nextToken) throw new SettingsError("private access needs an admin password");
+          if (!localTrust(env) && !nextToken) throw new SettingsError("DRIFTNET_LOCAL_TRUST=off needs an admin password");
           if (values.DRIFTNET_TOKEN === null && tunnel.running) throw new SettingsError("turn the public URL off before removing the password");
           if (typeof values.DRIFTNET_TOKEN === "string" && values.DRIFTNET_TOKEN.trim() && tunnel.running && strength(values.DRIFTNET_TOKEN.trim()) === "weak") {
             throw new SettingsError("while the public URL is open, the password must not be weak");
@@ -82,6 +84,20 @@ export const routes: Route[] = [
       const locked = new Set(app.settings.view().settings.filter((s) => s.locked).map((s) => s.key));
       const r = await testAiConnection(app.env, values, { locked });
       return send(r.ok ? 200 : 400, r);
+    },
+  },
+  // The page's sign-in: the password, typed once, becomes a session the browser keeps instead of it.
+  {
+    method: ["POST", "DELETE"], pattern: "/api/session", access: "password", noPasswordHint: "no admin password is set",
+    handler: ({ req, send, app }) => {
+      const { env, dn } = app;
+      if (!app.settingsShape(req)) return send(403, shapeDenied(app));
+      const bearer = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim();
+      if (req.method === "DELETE") return send(200, { ok: endSession(bearer, token(env), dn.store) });
+      if (!token(env)) return send(409, { error: "no admin password is set" });
+      // Only the password itself: a session must not mint sessions.
+      if (!isPasswordItself(req, env)) return send(403, { error: "send the admin password" });
+      return send(200, createSession(token(env)!, dn.store));
     },
   },
   // Agent tokens: one named key per agent. Admin password only, never a token itself (tokenRoute adds the per-method rules).

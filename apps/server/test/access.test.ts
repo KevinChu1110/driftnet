@@ -4,7 +4,9 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage } from "node:http";
-import { canRead, clientIp, hostAllowed, isAdmin, isLocal, newKey, readOnly, role, strength, Tunnel } from "../src/access.ts";
+import { createDriftnet } from "@driftnet/core";
+import { canRead, clientIp, hostAllowed, isAdmin, isLocal, isPassword, isPasswordItself, isTrustedLocal, newKey, readOnly, role, STORE_EXTENSION_ID, strength, Tunnel } from "../src/access.ts";
+import { createSession, endSession, sessionOk } from "../src/sessions.ts";
 
 const req = (o: { url?: string; auth?: string; host?: string; ip?: string; headers?: Record<string, string> } = {}) =>
   ({
@@ -27,7 +29,10 @@ test("the admin password writes; the share key only reads, and only it may sit i
   assert.ok(readOnly(req({ auth: env.DRIFTNET_READ_KEY }), env));
   assert.ok(canRead(req(), { ...env, DRIFTNET_ACCESS: "public" }), "public: reads are open");
   assert.ok(isAdmin(req(), {}), "no password: the trusted local machine remains admin");
-  assert.ok(isAdmin(req({ headers: { origin: "chrome-extension://abcdef" } }), {}), "an allowed local extension remains admin");
+  assert.ok(isAdmin(req({ headers: { origin: `chrome-extension://${STORE_EXTENSION_ID}` } }), {}), "driftnet's own extension remains admin");
+  assert.ok(!isAdmin(req({ headers: { origin: "chrome-extension://abcdef" } }), {}), "any other extension is not trusted without a password");
+  assert.ok(isAdmin(req({ headers: { origin: "chrome-extension://abcdef" } }), { DRIFTNET_EXTENSION_ID: "any" }), "unless every extension is allowed on purpose");
+  assert.ok(isAdmin(req({ headers: { origin: "chrome-extension://abcdef" } }), { DRIFTNET_EXTENSION_ID: "abcdef" }), "or it is the pinned one");
   assert.ok(!isAdmin(req({ headers: { origin: "chrome-extension://wrong" } }), { DRIFTNET_EXTENSION_ID: "right" }), "a non-pinned local extension is not trusted");
   assert.ok(!isAdmin(req({ headers: { origin: "https://evil.test" } }), {}), "a local browser page from another origin is not trusted");
   assert.ok(!isAdmin(req({ host: "nas.example.com", ip: "192.0.2.10" }), {}), "no password: remote requests cannot administer");
@@ -88,10 +93,10 @@ test("card links: the plain address in public, a per-card signature in private, 
 
 test("this machine on purpose is trusted; another site's page or a forwarded request is not", async () => {
   const { isTrustedLocal, role } = await import("../src/access.ts");
-  assert.ok(isTrustedLocal(req()));
-  assert.ok(isTrustedLocal(req({ headers: { origin: "http://localhost:8787" } })));
-  assert.ok(!isTrustedLocal(req({ headers: { origin: "https://evil.test" } })), "CSRF from a web page");
-  assert.ok(!isTrustedLocal(req({ headers: { "x-forwarded-for": "1.2.3.4" } })));
+  assert.ok(isTrustedLocal(req(), {}));
+  assert.ok(isTrustedLocal(req({ headers: { origin: "http://localhost:8787" } }), {}));
+  assert.ok(!isTrustedLocal(req({ headers: { origin: "https://evil.test" } }), {}), "CSRF from a web page");
+  assert.ok(!isTrustedLocal(req({ headers: { "x-forwarded-for": "1.2.3.4" } }), {}));
   const remote = { headers: { "x-forwarded-for": "1.2.3.4" } };
   assert.equal(role(req(), env), "admin");
   assert.equal(role(req({ ...remote, auth: env.DRIFTNET_TOKEN }), env), "admin");
@@ -150,4 +155,47 @@ test("an extension origin is trusted, or only one extension when DRIFTNET_EXTENS
   assert.equal(foreignOrigin(ext("abc"), {}), false, "unpinned: any extension, as before");
   assert.equal(foreignOrigin(ext("abc"), { DRIFTNET_EXTENSION_ID: "abc" }), false);
   assert.equal(foreignOrigin(ext("evil"), { DRIFTNET_EXTENSION_ID: "abc" }), true, "another extension is refused");
+});
+
+test("DRIFTNET_LOCAL_TRUST=off: this machine needs the password like everyone else", () => {
+  const strict = { DRIFTNET_TOKEN: "admin-pass-123", DRIFTNET_LOCAL_TRUST: "off" };
+  assert.ok(isTrustedLocal(req(), { DRIFTNET_TOKEN: "admin-pass-123" }), "by default this machine is the owner, password or not");
+  assert.ok(!isTrustedLocal(req(), strict));
+  assert.equal(role(req(), strict), "reader");
+  assert.equal(role(req(), { ...strict, DRIFTNET_ACCESS: "private" }), "none");
+  assert.ok(!isAdmin(req({ headers: { origin: `chrome-extension://${STORE_EXTENSION_ID}` } }), strict));
+  assert.ok(isAdmin(req({ auth: "admin-pass-123" }), strict));
+});
+
+test("a browser session stands in for the password until it ends, expires or the password changes", () => {
+  const store = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-session-")), DRIFTNET_JUDGE: "off" }).store;
+  const pw = { DRIFTNET_TOKEN: "admin-pass-123" };
+  const day = 24 * 60 * 60 * 1000, t0 = Date.now();
+  const { token } = createSession(pw.DRIFTNET_TOKEN, store, t0);
+  assert.match(token, /^dns_[\w-]{32}$/);
+  assert.ok(isAdmin(req({ auth: token, host: "nas.example.com", ip: "192.0.2.10" }), pw, store));
+  assert.ok(isPassword(req({ auth: token, host: "nas.example.com", ip: "192.0.2.10" }), pw, store), "it opens what the password opens");
+  assert.ok(!isPasswordItself(req({ auth: token }), pw), "but it is not the password: it cannot mint sessions");
+  assert.ok(hostAllowed(req({ auth: token, host: "proxy.example.com" }), pw, store));
+  assert.ok(!isAdmin(req({ auth: token, host: "nas.example.com", ip: "192.0.2.10" }), pw), "without the store nothing is known");
+  assert.ok(!store.getState("web_sessions")!.includes(token.slice(4)), "the database never holds the session itself");
+
+  assert.ok(!sessionOk(token, "another-password", store, t0), "a changed password ends every session");
+  assert.ok(!sessionOk(token, undefined, store, t0), "and so does removing it");
+  assert.ok(!sessionOk("dns_" + "x".repeat(32), pw.DRIFTNET_TOKEN, store, t0));
+  assert.ok(!sessionOk(pw.DRIFTNET_TOKEN, pw.DRIFTNET_TOKEN, store, t0), "the password is not a session");
+
+  assert.ok(sessionOk(token, pw.DRIFTNET_TOKEN, store, t0 + 29 * day), "30 days from its last use");
+  assert.ok(sessionOk(token, pw.DRIFTNET_TOKEN, store, t0 + 58 * day), "using it extended it");
+  assert.ok(!sessionOk(token, pw.DRIFTNET_TOKEN, store, t0 + 89 * day), "left alone, it expires");
+
+  const other = createSession(pw.DRIFTNET_TOKEN, store, t0).token;
+  const mine = createSession(pw.DRIFTNET_TOKEN, store, t0).token;
+  assert.ok(endSession(mine, pw.DRIFTNET_TOKEN, store, t0));
+  assert.ok(!sessionOk(mine, pw.DRIFTNET_TOKEN, store, t0), "signed out");
+  assert.ok(sessionOk(other, pw.DRIFTNET_TOKEN, store, t0), "signing out ends that browser only");
+  assert.ok(!endSession(mine, pw.DRIFTNET_TOKEN, store, t0));
+
+  for (let i = 0; i < 60; i++) createSession(pw.DRIFTNET_TOKEN, store, t0 + i);
+  assert.equal(JSON.parse(store.getState("web_sessions")!).length, 50, "the list is bounded");
 });

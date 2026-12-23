@@ -30,7 +30,7 @@ export function pairRoute(store: Store, env: NodeJS.ProcessEnv, req: IncomingMes
     const made = parsed.success ? store.claimPairCode(parsed.data.code, now) : null;
     return made ? { status: 200, body: made } : { status: 404, body: { error: "not found" } };
   }
-  const allowed = (isAdmin(req, env, store) || isTrustedLocal(req)) && (isPassword(req, env) || isTrustedLocal(req));
+  const allowed = (isAdmin(req, env, store) || isTrustedLocal(req, env)) && (isPassword(req, env, store) || isTrustedLocal(req, env));
   if (!allowed || (!token(env) && !isLocal(req))) return { status: 403, body: { error: token(env) ? "unauthorized" : "set an admin password to pair a device remotely" } };
   const parsed = create.safeParse(body ?? {});
   if (!parsed.success) return { status: 400, body: { error: parsed.error.issues[0]?.message ?? "bad request" } };

@@ -1192,6 +1192,28 @@
     return res.json();
   }
 
+  /**
+   * Swap the admin password for a session and keep only the session: the password itself is never stored here.
+   * False when it isn't the admin password (a share key, a wrong guess) or the server can't be reached.
+   */
+  async function signIn(password) {
+    const res = await fetch("/api/session", { method: "POST", body: "{}", headers: { "content-type": "application/json", authorization: `Bearer ${password}` } }).catch(() => null);
+    const made = res?.ok ? await res.json().catch(() => null) : null;
+    if (!made?.token) return false;
+    store.set("driftnet-token", made.token);
+    return true;
+  }
+  /** A password an older driftnet page left in this browser: replace it with a session. Device tokens (dn_) stay. */
+  async function upgradeStoredPassword() {
+    const kept = store.get("driftnet-token");
+    if (kept && !/^dns?_[\w-]{32}$/.test(kept)) await signIn(kept);
+  }
+  async function signOut() {
+    const kept = store.get("driftnet-token");
+    store.set("driftnet-token", "");
+    if (kept?.startsWith("dns_")) await fetch("/api/session", { method: "DELETE", body: "{}", headers: { "content-type": "application/json", authorization: `Bearer ${kept}` } }).catch(() => null);
+  }
+
   /** driftnet cloud: where the owner signs in (there is no admin password to type). */
   const hostedSignIn = document.querySelector('meta[name="driftnet-sign-in"]')?.content || "";
   function askToken(then) {
@@ -1216,8 +1238,7 @@
       const auth = { authorization: `Bearer ${v}` };
       const read = await fetch("/api/stats", { headers: auth }).catch(() => null);
       if (!read?.ok) { $("token-err").textContent = T().st.keyWrong; return; }
-      const admin = await fetch("/api/settings", { headers: auth }).catch(() => null);
-      store.set(admin?.ok ? "driftnet-token" : "driftnet-key", v);
+      if (!(await signIn(v))) store.set("driftnet-key", v);
       (then ?? load)();
     };
   }
@@ -1411,7 +1432,7 @@
       if (b.dataset.connect !== undefined) { if (isDrawer()) setMenu(false); return openConnect(); }
       if (b.dataset.safety !== undefined) { if (isDrawer()) setMenu(false); return openFamilySafety(); }
       if (b.dataset.login !== undefined) { if (isDrawer()) setMenu(false); return openLogin(); }
-      if (b.dataset.logout !== undefined) { store.set("driftnet-token", ""); return load(); }
+      if (b.dataset.logout !== undefined) return void signOut().then(() => load());
       if (b.dataset.new !== undefined) return openFolderDialog(null, b.dataset.new || null);
       if (b.dataset.split !== undefined) {
         split = !split;
@@ -2555,8 +2576,8 @@
         const data = await res?.json().catch(() => ({}));
         if (!res?.ok) { $("st-error").textContent = friendlyError(data?.error) ?? T().failed; return null; }
         serverSaved = true;
-        // The page keeps working with the password it just set (or forgets a removed one).
-        if ("DRIFTNET_TOKEN" in values) values.DRIFTNET_TOKEN ? store.set("driftnet-token", values.DRIFTNET_TOKEN.trim()) : store.set("driftnet-token", "");
+        // A new password ends every session: the page signs in again with it (or forgets a removed one).
+        if ("DRIFTNET_TOKEN" in values && !(values.DRIFTNET_TOKEN && await signIn(values.DRIFTNET_TOKEN.trim()))) store.set("driftnet-token", "");
       }
     }
     return { serverSaved, chats: serverSaved && Object.keys(values ?? {}).some((k) => serverSettings.settings.find((x) => x.key === k)?.group === "chats") };
@@ -3591,10 +3612,8 @@
     e.preventDefault();
     const pw = $("lg-pw").value.trim();
     if (!pw) return;
-    // Only the admin password opens the settings, so that is the check.
-    const res = await fetch("/api/settings", { headers: { authorization: `Bearer ${pw}` } }).catch(() => null);
-    if (!res?.ok) { $("lg-error").textContent = T().st.loginWrong; return; }
-    store.set("driftnet-token", pw);
+    // Only the admin password makes a session, so that is the check.
+    if (!(await signIn(pw))) { $("lg-error").textContent = T().st.loginWrong; return; }
     $("login-dlg").close();
     toast(T().st.unlocked);
     // Another dialog (a note being written) stays open: only refresh the page behind it.
@@ -5020,6 +5039,7 @@
     toast(T().st.pairOk);
   }
   claimPairing().finally(async () => {
+    await upgradeStoredPassword();
     await load();
     if (pendingShare && role === "admin") { const u = pendingShare; pendingShare = ""; openAdd(u); }
   });

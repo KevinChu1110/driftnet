@@ -28,5 +28,8 @@
 - **用 zip**（[建置產物](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml)，或 `pnpm build:extension` → `dist/driftnet-extension-<版本>.zip`）：解壓縮，開 `chrome://extensions` → 開發人員模式 → **載入未封裝項目** → 選解壓縮後的資料夾。
 - **用原始碼**：同上，選 `apps/chrome-extension`。
 
+未封裝的版本有自己的擴充功能 ID。沒設密碼的 driftnet 只信任商店版本，所以請在擴充功能的設定裡填 token，
+或把 `DRIFTNET_EXTENSION_ID` 設成 `chrome://extensions` 顯示的 ID（見[設定](settings.md)）。
+
 預設連 `http://localhost:8787`；用遠端伺服器的話，到擴充的設定填網址和 token。只有你按下時才讀取該分頁，內容只送到你自己的伺服器。
 見[隱私權政策](../../apps/chrome-extension/store/PRIVACY.md)。

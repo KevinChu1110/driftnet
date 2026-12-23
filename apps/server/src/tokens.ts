@@ -22,7 +22,7 @@ const create = z.object({
  * tokens. With no password set, only this machine may.
  */
 export function tokenRoute(store: Store, env: NodeJS.ProcessEnv, req: IncomingMessage, id: string | null, body?: unknown): Reply {
-  const allowed = sameOrigin(req) && (isAdmin(req, env, store) || isTrustedLocal(req)) && (isPassword(req, env) || isTrustedLocal(req));
+  const allowed = sameOrigin(req) && (isAdmin(req, env, store) || isTrustedLocal(req, env)) && (isPassword(req, env, store) || isTrustedLocal(req, env));
   if (!allowed || (!token(env) && !isLocal(req))) return { status: 403, body: { error: token(env) ? "unauthorized" : "set an admin password to manage agent tokens remotely" } };
   const method = req.method ?? "GET";
   if (method === "GET" && !id) return { status: 200, body: store.listAgentTokens() };
