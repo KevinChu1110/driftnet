@@ -201,7 +201,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 | [設定](docs/zh-TW/settings.md) | 所有設定、備份與還原 |
 | [放上網路](docs/zh-TW/online.md) | 密碼、公開網址、LINE webhook |
 | [架設 driftnet 雲端版](docs/zh-TW/cloud.md) | 給營運者：多帳號伺服器、設定與備份 |
-| [保持穩定的部分](docs/zh-TW/stability.md) | 1.x 承諾不會改壞的：你的資料、設定、MCP 工具、API、指令列 |
+| [保持穩定的部分](docs/zh-TW/stability.md) | 同一個主版本內承諾不會改壞的：你的資料、設定、MCP 工具、API、指令列 |
 | [參與開發](CONTRIBUTING.zh-TW.md) | 目錄結構、測試、發版、擴充 |
 
 ## 資料去哪裡
