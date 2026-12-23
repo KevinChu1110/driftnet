@@ -92,9 +92,9 @@ export function createHandler(opts: AppOptions): RequestHandler {
    * "admin", so without this check any page you visit could write into (and,
    * with open CORS, read) your catalogue.
    */
-  const authorized = (req: IncomingMessage) => !foreignOrigin(req, env) && (isAdmin(req, env, dn.store) || isTrustedLocal(req));
+  const authorized = (req: IncomingMessage) => !foreignOrigin(req, env) && (isAdmin(req, env, dn.store) || isTrustedLocal(req, env));
   /** Authorized, and by the admin password (or this machine) rather than an agent token: a leaked token must not mint tokens or change settings. */
-  const authorizedAsPassword = (req: IncomingMessage) => authorized(req) && (isPassword(req, env) || isTrustedLocal(req));
+  const authorizedAsPassword = (req: IncomingMessage) => authorized(req) && (isPassword(req, env, dn.store) || isTrustedLocal(req, env));
   /** No password yet: only this machine itself, never something a tunnel or proxy forwarded. */
   const passwordOk = (req: IncomingMessage) => authorizedAsPassword(req) && (!!token(env) || isLocal(req));
   const settingsShape = (req: IncomingMessage) => {
@@ -120,7 +120,11 @@ export function createHandler(opts: AppOptions): RequestHandler {
     return !!m && cardSigOk(dn.store, Number(m[1]), sig);
   }
   const readOk = (req: IncomingMessage, path: string, url: URL) =>
-    canRead(req, env, dn.store) || isTrustedLocal(req) || signedMedia(path, url.searchParams.get("s")) || signedPack(path, url.searchParams.get("s")) || signedCard(path, url.searchParams.get("s"));
+    canRead(req, env, dn.store) ||
+    isTrustedLocal(req, env) ||
+    signedMedia(path, url.searchParams.get("s")) ||
+    signedPack(path, url.searchParams.get("s")) ||
+    signedCard(path, url.searchParams.get("s"));
 
   /**
    * Guessing passwords: after 20 refused attempts that carried a password or key,

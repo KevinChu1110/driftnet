@@ -1,5 +1,7 @@
 export default {
   safety: {
+    cardText: "也检查了这张卡片保存的标题与摘要中的成人内容字词。",
+    adultReview: "成人内容：可能有，请见下方信号",
     title: "分享前检查链接",
     help: "仅在此浏览器检查网址，不会打开网页、追踪重定向、检查图片或比对封锁清单。无法判断链接是否安全。",
     url: "链接",
@@ -415,6 +417,12 @@ export default {
     tabAi: "AI",
     tabChats: "聊天",
     chatsIntro: "粘贴机器人令牌并点击保存：driftnet 会立即连接，无需重启。之后直接给机器人发链接即可。",
+    chatOpen: {
+      telegram: (l) => `对所有人开放：任何找到这个机器人的人都能把链接加进你的清单。要限制，请在“高级”中填写“${l}”。`,
+      discord: (l) => `机器人能读取的每个频道都开放：频道里的任何人都能添加链接。要限制，请在“高级”中填写“${l}”。`,
+      slack: () => "这个 Slack 工作区里能给机器人发消息的人都能添加链接，没有可以限制的名单。",
+      line: () => "添加这个 LINE 机器人为好友的人，以及它所在的每个群组，都能添加链接，没有可以限制的名单。",
+    },
     chatsAdvanced: "高级",
     chatsAdvancedHelp: "限制机器人仅在特定聊天室或频道生效，以及不使用 Socket Mode 的 Slack。",
     chatState: {

@@ -32,6 +32,16 @@ Wrong passwords are counted per address (20, then a 15-minute wait). Set `DRIFTN
 (see [Putting it online](online.md)). Tokens are stored as sha256 only. A pairing code or OAuth sign-in
 creates an ordinary token you can revoke in Settings.
 
+The web page does not keep the admin password. Signing in swaps it for a session that the browser stores
+instead; it opens what the password opens, lasts 30 days from its last use, and ends when you sign out or
+the password changes. Script running in the page could still read a session, so it limits what a stolen
+value is worth rather than making theft impossible.
+
+Requests from this machine itself count as the owner, with or without a password: anyone who can use your
+account can read `~/.driftnet/.env` anyway. Other accounts on the same computer can also reach the loopback
+port, so on a shared computer set `DRIFTNET_LOCAL_TRUST=off` (with a password). Without a password, the only
+browser extension trusted is the Chrome Web Store build (see `DRIFTNET_EXTENSION_ID` in [Settings](settings.md)).
+
 ## Local files
 
 The default `~/.driftnet` directory is restricted to the current user
@@ -44,8 +54,10 @@ parent directories private too.
 
 ## Family-safety signals (core API only)
 
-The pre-share check examines only the URL in the browser; it does not fetch
-pages, follow redirects, inspect images or consult a blocklist. The core
+The pre-share check runs in the browser. It examines the URL and, when opened
+from a card, that card's saved title and summary for a few adult-content
+phrases; it does not fetch pages, follow redirects, inspect images or consult
+a blocklist. The core
 `checkFamilySafety` API can also inspect supplied text and caller-provided
 domain lists. Lists are not authenticated or bundled, and expired lists are
 not used. Signals request review, while no signals means **unknown**, not

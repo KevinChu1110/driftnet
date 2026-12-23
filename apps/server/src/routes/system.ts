@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { LOCALES, resolveLocale, type Locale } from "@driftnet/core";
-import { actorOf, canRead, isLocal, isShareOwner, role, shareBase, shareLinks, token } from "../access.ts";
+import { actorOf, canRead, isLocal, isShareOwner, localTrust, role, shareBase, shareLinks, token } from "../access.ts";
 import { handleChatText } from "../adapters/handle.ts";
 import { handleLine } from "../adapters/line.ts";
 import { handleSlack } from "../adapters/slack.ts";
@@ -138,7 +138,7 @@ export const routes: Route[] = [
         categories,
         setup,
         role: role(req, env, dn.store),
-        local: isLocal(req),
+        local: isLocal(req) && localTrust(env),
         passwordSet: !!token(env),
         port,
         summaries: dn.engines.summarizer !== "off",

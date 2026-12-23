@@ -1,5 +1,7 @@
 export default {
   safety: {
+    cardText: "También se comprobó si el título y el resumen guardados de esta tarjeta contienen términos de contenido adulto.",
+    adultReview: "Contenido adulto: posible; revisa las señales de abajo",
     title: "Comprobar enlace antes de compartir",
     help: "Solo comprueba la URL en este navegador. No abre la página, sigue redirecciones, analiza imágenes ni consulta listas de bloqueo. No puede determinar si el enlace es seguro.",
     url: "Enlace",
@@ -415,6 +417,12 @@ export default {
     tabAi: "IA",
     tabChats: "Chats",
     chatsIntro: "Pega el token del bot y pulsa Guardar: driftnet se conecta al instante sin reiniciar.",
+    chatOpen: {
+      telegram: (l) => `Abierto a cualquiera: quien encuentre este bot puede añadir enlaces a tu catálogo. Para limitarlo, rellena «${l}» en Avanzado.`,
+      discord: (l) => `Abierto en todos los canales que el bot puede leer: cualquiera allí puede añadir enlaces. Para limitarlo, rellena «${l}» en Avanzado.`,
+      slack: () => "Cualquiera en este espacio de Slack que pueda escribir al bot puede añadir enlaces. No hay lista para limitarlo.",
+      line: () => "Cualquiera que añada este bot de LINE, y cada grupo en el que esté, puede añadir enlaces. No hay lista para limitarlo.",
+    },
     chatsAdvanced: "Avanzado",
     chatsAdvancedHelp: "Limitar bots a ciertos chats o canales, y Slack sin Socket Mode.",
     chatState: {

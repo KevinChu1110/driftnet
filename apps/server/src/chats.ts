@@ -14,6 +14,17 @@ export interface ChatStatus {
   state: "off" | "starting" | "connected" | "webhook" | "error";
   error?: string;
   name?: string;
+  /**
+   * Running with nothing narrowing who may use it: no Telegram chat list, no Discord channel list.
+   * Slack and LINE have no list at all (a workspace member, or anyone who adds the bot), so they are always open.
+   */
+  open?: boolean;
+}
+
+/** Whether a running bot takes links from anyone who can reach it (read live: the lists apply without a restart). */
+export function chatOpen(p: ChatPlatform, env: NodeJS.ProcessEnv): boolean {
+  const listed = (key: string) => (env[key] ?? "").split(",").some((x) => x.trim());
+  return p === "telegram" ? !listed("DRIFTNET_TELEGRAM_CHATS") : p === "discord" ? !listed("DISCORD_CHANNELS") : true;
 }
 
 /** What an adapter calls to say how it is doing. */
@@ -77,7 +88,13 @@ export class ChatManager {
   }
 
   status(): Record<ChatPlatform, ChatStatus> {
-    return Object.fromEntries(CHAT_PLATFORMS.map((p) => [p, { ...(this.running.get(p)?.status ?? { state: "off" }) }])) as Record<ChatPlatform, ChatStatus>;
+    return Object.fromEntries(
+      CHAT_PLATFORMS.map((p) => {
+        const status: ChatStatus = { ...(this.running.get(p)?.status ?? { state: "off" }) };
+        if (status.state !== "off" && status.state !== "error" && chatOpen(p, this.env)) status.open = true;
+        return [p, status];
+      }),
+    ) as Record<ChatPlatform, ChatStatus>;
   }
 
   stopAll(): void {

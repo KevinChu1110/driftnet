@@ -75,8 +75,8 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_AGENT` | `local` | Agent name recorded by the stdio MCP server |
 | `TYPESAFE_ENDPOINT` | TypeSafe API | Jev endpoint override |
 | `TELEGRAM_BOT_TOKEN` · `DISCORD_BOT_TOKEN` | — | Chat platforms |
-| `DRIFTNET_TELEGRAM_CHATS` | — | Comma-separated chat ids the Telegram bot answers. Unset: any chat (each new one is logged with its id) |
-| `DISCORD_CHANNELS` | — | Comma-separated channel ids driftnet listens to. Use it when the bot token is shared with another bot |
+| `DRIFTNET_TELEGRAM_CHATS` | — | Comma-separated chat ids the Telegram bot answers. Unset: any chat, so anyone who finds the bot can add links (each new chat is logged with its id; ⚙ Settings › Chats shows a notice while a bot is open like this) |
+| `DISCORD_CHANNELS` | — | Comma-separated channel ids driftnet listens to. Unset: every channel the bot can read. Use it to limit who can add links, or when the bot token is shared with another bot. Slack and LINE have no such list |
 | `SLACK_APP_TOKEN` · `SLACK_BOT_TOKEN` · `SLACK_SIGNING_SECRET` | — | Slack (Socket Mode, or webhook) |
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |
 
@@ -84,7 +84,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 `POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack` (`?s=` signed link) · `GET /api/folders/:id/pack-link` · `POST /api/ingest` ·
 `POST /api/chat` · `POST /api/digest/send` (`{"dryRun": true}` shows the text) · `POST /api/pending` · `POST /api/items/:id/enrich` · `GET /api/stats` ·
 `PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id` (trashed only) · `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export` (`?format=vault`) · `POST /api/import` (`{content}` or `{url}` of a pack) · `GET /api/import/:job` ·
-`GET|PUT /api/settings` (this machine, or with the token) · `GET /api/backup` (`?secrets=1` plus the password again in `X-Driftnet-Confirm`) · `POST /api/backup/restore` (a zip body; both admin password only) · `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]` (revoke, or remove a revoked one; admin password only) · `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
+`GET|PUT /api/settings` (this machine, or with the token) · `GET /api/backup` (`?secrets=1` plus the password again in `X-Driftnet-Confirm`) · `POST /api/backup/restore` (a zip body; both admin password only) · `POST|DELETE /api/session` (the page's sign-in: the password makes a session, `DELETE` ends it) · `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]` (revoke, or remove a revoked one; admin password only) · `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
 
 </details>
 
@@ -96,6 +96,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 
 | Variable | Purpose |
 |---|---|
-| `DRIFTNET_EXTENSION_ID` | Accept the `chrome-extension://` origin of this one extension only (default: any extension on this machine may call a local driftnet with no password set). |
+| `DRIFTNET_EXTENSION_ID` | Which Chrome extension may call a local driftnet that has no password. Default: only the Chrome Web Store build. Set the id shown on `chrome://extensions` for an unpacked build, or `any` for every extension on this machine. When set to an id, other extensions are refused even with a password or token. |
+| `DRIFTNET_LOCAL_TRUST` | `off` stops requests from this machine counting as the owner: the page, the extension and scripts all need the password or a token (for a computer other people also use). Needs `DRIFTNET_TOKEN`. Default `on`. |
 | `DRIFTNET_TRUST_PROXY` | `cloudflare` believes `CF-Connecting-IP`; `none` counts the socket peer only; unset reads the last `X-Forwarded-For` entry from a local proxy. |
 | `DRIFTNET_OAUTH` / `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST` | Remote MCP sign-in; see [Putting it online](online.md). |

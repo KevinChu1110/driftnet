@@ -318,6 +318,7 @@
   .chat-st[data-state="connected"]::before, .chat-st[data-state="webhook"]::before { background: var(--ok); }
   .chat-st[data-state="error"] { color: var(--danger); } .chat-st[data-state="error"]::before { background: var(--danger); }
   .chat-st[data-state="starting"]::before { background: var(--accent); }
+  .chat-open { font-size: 13px; margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
   .chat-help { display: block; color: var(--muted); margin: 0 0 8px; } .chat-help a { color: var(--accent); }
   .set-row { overflow-wrap: anywhere; }
   #st-body:not(.show-env) .envname { display: none; }
@@ -880,7 +881,7 @@
       sharesBtn: "Shares", sharesTitle: "Share timeline", sharesNone: "No shares recorded.", sharesErr: "Could not load share timeline. The owner password is required.",
       toolkitTitle: "Task toolkit", toolkitHelp: "Propose a toolkit from up to 200 recent cards. Your task and card summaries are sent to your configured model; nothing is installed or run. Check its suggestions.", toolkitTask: "What do you want to do?", toolkitBuild: "Suggest tools", toolkitEmpty: "No matching tools were suggested.", toolkitFailed: "Could not build a toolkit. Check your model settings.", toolkitLimit: "Limitations",
       factTitle: "Check a claim", factHelp: "Choose a source yourself and verify it is official. The claim and a limited excerpt are sent to your configured model. Its interpretation may be wrong; check the source.", factClaim: "Claim", factSource: "Source URL", factRun: "Compare", factFailed: "Could not check the source. Check the URL and model settings.", factVerdicts: { supported: "Possibly supported", contradicted: "Possibly contradicted", unknown: "Not established" },
-      safety: { title: "Check a link before sharing", help: "Checks the URL in this browser only. It does not open the page, follow redirects, inspect images or check a blocklist. It cannot determine whether a link is safe.", url: "Link", run: "Check URL", copy: "Copy link", copied: "Copied", copyFailed: "Could not copy the link.", invalid: "Enter an absolute http or https URL.", failed: "Could not load the local checker.", host: "Destination host", adult: "Adult content: unknown", unknown: "No URL warning found — safety is unknown.", review: "Review these URL signals:", reasons: { adult_domain: "On the supplied adult-domain list", adult_phrase: "Adult-content phrase", scam_domain: "On the supplied scam-domain list", url_credentials: "The URL contains credentials", unencrypted_http: "The URL uses unencrypted HTTP", ip_address: "The destination is an IP address", internationalized_domain: "The destination uses an internationalized domain", shortened_url: "A shortened URL hides the final destination" } },
+      safety: { cardText: "Also checked this card’s saved title and summary for adult-content wording.", adultReview: "Adult content: possible — see the signals below", title: "Check a link before sharing", help: "Checks the URL in this browser only. It does not open the page, follow redirects, inspect images or check a blocklist. It cannot determine whether a link is safe.", url: "Link", run: "Check URL", copy: "Copy link", copied: "Copied", copyFailed: "Could not copy the link.", invalid: "Enter an absolute http or https URL.", failed: "Could not load the local checker.", host: "Destination host", adult: "Adult content: unknown", unknown: "No URL warning found — safety is unknown.", review: "Review these URL signals:", reasons: { adult_domain: "On the supplied adult-domain list", adult_phrase: "Adult-content phrase", scam_domain: "On the supplied scam-domain list", url_credentials: "The URL contains credentials", unencrypted_http: "The URL uses unencrypted HTTP", ip_address: "The destination is an IP address", internationalized_domain: "The destination uses an internationalized domain", shortened_url: "A shortened URL hides the final destination" } },
       releaseTitle: "GitHub releases", releaseOn: "Track releases", releaseOff: "Stop tracking", releaseHelp: "Checks stable releases periodically. The first check establishes a baseline; later updates appear here and can notify subscribed devices.", releaseUnsupported: "This card has no GitHub repository.", releasePending: "Waiting for the first check.", releaseNone: "No new releases since tracking began.", releaseError: "Last check failed", releaseChecked: "Last checked", releaseFailed: "Could not update release tracking.",
       sourceHelp: "Link cards about the same thing by card number to view their shares together. The original cards and their data stay separate; links can be removed.", sourceNumber: "Other card number", sourceAdd: "Link card", sourceRemove: "Unlink", sourceConfirm: "Link card #{id} as another source for this card?", sourceFailed: "Could not change source links. Check the card number and group size.",
       histField: { note: "Note", summary: "Summary", title: "Title", folder: "Folder", favorite: "Star", trashed: "Trash" }, histEmptyVal: "(empty)", histStarOn: "starred", histStarOff: "not starred", histInTrash: "in the trash", histOutTrash: "not in the trash",
@@ -938,6 +939,10 @@
         savedServer: "Saved — already in effect", chat: "Chat replies", webhook: "Outgoing webhook", digest: "Scheduled digest", feed: "Feed (RSS)", genCopied: "New password generated and copied — press Save to keep it",
         tabGeneral: "General", tabAccess: "Access", tabAi: "AI", tabChats: "Chats",
         chatsIntro: "Paste a bot's token and press Save: driftnet connects right away, no restart. Then send the bot a link.",
+        chatOpen: { telegram: (l) => `Open to anyone: whoever finds this bot can add links to your catalogue. To limit it, fill in “${l}” under Advanced.`,
+          discord: (l) => `Open in every channel the bot can read: anyone there can add links. To limit it, fill in “${l}” under Advanced.`,
+          slack: () => "Anyone in this Slack workspace who can message the bot can add links. There is no list to limit it.",
+          line: () => "Anyone who adds this LINE bot, and every group it is in, can add links. There is no list to limit it." },
         chatsAdvanced: "Advanced", chatsAdvancedHelp: "Limit the bots to some chats or channels, and Slack without Socket Mode (needs a public URL).",
         chatState: { off: "Not connected — paste a token below", starting: "Connecting…", connected: (n) => n ? `Connected as ${n}` : "Connected",
           webhook: (url) => `Ready — messages arrive at ${url}`, error: (e) => `Problem: ${e}`, needs: (f) => `Also needs: ${f}`, publicUrl: "your public URL" },
@@ -1192,6 +1197,28 @@
     return res.json();
   }
 
+  /**
+   * Swap the admin password for a session and keep only the session: the password itself is never stored here.
+   * False when it isn't the admin password (a share key, a wrong guess) or the server can't be reached.
+   */
+  async function signIn(password) {
+    const res = await fetch("/api/session", { method: "POST", body: "{}", headers: { "content-type": "application/json", authorization: `Bearer ${password}` } }).catch(() => null);
+    const made = res?.ok ? await res.json().catch(() => null) : null;
+    if (!made?.token) return false;
+    store.set("driftnet-token", made.token);
+    return true;
+  }
+  /** A password an older driftnet page left in this browser: replace it with a session. Device tokens (dn_) stay. */
+  async function upgradeStoredPassword() {
+    const kept = store.get("driftnet-token");
+    if (kept && !/^dns?_[\w-]{32}$/.test(kept)) await signIn(kept);
+  }
+  async function signOut() {
+    const kept = store.get("driftnet-token");
+    store.set("driftnet-token", "");
+    if (kept?.startsWith("dns_")) await fetch("/api/session", { method: "DELETE", body: "{}", headers: { "content-type": "application/json", authorization: `Bearer ${kept}` } }).catch(() => null);
+  }
+
   /** driftnet cloud: where the owner signs in (there is no admin password to type). */
   const hostedSignIn = document.querySelector('meta[name="driftnet-sign-in"]')?.content || "";
   function askToken(then) {
@@ -1216,8 +1243,7 @@
       const auth = { authorization: `Bearer ${v}` };
       const read = await fetch("/api/stats", { headers: auth }).catch(() => null);
       if (!read?.ok) { $("token-err").textContent = T().st.keyWrong; return; }
-      const admin = await fetch("/api/settings", { headers: auth }).catch(() => null);
-      store.set(admin?.ok ? "driftnet-token" : "driftnet-key", v);
+      if (!(await signIn(v))) store.set("driftnet-key", v);
       (then ?? load)();
     };
   }
@@ -1411,7 +1437,7 @@
       if (b.dataset.connect !== undefined) { if (isDrawer()) setMenu(false); return openConnect(); }
       if (b.dataset.safety !== undefined) { if (isDrawer()) setMenu(false); return openFamilySafety(); }
       if (b.dataset.login !== undefined) { if (isDrawer()) setMenu(false); return openLogin(); }
-      if (b.dataset.logout !== undefined) { store.set("driftnet-token", ""); return load(); }
+      if (b.dataset.logout !== undefined) return void signOut().then(() => load());
       if (b.dataset.new !== undefined) return openFolderDialog(null, b.dataset.new || null);
       if (b.dataset.split !== undefined) {
         split = !split;
@@ -1909,13 +1935,16 @@
     if (c.state === "webhook") return cs.webhook(`${(serverSettings?.access?.publicUrl ?? cs.publicUrl).replace(/\/$/, "")}/webhooks/${p}`);
     return cs[c.state] ?? "";
   }
+  /** A running bot that anyone can use: say so, and name the setting that narrows it where there is one. */
+  const chatOpenText = (p) => T().st.chatOpen[p](T().st.labels[{ telegram: "DRIFTNET_TELEGRAM_CHATS", discord: "DISCORD_CHANNELS" }[p]]?.[0] ?? "");
   function chatsPanel(sv, field) {
     const st = T().st, byKey = (k) => sv.settings.find((x) => x.key === k);
     const rows = (keys) => keys.map(byKey).filter(Boolean).map(field).join("");
     const sections = Object.entries(CHAT_FIELDS).map(([p, keys]) => {
       const [help, links] = st.chatHelp[p];
       const c = sv.chats?.[p];
-      const status = c ? `<p class="chat-st" data-chat-status="${p}" data-state="${esc(c.state)}" role="status">${esc(chatStatusText(p, c))}</p>` : "";
+      const status = c ? `<p class="chat-st" data-chat-status="${p}" data-state="${esc(c.state)}" role="status">${esc(chatStatusText(p, c))}</p>
+        <p class="chat-open" data-chat-open="${p}" ${c.open ? "" : "hidden"}>${esc(chatOpenText(p))}</p>` : "";
       return `<fieldset class="set-group" id="chat-${p}"><legend>${esc(CHAT_NAMES[p])}</legend>${status}
         <small class="chat-help">${esc(help)} ${links.map(([u, l]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a>`).join(" · ")}</small>${rows(keys)}</fieldset>`;
     }).join("");
@@ -1939,6 +1968,7 @@
           el.dataset.state = c.state;
           el.textContent = chatStatusText(el.dataset.chatStatus, c);
         }
+        for (const el of $("st-body").querySelectorAll("[data-chat-open]")) el.hidden = !r.chats[el.dataset.chatOpen]?.open;
       }
       chatPoll = setTimeout(tick, 2000);
     };
@@ -2555,8 +2585,8 @@
         const data = await res?.json().catch(() => ({}));
         if (!res?.ok) { $("st-error").textContent = friendlyError(data?.error) ?? T().failed; return null; }
         serverSaved = true;
-        // The page keeps working with the password it just set (or forgets a removed one).
-        if ("DRIFTNET_TOKEN" in values) values.DRIFTNET_TOKEN ? store.set("driftnet-token", values.DRIFTNET_TOKEN.trim()) : store.set("driftnet-token", "");
+        // A new password ends every session: the page signs in again with it (or forgets a removed one).
+        if ("DRIFTNET_TOKEN" in values && !(values.DRIFTNET_TOKEN && await signIn(values.DRIFTNET_TOKEN.trim()))) store.set("driftnet-token", "");
       }
     }
     return { serverSaved, chats: serverSaved && Object.keys(values ?? {}).some((k) => serverSettings.settings.find((x) => x.key === k)?.group === "chats") };
@@ -3395,7 +3425,7 @@
       return;
     }
     if (!item) return;
-    if (act1 === "safety") return openFamilySafety(item.summary?.primaryUrl || item.url);
+    if (act1 === "safety") return openFamilySafety(item.summary?.primaryUrl || item.url, { title: [item.title, item.summary?.name].filter(Boolean).join("\n"), description: item.summary?.oneLiner ?? "" });
     if (act1 === "list") {
       keepHash = true; mdlDlg.close();
       Object.assign(state, { view: "all", category: "", kind: "" });
@@ -3591,10 +3621,8 @@
     e.preventDefault();
     const pw = $("lg-pw").value.trim();
     if (!pw) return;
-    // Only the admin password opens the settings, so that is the check.
-    const res = await fetch("/api/settings", { headers: { authorization: `Bearer ${pw}` } }).catch(() => null);
-    if (!res?.ok) { $("lg-error").textContent = T().st.loginWrong; return; }
-    store.set("driftnet-token", pw);
+    // Only the admin password makes a session, so that is the check.
+    if (!(await signIn(pw))) { $("lg-error").textContent = T().st.loginWrong; return; }
     $("login-dlg").close();
     toast(T().st.unlocked);
     // Another dialog (a note being written) stays open: only refresh the page behind it.
@@ -3894,7 +3922,8 @@
   }
   $("add-btn").onclick = () => openAdd();
   $("settings-btn").onclick = () => openSettings();
-  let safetyCheckedUrl = "", safetyGeneration = 0;
+  // safetyCard: the card the dialog was opened from. Its saved text is checked only while the link is still that card's.
+  let safetyCheckedUrl = "", safetyGeneration = 0, safetyCard = null;
   function resetSafety() {
     safetyGeneration++;
     safetyCheckedUrl = "";
@@ -3902,7 +3931,8 @@
     $("safety-error").textContent = "";
     $("safety-result").textContent = "";
   }
-  function openFamilySafety(url = "") {
+  function openFamilySafety(url = "", text = null) {
+    safetyCard = text ? { url, ...text } : null;
     const t = T().safety;
     $("safety-title").textContent = t.title; $("safety-help").textContent = t.help;
     $("safety-url-label").textContent = t.url; $("safety-close").textContent = T().close;
@@ -3926,10 +3956,11 @@
     $("safety-submit").disabled = true;
     try {
       const { checkFamilySafety } = await import("/family-safety.js");
-      const result = checkFamilySafety({ url: raw });
+      const card = safetyCard?.url === raw ? safetyCard : null;
+      const result = checkFamilySafety({ url: raw, ...(card ? { title: card.title, description: card.description } : {}) });
       if (generation !== safetyGeneration || !$("safety-dlg").open) return;
       const t = T().safety, signals = [...result.adult.signals, ...result.scam.signals];
-      $("safety-result").innerHTML = `<p>${esc(t.host)}: <strong>${esc(url.hostname)}</strong></p><p>${esc(t.adult)}</p>` +
+      $("safety-result").innerHTML = `<p>${esc(t.host)}: <strong>${esc(url.hostname)}</strong></p><p>${esc(result.adult.signals.length ? t.adultReview : t.adult)}</p>${card ? `<p class="hint">${esc(t.cardText)}</p>` : ""}` +
         (signals.length ? `<p>${esc(t.review)}</p><ul>${signals.map((signal) => `<li>${esc(t.reasons[signal])}</li>`).join("")}</ul>` : `<p>${esc(t.unknown)}</p>`);
       safetyCheckedUrl = raw;
       $("safety-copy").hidden = false;
@@ -5020,6 +5051,7 @@
     toast(T().st.pairOk);
   }
   claimPairing().finally(async () => {
+    await upgradeStoredPassword();
     await load();
     if (pendingShare && role === "admin") { const u = pendingShare; pendingShare = ""; openAdd(u); }
   });

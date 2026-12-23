@@ -29,6 +29,10 @@ fetch on the side; if a site's markup changes it falls back to the generic reade
 - **From the zip** (a [release build](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml), or `pnpm build:extension` → `dist/driftnet-extension-<version>.zip`): unzip it, open `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick the unzipped folder.
 - **From the source**: the same, picking `apps/chrome-extension`.
 
+An unpacked build has its own extension id. A driftnet with no password trusts only the Web Store build, so
+either put a token in the extension's settings, or set `DRIFTNET_EXTENSION_ID` to the id shown on
+`chrome://extensions` (see [Settings](settings.md)).
+
 It talks to `http://localhost:8787`; for a remote server, set the URL and token in its settings. It
 reads a tab only when you click, and sends only to your own server. See the
 [privacy policy](../apps/chrome-extension/store/PRIVACY.md).

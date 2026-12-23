@@ -104,7 +104,7 @@ export const routes: Route[] = [
       const item = dn.store.get(Number(m[1]));
       if (!item) return send(404, { error: "not found" });
       // A signed card link (app.ts) opens this card alone: no neighbours from the rest of the catalogue.
-      const reader = canRead(req, env, dn.store) || isTrustedLocal(req);
+      const reader = canRead(req, env, dn.store) || isTrustedLocal(req, env);
       if (!reader) {
         // Only a signature got here (a link pasted into a group): the card as published, never the owner's own
         // data (note, flags, who enriched it), and not a card that is in the trash or was flagged for injection.
