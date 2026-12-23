@@ -12,7 +12,8 @@ import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, rend
  * "what's new" to find upgrades for itself, save links, and vote — votes from
  * agents feed the same reputation that keeps junk out.
  */
-export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean } = {}): McpServer {
+export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean; env?: NodeJS.ProcessEnv } = {}): McpServer {
+  const env = opts.env ?? process.env; // the catalogue's own settings, where one server keeps several
   let profileSent = false; // the reader profile goes out once per agent session
   const includeShareNotes = !opts.readOnly && opts.includeShareNotes !== false;
   const mcp = new McpServer(
@@ -181,7 +182,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       if (!clean) return fail("Not saved: not a public http(s) URL.");
       try {
         const r = await dn.pipeline.ingest(clean, { platform: "mcp", chatId: agentName, ...(note?.trim() ? { note: note.trim() } : {}) });
-        return itemsResult(dn, [r.item], undefined, undefined, r.item.pending ? pendingNote(r.item.id) : "");
+        return itemsResult(dn, [r.item], undefined, undefined, r.item.pending ? pendingNote(r.item.id, env) : "");
       } catch (err) {
         if (err instanceof BlockedUrl) return fail(`Not saved: ${err.message}`);
         throw err;
@@ -209,7 +210,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
     async ({ limit }) => {
       const items = dn.store.claimPending(`agent:${agentName}`, limit ?? 5, 30, opts.actor);
       const rows = items.map((i) => leaseRow(dn, i, includeShareNotes));
-      const brief = agentBrief(dn, rows.length, process.env, !profileSent);
+      const brief = agentBrief(dn, rows.length, env, !profileSent);
       if (rows.length) profileSent = true;
       return { content: [{ type: "text" as const, text: `${brief}\n\n${JSON.stringify(rows, null, 1)}` }], structuredContent: { brief, items: rows } };
     },
@@ -221,7 +222,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       title: "Store a summary for a pending item",
       description:
         "Store the summary you wrote for a pending item (no summary yet) after reading its page yourself; this takes it off the queue and ends any lease. " +
-        "When working the queue, take items with driftnet_lease_items first, so two agents never do the same one; a card driftnet_save_link just returned as pending needs no lease. " +
+        "When working the queue, take items with driftnet_lease_items first, so two agents never do the same one; a card you just added with driftnet_save_link needs no lease. " +
         "It saves your text without re-fetching the item, and fails if the item is already summarised, skipped or blocked. For a new URL use driftnet_save_link; to re-fetch and redo an existing card with the configured model use driftnet_refresh_item. " +
         "Write every text field in the language and at the depth the lease brief or driftnet_save_link gives; only name stays untranslated. " +
         "Report what the page says and leave out the rest: null for demo, why or try_it you could not find, and no primary_url you did not see. " +
@@ -720,10 +721,10 @@ function pageUrl(dn: Driftnet, id: number): string | null {
 }
 
 /** What driftnet_save_link adds for a card in the queue; language and depth are the lease brief's. */
-function pendingNote(id: number): string {
+function pendingNote(id: number, env: NodeJS.ProcessEnv): string {
   return (
     "No summary yet: this card waits for a model or an agent; if you have read the page yourself, you can write it with " +
-    `driftnet_enrich_item and id ${id} (in ${process.env.DRIFTNET_LANGUAGE || "English"}, ${summaryDepth()} depth, only what the page says).\n\n`
+    `driftnet_enrich_item and id ${id} (in ${env.DRIFTNET_LANGUAGE || "English"}, ${summaryDepth(env)} depth, only what the page says).\n\n`
   );
 }
 

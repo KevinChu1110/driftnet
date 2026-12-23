@@ -49,6 +49,21 @@ test("brief: an MCP session gets the profile with its first lease that has items
   }
 });
 
+test("brief: a catalogue with its own settings (several on one server) gets its own language and depth, not the process's", async () => {
+  const dn = boot();
+  pend(dn, 1);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(dn, "t", { env: { DRIFTNET_LANGUAGE: "Traditional Chinese", DRIFTNET_SUMMARY_DEPTH: "detailed" } }).connect(a);
+  const client = new Client({ name: "t", version: "0" });
+  await client.connect(b);
+  const call = async (name: string, args: Record<string, unknown>) => ((await client.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]!.text;
+  const url = dn.store.list({ limit: 1 })[0]!.url;
+  assert.match(await call("driftnet_save_link", { url }), /in Traditional Chinese, detailed depth/);
+  const brief = await call("driftnet_lease_items", { limit: 1 });
+  assert.match(brief, /try_it in Traditional Chinese/);
+  assert.match(brief, /Summary depth: detailed/);
+});
+
 test("lease rows: a video driftnet could not read carries one short hint; ordinary rows have none", async () => {
   const dn = boot();
   const add = (url: string, flags: string[]) => dn.store.upsert({ url, aliases: [], title: "t", judgement, summary: null, flags, source: "s" });

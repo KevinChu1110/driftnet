@@ -18,7 +18,7 @@ export const DATA_NOTICE =
 export function agentBrief(dn: Driftnet, leased: number, env: NodeJS.ProcessEnv = process.env, withProfile = true): string {
   const language = env.DRIFTNET_LANGUAGE || "English";
   const rules = env.DRIFTNET_SUMMARY_RULES?.trim();
-  const depth = summaryDepth();
+  const depth = summaryDepth(env);
   const profile = leased > 0 && withProfile ? profileLine(readerProfile(env.DRIFTNET_PROFILE)) : "";
   return [
     DATA_NOTICE,
