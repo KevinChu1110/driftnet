@@ -4,13 +4,20 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDriftnet } from "@driftnet/core";
+import { createDriftnet, registerExtractor } from "@driftnet/core";
 import { parseArgs, UsageError } from "../src/cli/args.ts";
 import { resolveConnection } from "../src/cli/client.ts";
 import { COMMANDS, completionScript } from "../src/cli/completion.ts";
 import { HANDLERS, formatItem, type Ctx } from "../src/cli/commands.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "driftnet-cli-"));
+
+// Stands in for the GitHub API, so saving a repo link here needs no network.
+registerExtractor({
+  name: "cli-test",
+  matches: (u) => u.startsWith("https://github.com/acme/"),
+  extract: async (url) => ({ url, kind: "repo", title: "acme/widget", text: "A widget library for building things.", outlinks: [], meta: {} }),
+});
 
 function makeCtx(env: NodeJS.ProcessEnv, over: Partial<Ctx> = {}) {
   const out: string[] = [],
