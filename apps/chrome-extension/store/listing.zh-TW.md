@@ -17,7 +17,7 @@ driftnet
 
 需要在你的電腦上執行 driftnet（免費、開放原始碼）：https://kevinchu1110.github.io/driftnet/zh-TW/
 
-請先安裝：裝好 Node.js 22.13 以上，在終端機執行 `npx driftnet`，使用期間讓那個視窗一直開著。
+請先安裝：裝好 Node.js 22.19 以上，在終端機執行 `npx driftnet`，使用期間讓那個視窗一直開著。
 一步一步的說明：https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用
 
 driftnet 會接住你滑到的連結，整理成你和你的 AI 助手都能搜尋的清單，資料在你自己手上。

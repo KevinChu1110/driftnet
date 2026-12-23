@@ -80,7 +80,7 @@ const jsonLd = (lang, url) =>
     image: `${BASE}assets/screenshot-${lang}.jpg`,
     applicationCategory: "UtilitiesApplication",
     operatingSystem: "macOS, Windows, Linux",
-    softwareRequirements: "Node.js 22.13 or newer",
+    softwareRequirements: "Node.js 22.19 or newer",
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     license: "https://opensource.org/licenses/MIT",

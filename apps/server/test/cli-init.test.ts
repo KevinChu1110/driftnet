@@ -338,6 +338,6 @@ test("install doc: copies agree and name every MCP tool", () => {
   assert.equal(tools.length, 16);
   for (const name of tools) assert.ok(txt.includes(name), `install doc mentions ${name}`);
   assert.ok(txt.split("\n").length <= 120);
-  assert.match(txt, /22\.13/);
+  assert.match(txt, /22\.19/);
   assert.match(txt, /init --yes/);
 });

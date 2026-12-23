@@ -37,8 +37,8 @@ writeFileSync(
   join(out, "dist/cli.mjs"),
   `#!/usr/bin/env node
 const [major, minor] = process.versions.node.split(".").map(Number);
-if (major < 22 || (major === 22 && minor < 13)) {
-  console.error(\`driftnet needs Node 22.13 or newer (you have \${process.versions.node}). Install it with nvm install 22 or from nodejs.org.\`);
+if (major < 22 || (major === 22 && minor < 19)) {
+  console.error(\`driftnet needs Node 22.19 or newer (you have \${process.versions.node}). Install it with nvm install 22 or from nodejs.org.\`);
   process.exit(1);
 }
 await import("./driftnet.mjs");

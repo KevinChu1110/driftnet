@@ -17,7 +17,7 @@ Productivity
 
 Needs driftnet running on your computer (free, open source): https://kevinchu1110.github.io/driftnet/
 
-Install it first: with Node.js 22.13 or newer, run `npx driftnet` in a terminal and keep that window
+Install it first: with Node.js 22.19 or newer, run `npx driftnet` in a terminal and keep that window
 open while you use it. Step by step: https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start
 
 driftnet catches the links you find while scrolling and turns them into a searchable catalogue

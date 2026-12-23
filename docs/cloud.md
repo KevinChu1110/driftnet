@@ -24,7 +24,7 @@ One process serves everything, so run exactly one instance: two would open the s
 
 ## Run it
 
-From source (Node 22.13 or newer, pnpm):
+From source (Node 22.19 or newer, pnpm):
 
 ```bash
 pnpm install
