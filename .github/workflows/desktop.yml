@@ -126,14 +126,15 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         shell: bash
         run: |
-          for i in $(seq 1 90); do
+          # release.yml creates it only once npm serves the version, which it gives 30 minutes. Up to 40 here.
+          for i in $(seq 1 120); do
             # On a 404 gh prints the error body to stdout, so only a number counts as an id.
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq 'select(.draft == false) | .id' 2>/dev/null || true)
             if [[ "$id" =~ ^[0-9]+$ ]]; then
               echo "id=$id" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            sleep 10
+            sleep 20
           done
           echo "Published release $RELEASE_TAG was not found" >&2
           exit 1
