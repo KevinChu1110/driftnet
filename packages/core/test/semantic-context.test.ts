@@ -117,3 +117,23 @@ test("embeddinggemma gets its own query and document prompts through Ollama; oth
   await ollamaEmbedder({ baseUrl: "http://127.0.0.1:11434", model: "bge-m3", fetch: f }).embed(["x"], "query");
   assert.deepEqual(seen, [["x"]]);
 });
+
+test("turning the prefix on is finished after a restart halfway", async () => {
+  const texts: string[] = [];
+  const store = new Store(":memory:");
+  for (let i = 0; i < 5; i++) add(store, `https://c.test/${i}`, `Kit ${i}`, "Drop-in login");
+  const first = new Semantic(store, { fetch: stub(texts) as never });
+  await first.configure(env({ DRIFTNET_EMBED_CONTEXT: "off" }));
+  await first.idle();
+  let n = 0;
+  const failing = async (url: string, init: RequestInit) => (++n > 1 ? new Response("busy", { status: 429 }) : stub(texts)(url, init));
+  const second = new Semantic(store, { fetch: failing as never, batch: 2 });
+  await second.configure(env());
+  await second.idle();
+  texts.length = 0;
+  const third = new Semantic(store, { fetch: stub(texts) as never });
+  await third.configure(env());
+  await third.idle();
+  assert.equal(texts.length, 3, "the ones not done yet, and only those");
+  assert.deepEqual(store.vectors.missing(9), []);
+});

@@ -524,3 +524,190 @@ test("hybrid and related still exclude trashed and flagged cards when they crowd
     live.slice(1).sort((a, b) => a - b),
   );
 });
+
+/** The running driftnet (writes vectors) and an agent's stdio server (only reads them) on one database file. */
+const twoProcesses = async (o: { readerModel?: string } = {}) => {
+  const path = join(mkdtempSync(join(tmpdir(), "driftnet-two-")), "d.db");
+  const writer = new Store(path);
+  const reader = new Store(path);
+  const calls = { writer: [] as { texts: string[]; kind: string }[], reader: [] as { texts: string[]; kind: string }[] };
+  const web = new Semantic(writer);
+  const agent = new Semantic(reader);
+  await agent.configure({ DRIFTNET_EMBED: "off" }, { queryOnly: true });
+  return { writer, reader, web, agent, calls, webEmbedder: fake({ calls: calls.writer }), agentEmbedder: fake({ calls: calls.reader, model: o.readerModel ?? "m1" }) };
+};
+
+test("query-only: searches with the other process's vectors, follows its changes, embeds only the query", async () => {
+  const { writer, reader, web, agent, calls, webEmbedder, agentEmbedder } = await twoProcesses();
+  const oauth = add(writer, "https://a.test/1", "Sign in helper", sum("OAuth kit", { oneLiner: "OAuth flows for apps" }));
+  agent.use(agentEmbedder);
+  assert.equal(await agent.queryVec("login"), null, "no vectors yet: keywords only, no call");
+  web.use(webEmbedder);
+  await web.idle();
+  assert.deepEqual(ids(reader, "login", await agent.queryVec("login")), [oauth.id]);
+  const sso = add(writer, "https://a.test/2", "SSO", sum("SSO box", { oneLiner: "sso signin" }));
+  await web.idle();
+  assert.deepEqual(ids(reader, "login", await agent.queryVec("login")).sort(), [oauth.id, sso.id], "a vector written later is used too");
+  assert.deepEqual(
+    agent.related(oauth.id).map((r) => r.id),
+    [sso.id],
+  );
+  assert.deepEqual(calls.reader, [{ texts: ["login"], kind: "query" }]);
+});
+
+test("query-only: a card saved or changed there gets its vector from the other process's sweep", async () => {
+  const { writer, reader, web, agent, calls, webEmbedder, agentEmbedder } = await twoProcesses();
+  const old = add(writer, "https://a.test/1", "Doc", sum("PDF converter", { oneLiner: "Convert PDF to Markdown" }));
+  web.use(webEmbedder);
+  await web.idle();
+  agent.use(agentEmbedder);
+  const fresh = add(reader, "https://a.test/2", "SSO", sum("SSO box", { oneLiner: "sso signin" }));
+  add(reader, "https://a.test/1", "Doc", sum("Login page", { oneLiner: "oauth login" }));
+  await agent.idle();
+  assert.equal(calls.reader.length, 0);
+  assert.ok(reader.vectors.vectorOf(old.id), "the old vector stays in use until it is replaced");
+  web.sweep();
+  await web.idle();
+  assert.deepEqual(ids(reader, "signin", await agent.queryVec("signin")).sort(), [old.id, fresh.id]);
+  const n = calls.writer.length;
+  web.sweep();
+  await web.idle();
+  assert.equal(calls.writer.length, n, "nothing left to embed");
+});
+
+test("query-only: another model than the stored one means keywords, and the stored vectors and recipe are left alone", async () => {
+  const { writer, reader, web, agent, webEmbedder, agentEmbedder } = await twoProcesses({ readerModel: "m2" });
+  add(writer, "https://a.test/1", "Sign in helper", sum("OAuth kit", { oneLiner: "OAuth flows" }));
+  web.use(webEmbedder);
+  await web.idle();
+  agent.use(agentEmbedder);
+  await agent.configure({ DRIFTNET_EMBED: "off", DRIFTNET_EMBED_CONTEXT: "on" });
+  agent.use(agentEmbedder);
+  assert.equal(await agent.queryVec("login"), null);
+  agent.sweep();
+  await agent.idle();
+  assert.equal(writer.vectors.meta(1)?.model, "m1");
+  assert.equal(reader.getState("embed_recipe") ?? null, null);
+  assert.ok(await web.queryVec("login"));
+});
+
+test("query-only: after a change on the settings page no query goes to the old provider, and the new one is picked up", async () => {
+  const { writer, reader } = await twoProcesses();
+  const sent: string[] = [];
+  const fetch = (async (url: string, init: RequestInit) => {
+    const { input } = JSON.parse(String(init.body)) as { input: string[] };
+    sent.push(...input.map((t) => `${new URL(url).host} ${t}`));
+    return Response.json(url.endsWith("/api/embed") ? { embeddings: input.map((t) => [...vec(t)]) } : { data: input.map((t, index) => ({ index, embedding: [...vec(t)] })) });
+  }) as never;
+  const web = new Semantic(writer, { fetch });
+  const agent = new Semantic(reader, { fetch });
+  const queries = () => sent.splice(0).filter((s) => !s.includes("OAuth kit"));
+  const cloud = { DRIFTNET_EMBED_PROVIDER: "openai", DRIFTNET_EMBED_API_KEY: "k" };
+  let file: NodeJS.ProcessEnv = cloud;
+  const save = async (env: NodeJS.ProcessEnv) => {
+    file = env;
+    await web.configure(env);
+    await web.idle();
+  };
+  const oauth = add(writer, "https://a.test/1", "Sign in helper", sum("OAuth kit", { oneLiner: "OAuth flows" }));
+  await save(cloud);
+  await agent.configure(cloud, { queryOnly: true, reload: () => file });
+  assert.ok(await agent.queryVec("login"));
+  assert.deepEqual(queries(), ["api.openai.com login"]);
+
+  await save({ ...cloud, DRIFTNET_EMBED: "off" });
+  assert.equal(await agent.queryVec("signin helper"), null);
+  assert.equal(await agent.queryVec("login"), null, "not from the cache either");
+  assert.deepEqual(queries(), []);
+
+  await save({ DRIFTNET_EMBED_PROVIDER: "ollama", DRIFTNET_EMBED_BASE_URL: "http://127.0.0.1:9" });
+  assert.deepEqual(ids(reader, "login", await agent.queryVec("login")), [oauth.id], "the new model without a restart");
+  assert.deepEqual(queries(), ["127.0.0.1:9 search_query: login"]);
+
+  // Started with settings of its own, which the file cannot change: keywords, nothing sent.
+  const stubborn = new Semantic(reader, { fetch });
+  await stubborn.configure(cloud, { queryOnly: true, reload: () => cloud });
+  assert.equal(await stubborn.queryVec("login"), null);
+  assert.deepEqual(queries(), []);
+});
+
+test("a card changed by another process while it is being embedded is embedded again", async () => {
+  const { writer, reader, web, webEmbedder } = await twoProcesses();
+  const card = add(writer, "https://a.test/1", "Doc", sum("PDF converter", { oneLiner: "pdf" }));
+  let first = true;
+  web.use({
+    ...webEmbedder,
+    async embed(texts, kind) {
+      if (first) add(reader, "https://a.test/1", "Doc", sum("Login page", { oneLiner: "oauth login" }));
+      first = false;
+      return webEmbedder.embed(texts, kind);
+    },
+  });
+  await web.idle();
+  assert.ok(writer.vectors.vectorOf(card.id)![0]! > 0.9, "the vector is of the new text (login), not the old one (pdf)");
+});
+
+test("query-only: a change that leaves the text alone costs no embedding call", async () => {
+  const { writer, reader, web, calls, webEmbedder } = await twoProcesses();
+  const a = add(writer, "https://a.test/1", "Doc", sum("PDF converter"));
+  const b = add(writer, "https://a.test/2", "SSO", sum("SSO box"));
+  web.use(webEmbedder);
+  await web.idle();
+  const n = calls.writer.length;
+  reader.moveItems([a.id, b.id], reader.createFolder({ name: "Later", parent: null }).id);
+  assert.equal(writer.vectors.missing(9).length, 2, "noted for the other process");
+  web.sweep();
+  await web.idle();
+  assert.equal(calls.writer.length, n);
+  assert.deepEqual(writer.vectors.missing(9), [], "and settled");
+});
+
+test("two servers on one file with different models do not redo each other's vectors", async () => {
+  const { writer, reader, web } = await twoProcesses();
+  for (let i = 0; i < 5; i++) add(writer, `https://a.test/${i}`, "Doc", sum(`Tool ${i}`));
+  const calls: { texts: string[]; kind: string }[] = [];
+  const other = new Semantic(reader);
+  web.use(fake({ model: "m1", calls }));
+  await web.idle();
+  other.use(fake({ model: "m2", calls }));
+  await other.idle();
+  const n = calls.length;
+  for (let i = 0; i < 4; i++) {
+    web.sweep();
+    await web.idle();
+    other.sweep();
+    await other.idle();
+  }
+  assert.equal(calls.length, n);
+  assert.equal(reader.vectors.meta(1)?.model, "m2", "the last model chosen stays");
+});
+
+test("a change that was not embedded before a restart is embedded after it", async () => {
+  const { writer, reader, web, webEmbedder } = await twoProcesses();
+  const card = add(writer, "https://a.test/1", "Doc", sum("PDF converter", { oneLiner: "pdf" }));
+  web.use(webEmbedder);
+  await web.idle();
+  // Changed by an agent while the server embeds the previous change; the provider then goes down.
+  let calls = 0;
+  web.use({
+    ...webEmbedder,
+    fingerprint: "k2",
+    async embed(texts, kind) {
+      if (++calls > 1) throw new Error("provider down");
+      add(reader, "https://a.test/1", "Doc", sum("Login page", { oneLiner: "oauth login" }));
+      return webEmbedder.embed(texts, kind);
+    },
+  });
+  add(writer, "https://a.test/1", "Doc", sum("SQL browser", { oneLiner: "database" }));
+  await web.idle();
+  assert.equal(calls, 2);
+  const again = new Semantic(writer);
+  again.use(webEmbedder);
+  await again.idle();
+  assert.ok(writer.vectors.vectorOf(card.id)![0]! > 0.9, "the vector is of the last text");
+});
+
+test("a second process waits for a write instead of failing at once", () => {
+  const db = (new Store(":memory:") as unknown as { db: DatabaseSync }).db;
+  assert.equal((db.prepare("PRAGMA busy_timeout").get() as { timeout: number }).timeout, 5000);
+});

@@ -1,5 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
+/** Put before the hash of a vector whose item changed since. */
+const STALE = "~";
+
 export interface Hit {
   id: number;
   sim: number;
@@ -8,7 +11,7 @@ export interface Hit {
 /**
  * Item embeddings: stored as Float32 BLOBs (L2-normalised, so cosine is a plain dot product) and
  * mirrored in one flat Float32Array so a search is a single tight loop with no per-row SQL.
- * Only vectors of the active model count; setModel() drops the rest.
+ * Only vectors of the active model count; setModel() drops the rest, readModel() leaves them alone.
  */
 export class VectorIndex {
   private model: string | null = null;
@@ -17,6 +20,9 @@ export class VectorIndex {
   private mat = new Float32Array(0);
   private pos = new Map<number, number>();
   private loaded = false;
+  /** Set by readModel(): another process writes the vectors, so look for its changes before each use. */
+  private follow = false;
+  private seen = -1;
 
   constructor(private readonly db: DatabaseSync) {}
 
@@ -29,6 +35,33 @@ export class VectorIndex {
     if (model) this.db.prepare("DELETE FROM item_vec WHERE model <> ?").run(model);
     if (model !== this.model) this.reset();
     this.model = model;
+    this.follow = false;
+  }
+
+  /** Use the vectors another process keeps up to date: nothing is deleted, and they are read again after it writes. */
+  readModel(model: string | null): void {
+    if (model !== this.model) this.reset();
+    this.model = model;
+    this.follow = true;
+  }
+
+  /**
+   * The item changed, so its text may have: keep the vector in use, but have missing() list the item. The mark is in the
+   * file, so it outlives this process and any other can act on it; the hash stays readable behind it (see freshen()).
+   * Without an id, every item.
+   */
+  markStale(id?: number): void {
+    const sql = `UPDATE item_vec SET hash = '${STALE}' || hash WHERE hash NOT LIKE '${STALE}%'`;
+    if (id === undefined) this.db.prepare(sql).run();
+    else this.db.prepare(`${sql} AND item_id = ?`).run(id);
+  }
+
+  /** True (and the mark is gone) when the item's vector was already made from this very text: nothing to embed. */
+  freshen(id: number, model: string, hash: string): boolean {
+    const have = this.meta(id);
+    if (have?.model !== model || have.hash.replace(STALE, "") !== hash) return false;
+    if (have.hash !== hash) this.db.prepare("UPDATE item_vec SET hash = ? WHERE item_id = ?").run(hash, id);
+    return true;
   }
 
   private reset(): void {
@@ -77,11 +110,13 @@ export class VectorIndex {
     return this.ids.length;
   }
 
-  /** Items with no vector yet (newest first), for the background backfill. */
+  /** Items with no vector yet, or one marked stale (newest first), for the background backfill. */
   missing(limit: number): number[] {
-    return (this.db.prepare("SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_vec WHERE model = ?) ORDER BY id DESC LIMIT ?").all(this.model ?? "", limit) as { id: number }[]).map(
-      (r) => r.id,
-    );
+    return (
+      this.db.prepare(`SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_vec WHERE model = ? AND hash NOT LIKE '${STALE}%') ORDER BY id DESC LIMIT ?`).all(this.model ?? "", limit) as {
+        id: number;
+      }[]
+    ).map((r) => r.id);
   }
 
   /** Ids that have a vector for the active model (empty when semantic search is off). */
@@ -132,7 +167,14 @@ export class VectorIndex {
   }
 
   private load(): void {
-    if (this.loaded || !this.model) return;
+    if (!this.model) return;
+    if (this.follow) {
+      // Changes only when another connection wrote to the file. Read before the vectors: a write in between is seen next time.
+      const { data_version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
+      if (data_version !== this.seen) this.reset();
+      this.seen = data_version;
+    }
+    if (this.loaded) return;
     this.loaded = true;
     // Sized once from the row count, so loading never grows (and copies) the matrix.
     const rows = (this.db.prepare("SELECT COUNT(*) AS n FROM item_vec WHERE model = ?").get(this.model) as { n: number }).n;

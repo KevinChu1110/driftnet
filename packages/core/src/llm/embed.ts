@@ -182,6 +182,24 @@ function localCandidates(env: NodeJS.ProcessEnv): string[] {
 }
 
 /**
+ * The settings that decide where text goes to be embedded, as one value to compare. The server keeps it next to the
+ * vectors, so an agent's stdio server notices a change made after it started. Hashed (a URL can be private); no key in it.
+ */
+export function embedChoice(env: NodeJS.ProcessEnv): string {
+  const v = (key: string) => env[key]?.trim() ?? "";
+  if (v("DRIFTNET_EMBED").toLowerCase() === "off") return "off";
+  const named = v("DRIFTNET_EMBED_PROVIDER").toLowerCase();
+  const model = v("DRIFTNET_EMBED_MODEL") || DEFAULT_MODELS[named as keyof typeof DEFAULT_MODELS] || DEFAULT_MODELS.ollama;
+  const llm = v("DRIFTNET_LLM_PROVIDER").toLowerCase() === "openai" ? v("DRIFTNET_LLM_BASE_URL") : "";
+  // Auto only ever asks this machine and Gemini has one address, so there the URL does not matter.
+  const base = named === "openai" || named === "ollama" ? v("DRIFTNET_EMBED_BASE_URL") || (named === "openai" ? llm : "") : "";
+  return createHash("sha256")
+    .update([named || "auto", model, base.replace(/\/+$/, "")].join("\n"))
+    .digest("hex")
+    .slice(0, 24);
+}
+
+/**
  * Settings → an embedder, or undefined when semantic search is off.
  *   DRIFTNET_EMBED            off | auto (default)
  *   DRIFTNET_EMBED_PROVIDER   openai | ollama | gemini — naming one turns it on

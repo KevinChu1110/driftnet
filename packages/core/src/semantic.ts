@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createEmbedder, EmbedConfigError, type Embedder, type FetchLike } from "./llm/embed.ts";
+import { createEmbedder, embedChoice, EmbedConfigError, type Embedder, type FetchLike } from "./llm/embed.ts";
 import { categoryLabel, resolveLocale, type Locale } from "./i18n.ts";
 import { DEFAULT_FLOOR, type Store } from "./store.ts";
 import type { Item } from "./types.ts";
@@ -94,6 +94,16 @@ export class Semantic {
     store.onIndexed = (id) => this.enqueue(id);
   }
 
+  /**
+   * Search with the vectors another process makes (an agent's stdio server next to the running driftnet): only queries
+   * are embedded here. Stored vectors are never dropped or replaced, and a card changed here is left for that process.
+   */
+  private queryOnly = false;
+  /** Query-only: how to read the settings again, the choice in use, and the last one of the server's that was tried. */
+  private reload: (() => NodeJS.ProcessEnv) | undefined;
+  private choice: string | undefined;
+  private tried: string | undefined;
+
   /** True once configure() has run (the server started it); reconfigure() then keeps it in step with the settings. */
   configured = false;
 
@@ -113,9 +123,14 @@ export class Semantic {
     return this.store.related(id, limit, this.floor + 0.15);
   }
 
-  /** (Re)read settings; returns the startup line. Safe to call again when the settings page saves. */
-  async configure(env: NodeJS.ProcessEnv): Promise<string> {
+  /** (Re)read settings; returns the startup line. Safe to call again when the settings page saves (the options are kept). */
+  async configure(env: NodeJS.ProcessEnv, opts: { queryOnly?: boolean; reload?: () => NodeJS.ProcessEnv } = {}): Promise<string> {
     this.configured = true;
+    if (opts.queryOnly !== undefined) this.queryOnly = opts.queryOnly;
+    if (opts.reload) this.reload = opts.reload;
+    const choice = embedChoice(env);
+    // First, so agents stop using the old provider at once, not after a look for a local one.
+    if (!this.queryOnly) this.store.setState("embed_choice", choice);
     let embedder: Embedder | undefined;
     let problem = "";
     try {
@@ -131,7 +146,12 @@ export class Semantic {
     this.contextual = contextualEmbedding(env);
     this.locale = resolveLocale(env);
     if (embedder?.label !== this.embedder?.label || embedder?.model !== this.embedder?.model || embedder?.fingerprint !== this.embedder?.fingerprint) this.use(embedder);
+    this.choice = choice; // only now: until here the old embedder was still the one in use
     this.syncRecipe();
+    if (embedder && this.queryOnly) {
+      const n = this.store.vectors.count();
+      return `semantic search: ${n ? `on (${embedder.label}); ${n} items embedded` : `keywords only for now (nothing embedded with ${embedder.label} yet; a running driftnet does that)`}`;
+    }
     return embedder
       ? `semantic search: on (${embedder.label}${embedder.local ? ", local" : ""}); ${this.store.vectors.count()} items embedded, the rest in the background`
       : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : ' (no local embedding model found; see docs/how-it-works.md "Search by meaning")'}`;
@@ -146,8 +166,10 @@ export class Semantic {
     this.coolUntil = 0;
     this.failures = 0;
     this.retryAt = 0;
+    if (this.queryOnly) return this.store.vectors.readModel(embedder?.model ?? null);
     this.store.vectors.setModel(embedder?.model ?? null);
     if (!embedder) return;
+    this.store.setState("embed_model", embedder.model);
     for (const id of this.store.vectors.missing(1_000_000)) this.queue.add(id);
     this.kick();
   }
@@ -159,9 +181,10 @@ export class Semantic {
    * count as "plain".
    */
   private syncRecipe(): void {
-    if (!this.embedder) return;
+    if (!this.embedder || this.queryOnly) return;
     const recipe = this.contextual ? "context1" : "plain";
     if ((this.store.getState("embed_recipe") ?? "plain") === recipe) return;
+    this.store.vectors.markStale(); // in the file, so a restart halfway still finishes the rest
     this.store.setState("embed_recipe", recipe);
     for (const id of this.store.vectors.embeddedIds()) this.queue.add(id);
     this.kick();
@@ -184,10 +207,21 @@ export class Semantic {
     return paths;
   }
 
-  /** Queue one item for (re)embedding; a no-op when off. The text hash decides whether it is really embedded. */
+  /** Note that one item changed and, where vectors are made, queue it. The text hash decides whether it is really embedded. */
   enqueue(id: number): void {
-    if (!this.embedder) return;
+    this.store.vectors.markStale(id);
+    if (!this.embedder || this.queryOnly) return;
     this.queue.add(id);
+    this.kick();
+  }
+
+  /**
+   * Queue what other processes saved or changed since (they only write the card); the server calls this now and then.
+   * Not when another server on this file has moved it to a different model: the two would redo each other's vectors for ever.
+   */
+  sweep(): void {
+    if (!this.embedder || this.queryOnly || this.store.getState("embed_model") !== this.embedder.model) return;
+    for (const id of this.store.vectors.missing(1_000_000)) this.queue.add(id);
     this.kick();
   }
 
@@ -201,11 +235,14 @@ export class Semantic {
     // setImmediate: never on the caller's stack, so ingest returns first.
     this.running = new Promise<void>((resolve) =>
       setImmediate(() => {
-        void this.drain().finally(() => {
-          this.running = null;
-          resolve();
-          this.kick();
-        });
+        void this.drain()
+          // The database could not be read or written: what is left is still marked in the file, for the next sweep.
+          .catch((e: unknown) => this.opts.log?.(`semantic: ${e instanceof Error ? e.message : "error"}`))
+          .finally(() => {
+            this.running = null;
+            resolve();
+            this.kick();
+          });
       }),
     );
   }
@@ -213,19 +250,29 @@ export class Semantic {
   private async drain(): Promise<void> {
     const gen = this.generation;
     const contextual = this.contextual;
-    const paths = contextual ? this.folderPaths() : undefined;
+    let paths: Map<string, string> | undefined;
+    const textOf = (item: Item, local: boolean) => embedText(item, { includeNote: local, ...(paths ? { folder: paths.get(item.category) ?? "" } : {}) });
+    // After every write, never before: another process may change or purge the card at any moment.
+    const recheck = (id: number, text: string, local: boolean) => {
+      const now = this.store.get(id);
+      if (!now) this.store.vectors.remove(id);
+      else if (textOf(now, local) !== text) this.enqueue(id);
+    };
     while (this.queue.size && this.embedder && gen === this.generation) {
       const embedder = this.embedder;
+      paths = contextual ? this.folderPaths() : undefined; // per batch: a folder may be new
       const ids = [...this.queue].slice(0, this.opts.batch);
       const work: { id: number; text: string; hash: string }[] = [];
       for (const id of ids) {
         this.queue.delete(id);
         const item = this.store.get(id);
         if (!item) continue;
-        const text = embedText(item, { includeNote: embedder.local, ...(paths ? { folder: paths.get(item.category) ?? "" } : {}) });
+        const text = textOf(item, embedder.local);
         const hash = hashOf(embedder.model, text);
-        const have = this.store.vectors.meta(id);
-        if (have && have.model === embedder.model && have.hash === hash) continue; // text unchanged: nothing to compute
+        if (this.store.vectors.freshen(id, embedder.model, hash)) {
+          recheck(id, text, embedder.local);
+          continue; // text unchanged: nothing to compute
+        }
         work.push({ id, text, hash });
       }
       if (!work.length) continue;
@@ -235,9 +282,12 @@ export class Semantic {
           "document",
         );
         if (gen !== this.generation) return;
-        work.forEach((w, i) => {
-          if (this.store.get(w.id)) this.store.vectors.put(w.id, embedder.model, w.hash, vecs[i]!);
-        }); // a card purged mid-flight gets no vector
+        this.store.transaction(() =>
+          work.forEach((w, i) => {
+            this.store.vectors.put(w.id, embedder.model, w.hash, vecs[i]!);
+            recheck(w.id, w.text, embedder.local);
+          }),
+        );
         this.failures = 0;
       } catch (e) {
         if (gen !== this.generation) return;
@@ -255,11 +305,32 @@ export class Semantic {
   }
 
   /**
+   * Query-only: is this process still on the server's settings? Turned off or pointed elsewhere on the settings page, a
+   * query must not go to the old provider. Each new choice is read once; if it still differs (this process was started
+   * with settings of its own), search stays on keywords.
+   */
+  private async follow(): Promise<boolean> {
+    const theirs = this.store.getState("embed_choice");
+    if (theirs === undefined || theirs === this.choice) return true;
+    if (this.reload && theirs !== this.tried) {
+      this.tried = theirs;
+      try {
+        const line = await this.configure(this.reload());
+        this.opts.log?.(line);
+      } catch (e) {
+        this.opts.log?.(`semantic: ${e instanceof Error ? e.message : "error"}`);
+      }
+    }
+    return theirs === this.choice;
+  }
+
+  /**
    * The query's vector, or null when search should stay keyword-only: embeddings off, nothing embedded
    * yet, a very short query, a recent failure (cooldown), or the provider taking longer than the budget.
    * Repeated queries come from a small LRU and cost no call.
    */
   async queryVec(q: string): Promise<{ vec: Float32Array; floor: number } | null> {
+    if (this.queryOnly && !(await this.follow())) return null;
     const embedder = this.embedder;
     const text = q.trim().slice(0, 200);
     if (!embedder || [...text].length < 2 || this.store.vectors.count() === 0) return null;

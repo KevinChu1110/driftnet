@@ -17,7 +17,8 @@ export class StoreBase {
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = new DatabaseSync(path);
+    // The server, `driftnet mcp` and the CLI may have the file open together: wait for a write to finish instead of failing.
+    this.db = new DatabaseSync(path, { timeout: 5000 });
     this.db.exec("PRAGMA journal_mode = WAL");
     if (path !== ":memory:") {
       chmodSync(path, 0o600);
@@ -42,7 +43,7 @@ export class StoreBase {
   /** Run `fn` all or nothing; calls inside it (moveItems, …) join the same transaction through savepoints. */
   transaction<T>(fn: () => T): T {
     const name = `sp${this.txDepth}`;
-    this.db.exec(this.txDepth === 0 ? "BEGIN" : `SAVEPOINT ${name}`);
+    this.db.exec(this.txDepth === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${name}`);
     this.txDepth++;
     try {
       const out = fn();
