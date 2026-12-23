@@ -6,7 +6,7 @@ if a step fails; do not guess.
 
 ## Local setup (default)
 
-1. Check Node: run `node -v`. It must be 22.13 or newer. If not, tell the human to install it
+1. Check Node: run `node -v`. It must be 22.19 or newer. If not, tell the human to install it
    (nodejs.org or `nvm install 22`) and stop.
 2. Start driftnet in the background: `npx -y driftnet@latest`. (Or ask the human to run it in a
    terminal.) Wait until http://127.0.0.1:8787 answers, up to ~60 seconds on first run.

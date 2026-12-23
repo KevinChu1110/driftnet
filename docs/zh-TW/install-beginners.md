@@ -9,7 +9,7 @@
 
 driftnet 靠 Node.js 執行，它是一個免費程式，讓 JavaScript 能在你的電腦上跑。
 
-1. 到 [nodejs.org](https://nodejs.org) 下載 **LTS** 版本（22.13 以上的版本都可以）。
+1. 到 [nodejs.org](https://nodejs.org) 下載 **LTS** 版本（22.19 以上的版本都可以）。
 2. 打開下載的檔案，照預設選項一路按下一步裝完。
 
 ## 2. 打開終端機
@@ -60,6 +60,6 @@ macOS、Windows、Linux 都能用，不需要輸入系統管理員密碼。之�
 
 - **找不到 `npx` 指令（not recognized / command not found）：** Node.js 還沒裝好，或終端機是在安裝前就開的。
   關掉終端機、重開一個再試一次。
-- **出現 `driftnet needs Node 22.13 or newer`：** 到 [nodejs.org](https://nodejs.org) 下載最新的 LTS 版，直接裝上去。
+- **出現 `driftnet needs Node 22.19 or newer`：** 到 [nodejs.org](https://nodejs.org) 下載最新的 LTS 版，直接裝上去。
 - **Windows 說不能執行指令碼（running scripts is disabled）：** 在 PowerShell 改輸入 `npx.cmd driftnet`。
 - 更多問題見 [README](../../README.zh-TW.md#-開始使用) 的「沒反應？」。

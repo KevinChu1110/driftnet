@@ -42,7 +42,7 @@
 
 ### 2. 在自己的電腦跑（一行指令）
 
-需要 [Node.js](https://nodejs.org) 22.13 以上。沒用過終端機？[Mac 和 Windows 一步一步教你](docs/zh-TW/install-beginners.md)。
+需要 [Node.js](https://nodejs.org) 22.19 以上。沒用過終端機？[Mac 和 Windows 一步一步教你](docs/zh-TW/install-beginners.md)。
 
 ```bash
 npx driftnet
@@ -126,7 +126,7 @@ docker compose up -d
 <summary><b>沒反應？</b></summary>
 
 - **8787 埠被占用**：多半是已經有一個 driftnet 在跑；直接開 http://localhost:8787，或用 `PORT=8788` 啟動這一個。
-- **`driftnet needs Node 22.13 or newer`**：用 `nvm install 22` 或從 [nodejs.org](https://nodejs.org) 安裝。
+- **`driftnet needs Node 22.19 or newer`**：用 `nvm install 22` 或從 [nodejs.org](https://nodejs.org) 安裝。
 - **卡片一直是 ⏳、沒有摘要**：還沒設定模型。到 ⚙ 設定 → AI 選一個，或交給你的 agent 整理佇列（見 [Agent](docs/zh-TW/agents.md)）。
 - **從別台電腦打開得到 `421`**：沒設密碼時 driftnet 只回應本機。設一組密碼（`DRIFTNET_TOKEN`），或把網址加進 `DRIFTNET_ALLOWED_HOSTS`。
 

@@ -18,6 +18,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Changed
 
+- driftnet now needs Node 22.19 or newer. It said 22.13, but its HTTP library needs 22.19, and on 22.13
+  driftnet stopped with an error at start.
 - Without an admin password, only requests from this computer can change the catalogue. Remote visitors
   can read in public mode and nothing more.
 - The web page keeps a session instead of the admin password. Changing the password ends every session.

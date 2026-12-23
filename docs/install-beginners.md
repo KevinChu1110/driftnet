@@ -9,7 +9,7 @@ opens its page in your browser. Nothing is installed in the cloud and there is n
 
 driftnet runs on Node.js, a free program that runs JavaScript on your computer.
 
-1. Go to [nodejs.org](https://nodejs.org) and download the **LTS** version (any version 22.13 or newer works).
+1. Go to [nodejs.org](https://nodejs.org) and download the **LTS** version (any version 22.19 or newer works).
 2. Open the downloaded file and click through the installer with the default choices.
 
 ## 2. Open a terminal
@@ -63,6 +63,6 @@ your computer (Ollama), a subscription you already have (Claude or Gemini), or a
 
 - **`npx` is not recognised / command not found:** Node.js is not installed yet, or the terminal was
   open before you installed it. Close the terminal, open a new one and try again.
-- **`driftnet needs Node 22.13 or newer`:** download the current LTS from [nodejs.org](https://nodejs.org) and install it over the old one.
+- **`driftnet needs Node 22.19 or newer`:** download the current LTS from [nodejs.org](https://nodejs.org) and install it over the old one.
 - **Windows says running scripts is disabled:** in PowerShell, run `npx.cmd driftnet` instead.
 - More in *Not working?* in the [README](../README.md#-quick-start).

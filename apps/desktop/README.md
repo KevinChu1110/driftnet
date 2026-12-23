@@ -12,7 +12,7 @@ It bundles the real `driftnet` server as a standalone Node 22 SEA sidecar so use
 
 ## Local build
 
-Prerequisites: Node.js >= 22.13, `pnpm`, and the [Rust / Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+Prerequisites: Node.js >= 22.19, `pnpm`, and the [Rust / Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 pnpm install

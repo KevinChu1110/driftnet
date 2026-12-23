@@ -22,7 +22,7 @@ driftnet 雲端版是多帳號伺服器：使用者註冊後，每個帳號在 `
 
 ## 啟動
 
-從原始碼（Node 22.13 以上、pnpm）：
+從原始碼（Node 22.19 以上、pnpm）：
 
 ```bash
 pnpm install
