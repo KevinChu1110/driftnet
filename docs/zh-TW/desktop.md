@@ -2,8 +2,8 @@
 
 # 桌面版
 
-像一般 App 一樣使用 driftnet：不用裝 Node.js，也不用開終端機。它待在選單列（macOS）或系統匣（Windows、Linux），
-在你的電腦上執行 driftnet，並用瀏覽器打開它的網頁。
+像一般 App 一樣使用 driftnet：不用裝 Node.js，也不用開終端機。它會打開自己的視窗，常駐在選單列（macOS）或系統匣（Windows、Linux），
+在你的電腦上執行 driftnet。
 
 ## 下載
 
@@ -35,15 +35,17 @@ xattr -dr com.apple.quarantine /Applications/driftnet.app
 
 ## 使用
 
-瀏覽器會打開 **http://127.0.0.1:8787**，這是 driftnet 在你自己電腦上的網頁。圖示的選單是英文的：
+driftnet 會開在自己的獨立視窗裡（點裡面的外部連結仍會用預設瀏覽器打開）。關閉視窗只是隱藏起來，driftnet 會繼續在背景常駐；在 macOS 上點 Dock 圖示或選單列圖示就能叫回來。
 
-- **Open driftnet**：再打開一次網頁。
+圖示的選單是英文的：
+
+- **Open driftnet**：把視窗叫回來。
+- **Open in browser**：用預設瀏覽器打開本地網頁。
 - **Save link from clipboard**：存下你剛複製的連結。
 - **Launch at login**：每次登入時自動啟動。
 - **Quit driftnet**：停止 driftnet。連結和設定都會留著。
 
-桌面版和 `npx driftnet` 用同一個 `~/.driftnet` 資料夾，兩邊可以換著用，連結都在。一次只要開一個：如果 driftnet
-已經在執行，桌面版會直接打開那一個的網頁。
+桌面版和 `npx driftnet` 用同一個 `~/.driftnet` 資料夾，兩邊可以換著用，連結都在。它會讀取 `~/.driftnet/.env` 的 `PORT`（預設 `8787`）：如果該 port 上已經有 driftnet 在跑，會直接連過去；如果被其他程式佔用，會自動換一個附近的空 port，並在圖示提示文字裡顯示。
 
 ## 更新
 

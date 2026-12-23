@@ -4,7 +4,8 @@
   --text: #1d1d1b;
   --muted: #55554f;
   --accent: #2f6fdb;
-  --on-accent: #ffffff;
+  --danger: #b42318;
+  --ring: rgba(47, 111, 219, 0.2);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -12,7 +13,8 @@
     --text: #ececea;
     --muted: #a8a8a1;
     --accent: #7aa7ff;
-    --on-accent: #0b1220;
+    --danger: #ff7a70;
+    --ring: rgba(122, 167, 255, 0.25);
   }
 }
 body {
@@ -20,7 +22,7 @@ body {
   min-height: 100vh;
   display: grid;
   place-content: center;
-  gap: 14px;
+  gap: 12px;
   justify-items: center;
   text-align: center;
   background: var(--bg);
@@ -34,20 +36,31 @@ body {
     sans-serif;
   padding: 24px;
 }
-p {
+h1 {
   margin: 0;
-  color: var(--muted);
-}
-a.open {
-  display: inline-block;
-  padding: 10px 18px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
-  text-decoration: none;
+  font-size: 18px;
   font-weight: 600;
 }
-a.open:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+body.error h1 {
+  color: var(--danger);
+}
+p {
+  margin: 0;
+  max-width: 520px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--ring);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

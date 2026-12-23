@@ -1,14 +1,15 @@
 # driftnet Desktop (Tauri v2)
 
-Lightweight menu bar / system tray wrapper for macOS, Windows and Linux.
+Lightweight desktop app (Tauri v2) for macOS, Windows and Linux.
 It bundles the real `driftnet` server as a standalone Node 22 SEA sidecar so users don't need to install Node.js or open a terminal.
 
 ## Features
 
-- Lives in the menu bar / system tray (no Dock icon on macOS).
-- Starts `driftnet` locally and opens `http://127.0.0.1:8787` in your default browser.
-- **Save link from clipboard** right from the tray menu.
-- **Launch at login** toggle.
+- Opens driftnet in its own desktop window (external links still open in your default browser).
+- Stays resident in the menu bar / system tray (and Dock on macOS) when you close the window.
+- Reads `PORT` from `~/.driftnet/.env` (default `8787`); reuses an already-running driftnet, or automatically picks a free port if another app occupies it.
+- Shows server startup errors inside the window instead of opening another app's page.
+- **Open in browser**, **Save link from clipboard**, and **Launch at login** from the tray menu.
 
 ## Local build
 

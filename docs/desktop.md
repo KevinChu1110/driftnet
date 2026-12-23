@@ -2,8 +2,8 @@
 
 # Desktop app
 
-driftnet as an ordinary app: no Node.js and no terminal. It sits in the menu bar (macOS) or the system tray
-(Windows, Linux), runs driftnet on your computer and opens its page in your browser.
+driftnet as an ordinary app: no Node.js and no terminal. It opens driftnet in its own window, stays resident in the menu bar (macOS) or the system tray
+(Windows, Linux), and runs driftnet on your computer.
 
 ## Download
 
@@ -37,15 +37,18 @@ xattr -dr com.apple.quarantine /Applications/driftnet.app
 
 ## Use it
 
-Your browser opens **http://127.0.0.1:8787**, which is driftnet's page on your own computer. The icon's menu has:
+The app opens driftnet in its own window (links you click inside it still open in your default browser). Closing the window hides it and keeps driftnet running in the background. On macOS, click the Dock icon or the menu bar icon to bring it back.
 
-- **Open driftnet**: opens the page again.
+The icon's menu has:
+
+- **Open driftnet**: shows the window again.
+- **Open in browser**: opens driftnet's local page in your default browser.
 - **Save link from clipboard**: saves the link you just copied.
 - **Launch at login**: starts driftnet by itself every time you log in.
 - **Quit driftnet**: stops it. Your links and settings are kept.
 
 The app uses the same `~/.driftnet` folder as `npx driftnet`, so you can switch between the two and keep your
-links. Run one at a time: if driftnet is already running, the app opens the page of that one.
+links. It uses `PORT` from `~/.driftnet/.env` (default `8787`). If driftnet is already running on that port, the app connects to it; if another app occupies that port, driftnet automatically picks a nearby free port and shows it in the tray tooltip.
 
 ## Update
 
