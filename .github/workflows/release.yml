@@ -50,8 +50,9 @@ jobs:
           fi
 
       - name: Wait until npm serves it
+        # Usually about 5 minutes, but 2.1.3 took over 10. Up to 30; docker.yml and desktop.yml wait longer than this.
         run: |
-          for i in $(seq 1 60); do
+          for i in $(seq 1 180); do
             [ "$(npm view driftnet@$VERSION version 2>/dev/null)" = "$VERSION" ] && exit 0
             sleep 10
           done
