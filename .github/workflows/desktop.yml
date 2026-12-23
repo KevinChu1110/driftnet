@@ -90,7 +90,8 @@ jobs:
         run: node scripts/build-desktop-sidecar.mjs
 
       # Signing is optional: each credential is passed on only when its secret exists, so a
-      # repository without them still builds (unsigned) installers. See apps/desktop/README.md.
+      # repository without them still builds installers, the macOS one with an ad-hoc signature (tauri.conf.json).
+      # See apps/desktop/README.md.
       - name: Use signing credentials when configured
         shell: bash
         env:
@@ -153,3 +154,14 @@ jobs:
             apps/desktop/src-tauri/target/**/release/bundle/**/*.deb
             apps/desktop/src-tauri/target/**/release/bundle/**/*.rpm
             apps/desktop/src-tauri/target/**/release/bundle/**/*.AppImage
+
+      # Neither of these fails the build by itself: macOS calls a downloaded app with a broken signature damaged,
+      # and without entitlements.plist the signed server crashes at start.
+      - name: Check the macOS app in the disk image
+        if: matrix.platform == 'macos-latest'
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" apps/desktop/src-tauri/target/${{ matrix.triple }}/release/bundle/dmg/*.dmg
+          codesign --verify --deep --strict --verbose=2 "$mnt/driftnet.app"
+          "$mnt/driftnet.app/Contents/MacOS/driftnet-server" --version
+          hdiutil detach "$mnt"

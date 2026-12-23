@@ -27,11 +27,13 @@ The [desktop workflow](../../.github/workflows/desktop.yml) builds macOS (Apple 
 To check a change before a release, run the workflow manually with **upload** unticked: it builds the
 branch you start it from, publishes nothing, and keeps the installers as run artifacts for three days.
 
-## Installing an unsigned build
+## Opening it the first time
 
-The installers are not code-signed yet, so the operating system warns the first time:
+The installers are not signed with a paid developer certificate yet, so the operating system warns the first time:
 
 - **macOS**: open the app once, then allow it under System Settings → Privacy & Security → *Open Anyway*.
+  If macOS says a 2.1.1 or earlier app is damaged, install a newer version, or drag it to Applications and run
+  `xattr -dr com.apple.quarantine /Applications/driftnet.app` in Terminal.
 - **Windows**: on the SmartScreen prompt choose *More info* → *Run anyway*.
 
 Only do this for installers downloaded from this repository's
@@ -39,8 +41,9 @@ Only do this for installers downloaded from this repository's
 
 ## Signing (maintainers)
 
-The workflow signs and notarizes the macOS build when these repository secrets exist, and builds
-unsigned installers when they do not. They need a paid Apple Developer account:
+The workflow signs and notarizes the macOS build when these repository secrets exist. Without them the
+macOS app gets an ad-hoc signature (`signingIdentity` in `src-tauri/tauri.conf.json`), which names no developer.
+The secrets need a paid Apple Developer account:
 
 | Secret | What it is |
 |---|---|
