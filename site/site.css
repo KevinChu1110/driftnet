@@ -72,10 +72,10 @@ a { color: var(--sea-blue); text-underline-offset: .18em; text-decoration-thickn
 .copy { display: none; flex: none; min-height: 40px; min-width: 76px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--tint); color: var(--sea-blue); font: 600 15px/1 var(--sans); cursor: pointer; }
 .js .copy { display: block; }
 .copy:hover { background: #d8e3fc; }
-.sea .command { display: inline-flex; background: rgb(255 255 255 / .14); border: 1px solid rgb(255 255 255 / .55); padding: 5px 5px 5px 22px; }
+.sea .command { display: inline-flex; background: rgb(4 22 66 / .3); border: 1px solid rgb(255 255 255 / .55); padding: 5px 5px 5px 22px; }
 html:not(.js) .command:not(.long) { padding-right: 22px; }
-.sea .copy { background: rgb(255 255 255 / .22); color: var(--white); }
-.sea .copy:hover { background: rgb(255 255 255 / .34); }
+.sea .copy { background: var(--white); color: var(--sea-blue); }
+.sea .copy:hover { background: var(--tint); }
 
 /* Header */
 header.site { position: relative; z-index: 5; }
@@ -266,7 +266,7 @@ header.site { position: relative; z-index: 5; }
 .lockup p { margin-top: 6px; color: var(--ink-2); max-width: 38em; }
 
 /* Closing scene */
-.end { --u: min(1vw, 15.6px); --water: 34px; padding: clamp(150px, 15vw, 220px) 0 clamp(88px, 10vw, 150px); }
+.end { --u: clamp(5px, 1vw, 15.6px); --water: 34px; padding: clamp(150px, 15vw, 220px) 0 clamp(88px, 10vw, 150px); }
 .end .wrap { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 36px; }
 .end h2 { font-size: clamp(44px, 6.4vw, 92px); line-height: 1.1; letter-spacing: -.02em; }
 .end .waves { --water: clamp(56px, 6vw, 84px); }
@@ -295,7 +295,9 @@ footer.site nav a:hover { text-decoration: underline; }
   .hero h1:lang(zh) { font-size: clamp(38px, 7.6vw, 60px); }
   .hero .lede { font-size: clamp(17.5px, 2.4vw, 20px); max-width: none; margin-top: 20px; }
   .hero .cta { flex-wrap: wrap; margin-top: 30px; }
-  .scene { top: auto; bottom: calc(108 * var(--u)); }
+  .hero .scene { top: auto; bottom: calc(108 * var(--u)); }
+  /* The text runs over the full width here, so its side of the sea is darker. */
+  .hero { background: linear-gradient(to bottom right, #2459e0, #1e66cc 46%, #0f9f8f); }
   .hero { --water: calc(12 * var(--u)); }
   .scene .window { left: calc(-42 * var(--u)); top: calc(22 * var(--u)); width: calc(84 * var(--u)); border-radius: calc(1.8 * var(--u)); }
   .scene .address span { font-size: calc(2 * var(--u)); padding-inline: calc(6 * var(--u)); }
@@ -349,4 +351,12 @@ footer.site nav a:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+}
+@media (max-width: 350px) {
+  .band > .wrap > h2:lang(zh) { font-size: 27px; }
+  .pill { font-size: 11px; }
+  .p1 { --x: -49; }
+  .p2 { display: none; }
+  .p3 { --x: 8; }
+  .c3 { --x: 3; }
 }
