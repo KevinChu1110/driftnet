@@ -24,7 +24,7 @@ Text hidden with CSS (white on white, `display:none`) is not removed from the pa
 
 | Credential | Can |
 |---|---|
-| Admin password / a write token | everything except settings, tokens and backup (those need the password itself) |
+| Admin password / a write token | everything except settings (including the share key and the public URL), tokens and pairing, backup, the share timeline and source links, GitHub release tracking and browser notifications (those need the password itself) |
 | Read key / a read token | read |
 | Signed card link (`/?card=<id>&s=…`) | read that one card as published: no note, no flags, never a trashed or flagged card |
 
@@ -52,7 +52,7 @@ directory. This is operating-system access control, not encryption at rest.
 If you set `DRIFTNET_HOME` or `DRIFTNET_DB` to a custom location, keep its
 parent directories private too.
 
-## Family-safety signals (core API only)
+## Family-safety signals
 
 The pre-share check runs in the browser. It examines the URL and, when opened
 from a card, that card's saved title and summary for a few adult-content
@@ -79,4 +79,5 @@ a private network, block that network at the container or firewall level.
 ## Supply chain
 
 Runtime dependencies are `undici`, `zod` and the MCP SDK. Releases are published from GitHub Actions with npm
-provenance; every Action is pinned to a commit and the MCP Registry publisher is pinned by version and sha256.
+provenance; every Action except the Rust toolchain
+installer of the desktop build is pinned to a commit, and the MCP Registry publisher is pinned by version and sha256.

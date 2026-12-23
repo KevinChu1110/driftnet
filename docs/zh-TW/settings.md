@@ -20,14 +20,14 @@
 | `GOOGLE_CLOUD_PROJECT` | 取自金鑰檔 | `vertex` 的專案 |
 | `GEMINI_API_KEY` | — | `DRIFTNET_LLM_API_KEY` 沒填時，`gemini` 用這個 |
 | `XAI_API_KEY` | — | `DRIFTNET_LLM_API_KEY` 沒填時，`grok` 用這個。只會送到 api.x.ai |
-| `DRIFTNET_LLM_BASE_URL` | OpenAI | `openai` 供應商的端點。`grok` 會略過 |
+| `DRIFTNET_LLM_BASE_URL` | 各供應商官方位址 | `openai`（通常以 `/v1` 結尾）與 `anthropic`（不含 `/v1`）供應商的端點；兩者切換時請先移除這個設定，否則金鑰會送到舊的位址。`grok` 會略過 |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | 模型與 embedding 端點都經過 SSRF 守門：這台電腦（localhost）一律可用；設 `1` 才放行 base URL 裡填的那一台內網主機（例如區網另一台跑 Ollama 的機器） |
 | `DRIFTNET_LLM_EFFORT` | `anthropic` 與 `grok`（`grok-4.7`）：`low` | `anthropic`：`low`～`xhigh`；`openai` 與 `grok`：`reasoning_effort`（`low`～`xhigh`；`grok-4.3` 還接受 `none`）；`claude-cli`：`--effort`。`grok-4.7` 留空會送 `low`（xAI 自己的預設是 `high`） |
 | `DRIFTNET_CLI_PATH` | `claude`／`gemini` | `claude-cli`／`gemini-cli` 使用的執行檔 |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | 同時最多跑幾個 CLI |
 | `DRIFTNET_LANGUAGE` | `English` | 摘要和 bot 回覆的語言 |
 | `DRIFTNET_SUMMARY_DEPTH` | `standard` | 每張卡片寫多少：`brief`、`standard` 或 `detailed` |
-| `DRIFTNET_LOCALE` | 跟 `DRIFTNET_LANGUAGE` | 強制 bot 自己的用語用 `en` 或 `zh-TW` |
+| `DRIFTNET_LOCALE` | 跟 `DRIFTNET_LANGUAGE` | 強制 bot 自己的用語用 `en`、`zh-TW`、`zh-CN`、`ja`、`ko` 或 `es` |
 | `DRIFTNET_REPLY` | `link` | 聊天回覆：`link`（一行＋網頁連結）、`full`（摘要直接貼在聊天室）或 `off` |
 | `DRIFTNET_REPLY_STYLE` | `rich` | `rich`（embed、Block Kit、Flex 卡片、投票按鈕）或 `text`（純文字） |
 | `TYPESAFE_API_KEY` | `~/.typesafe/api_key` | 啟用 Jev 判斷；`DRIFTNET_JUDGE=off` 可關閉 |
@@ -37,7 +37,8 @@
 | `DRIFTNET_DIGEST_TOKENS` | `350` | 頁面大綱的 token 預算 |
 | `DRIFTNET_FOLDERS` | `ai` | 新資料庫的起始資料夾樣板：`ai`（AI 與程式）、`research`（論文、文章、資料集……）或 `everyday`（料理、旅行、理財……）。清單還是空的時候，網頁上也能選 |
 | `DRIFTNET_DIGEST` | `off` | 定時把摘要貼進你的聊天室：`off`、`daily` 或 `weekly`（見[每週摘要](ways-in.md)） |
-| `DRIFTNET_DIGEST_AT` | `09:00` | 每天的時間，`HH:MM`，用伺服器的本地時間（會遵守 `TZ` 變數） |
+| `DRIFTNET_DIGEST_AT` | `09:00` | 每天的時間，`HH:MM`，依 `DRIFTNET_TIMEZONE` 的時區 |
+| `DRIFTNET_TIMEZONE` | 伺服器本地時間 | 定期摘要用的時區，例如 `Asia/Taipei`。沒設時會遵守 `TZ` 變數 |
 | `DRIFTNET_DIGEST_DAY` | `mon` | `weekly` 的星期幾：`mon`…`sun` |
 | `DRIFTNET_DIGEST_TO` | — | 送到哪裡，以逗號分隔：`telegram:<聊天室 id>`、`discord:<頻道 id>`、`slack:<頻道 id>`、`line:<使用者、群組或聊天室 id>`；使用已設定的機器人 token |
 | `DRIFTNET_WEBHOOK_URL` | — | 卡片有變動就以 JSON POST 到這裡（`item.added`／`item.updated`／`item.trashed`／`item.restored`，另有 `digest.sent`），逾時 5 秒、1 秒後重試一次、不跟隨轉址 |
@@ -47,7 +48,8 @@
 | `GITHUB_TOKEN` | — | GitHub API 上限從每小時 60 次提高到 5,000 次 |
 | `DRIFTNET_SUMMARY_RULES` | — | 每次摘要都要遵守的自訂規則，例如「說明是否免費」；agent 也會收到 |
 | `DRIFTNET_PROFILE` | — | 你是誰、關心什麼，最多 600 字（⚙ 設定 › AI › 關於你）。模型用它判斷什麼值得你花時間，並寫每張卡片的「為什麼值得看」；agent 也會收到。它只在模型的 system prompt 放一次（約 150 token，所以 prompt caching 照常命中），也不會被抄進卡片 |
-| `DRIFTNET_UPDATE_CHECK` | 關閉 | 設 `1` 才會每天向 `registry.npmjs.org` 查一次最新版本號，有新版就在網頁標題列顯示小提示「driftnet x.y.z 已發布」（`driftnet status` 也會顯示）。不會傳送任何與你有關的資料。預設關閉，設 `1` 才開啟 |
+| `DRIFTNET_UPDATE_CHECK` | 關閉 | 設 `1` 後，driftnet 啟動時會向 `registry.npmjs.org` 查最新版本號（一天最多一次），有新版就在網頁標題列顯示小提示「driftnet x.y.z 已發布」（`driftnet status` 也會顯示）。不會傳送任何與你有關的資料。預設關閉，設 `1` 才開啟 |
+| `DRIFTNET_EMBED` | `auto` | 以語意搜尋：`auto` 或 `off`。其他 `DRIFTNET_EMBED_*` 設定見[以語意搜尋](how-it-works.md#以語意搜尋) |
 | `DRIFTNET_BLOCK_DOMAINS` | — | 永遠不收錄的網域（含子網域），用逗號分隔 |
 | `DRIFTNET_LINKS_PER_MESSAGE` | `10` | 一則聊天訊息最多讀幾條連結，其餘不讀（每條連結都可能花一次模型呼叫，而群組裡任何人都能貼連結） |
 | `DRIFTNET_LINKS_PER_HOUR` | `60` | 每個聊天室／頻道每小時最多讀幾條連結，超過的不讀，等這一小時過去 |
@@ -74,7 +76,7 @@
 | `DRIFTNET_AGENT` | `local` | stdio MCP 伺服器記錄的 agent 名稱 |
 | `TYPESAFE_ENDPOINT` | TypeSafe API | 覆寫 Jev 的端點 |
 | `TELEGRAM_BOT_TOKEN` · `DISCORD_BOT_TOKEN` | — | 聊天平台 |
-| `DRIFTNET_TELEGRAM_CHATS` | — | Telegram 機器人只回應這些聊天室（以逗號分隔的 chat id）。不設：任何聊天室都可以，也就是找到機器人的人都能加連結（每個新聊天室會在紀錄裡印出 id；機器人這樣開放時，⚙ 設定 › 聊天會顯示提醒） |
+| `DRIFTNET_TELEGRAM_CHATS` | — | Telegram 機器人只回應這些聊天室（以逗號分隔的 chat id）。不設：任何聊天室都可以，也就是找到機器人的人都能加連結（每個新聊天室會在紀錄裡印出 id；機器人這樣開放時，⚙ 設定 › 聊天室會顯示提醒） |
 | `DISCORD_CHANNELS` | — | driftnet 只聽這些頻道（以逗號分隔的頻道 id）。不設：機器人讀得到的每個頻道。用來限制誰能加連結，或和其他 bot 共用 token 時使用。Slack 和 LINE 沒有這種名單 |
 | `SLACK_APP_TOKEN` · `SLACK_BOT_TOKEN` · `SLACK_SIGNING_SECRET` | — | Slack（Socket Mode 或 webhook） |
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |

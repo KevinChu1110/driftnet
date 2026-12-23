@@ -19,6 +19,7 @@ LINE / Slack / Discord / Telegram. Every item is sorted into a category, rated f
 | `driftnet_delete_item` | The human explicitly asks to delete a trashed item for good (irreversible; confirm first) |
 | `driftnet_search_notes` | Before redoing work the human may already have kept, or to read a note back before changing it |
 | `driftnet_save_note` | The human asks to keep an answer, comparison or reading list as a note (optionally attached to cards or a folder); pass `id` to rewrite an existing note |
+| `driftnet_delete_note` | The human explicitly asks to delete a saved note for good (irreversible; confirm first) |
 | `driftnet_lint_catalogue` | Asked to tidy or audit the catalogue: duplicates, cards without a summary, empty folders, suspect links (read-only, local data) |
 | `driftnet_lease_items` | Asked to work the driftnet queue: links nobody has summarised yet, leased to you for 30 minutes |
 | `driftnet_enrich_item` | You read a queued link and are returning its summary |
@@ -27,7 +28,7 @@ LINE / Slack / Discord / Telegram. Every item is sorted into a category, rated f
 | `driftnet_list_folders` / `driftnet_move_items` | The human asks you to file something (one card or several, by `ids`), or an item is clearly in the wrong folder. If they say a move was wrong, call `driftnet_move_items` with only the `undo` id it returned |
 | `driftnet_save_folder` / `driftnet_delete_folder` | The human asks you to reorganise their folders — never on your own; delete only when asked |
 
-No MCP? `GET <server>/llms.txt` returns the whole catalogue as Markdown, and
+No MCP? `GET <server>/llms.txt` returns the best 300 cards (rated `normal` or higher) as Markdown, and
 `GET <server>/api/items?q=…` returns JSON.
 
 ## Improving yourself with driftnet

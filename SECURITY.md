@@ -15,6 +15,6 @@ Only the latest release gets security fixes. Upgrade with `npx driftnet@latest`.
 
 ## Scope
 
-driftnet runs on your own machine. Reports about the server, the MCP server, the chat bots, the web page, the Chrome extension, the npm package and the Docker image are all in scope. See [Where your data goes](README.md#where-your-data-goes) for what driftnet sends where.
+driftnet runs on your own machine. Reports about the server, the MCP server, the chat bots, the web page, the Chrome extension, the desktop app, the npm package and the Docker image are all in scope. See [Where your data goes](README.md#where-your-data-goes) for what driftnet sends where.
 
 How driftnet treats untrusted content, who can do what, and what you can tighten: [docs/security.md](docs/security.md).

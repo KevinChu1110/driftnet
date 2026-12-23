@@ -49,5 +49,5 @@ After adding them, do a trial run (above) and open the `.dmg` on a Mac that has 
 before trusting a release to it. Windows signing and in-app updates are not set up: both need a
 certificate or key that only the maintainer can create
 ([Windows](https://v2.tauri.app/distribute/sign/windows/), [updater](https://v2.tauri.app/plugin/updater/)).
-Until then, the web page's opt-in update notice (⚙ Settings → Updates) is how a desktop user learns
-about a new version.
+Until then, a desktop user learns about a new version from the
+[Releases](https://github.com/KevinChu1110/driftnet/releases) page.

@@ -12,7 +12,7 @@ comments, and a reel's "link in the comments" turned into its GitHub repo.
 
 - **Toolbar button**: send the page you're on.
 - **Right-click a link**: send it with the text of the post around it.
-- **Right-click a selection**: send just that.
+- **Right-click a selection**: send the selected text, with the page's address, title and links.
 
 **What it reads on Threads, X and Instagram.** Only on your click, only what is on screen, never a
 fetch on the side; if a site's markup changes it falls back to the generic reader above.

@@ -74,13 +74,14 @@ example.com, *.example.com {
 | `DRIFTNET_CLOUD_MAX_OPEN` | 同時開著的收藏數（預設 50）。 |
 | `DRIFTNET_CLOUD_MEDIA_MB` | 每個帳號的圖片快取，單位 MB（預設 100）。 |
 | `DRIFTNET_TRUST_PROXY` | 前面是 Cloudflare 時設 `cloudflare`，才會相信它帶來的訪客位址。 |
-| `DRIFTNET_CLOUD_GOOGLE_CLIENT_ID` / `_SECRET` | 「使用 Google 繼續」。回呼網址：`https://<網域>/auth/google/callback`。 |
-| `DRIFTNET_CLOUD_GITHUB_CLIENT_ID` / `_SECRET` | 「使用 GitHub 繼續」。回呼網址：`https://<網域>/auth/github/callback`。 |
+| `DRIFTNET_CLOUD_GOOGLE_CLIENT_ID` / `_SECRET` | 「Continue with Google」按鈕。回呼網址：`https://<網域>/auth/google/callback`。 |
+| `DRIFTNET_CLOUD_GITHUB_CLIENT_ID` / `_SECRET` | 「Continue with GitHub」按鈕。回呼網址：`https://<網域>/auth/github/callback`。 |
 | `DRIFTNET_CLOUD_TELEGRAM_TOKEN` | 所有帳號共用的一個 Telegram bot；使用者用 `/link` 綁定聊天。 |
 | `DRIFTNET_CLOUD_PADDLE_API_KEY`、`_PRICE_ID`、`_WEBHOOK_SECRET`、`_CLIENT_TOKEN` | 用 Paddle 收款：四個全設或全不設。Webhook：`https://<網域>/billing/paddle/webhook`。`DRIFTNET_CLOUD_PADDLE_SANDBOX=1` 使用沙盒。 |
 | `DRIFTNET_CLOUD_AI_DAILY`、`DRIFTNET_CLOUD_PRO_AI_DAILY` | 新帳號每天的模型呼叫次數（預設 0：沒有方案就沒有 AI）與付費帳號的次數（預設 200）。 |
 
-模型和金鑰沿用一般的變數（`DRIFTNET_LLM_PROVIDER`、`ANTHROPIC_API_KEY` 等，見[模型](models.md)），
+模型和金鑰沿用一般的 `DRIFTNET_LLM_*` 變數（`DRIFTNET_LLM_PROVIDER`、`DRIFTNET_LLM_MODEL`、`DRIFTNET_LLM_API_KEY`，見[模型](models.md)；
+`AWS_*`、`GOOGLE_*`、`XAI_API_KEY` 不會傳給各帳號），
 由所有有額度的帳號共用。若設了會讓帳號碰到這台機器的設定（例如 `DRIFTNET_PLUGINS`、
 `DRIFTNET_ALLOW_PRIVATE_URLS`），伺服器會拒絕啟動。
 

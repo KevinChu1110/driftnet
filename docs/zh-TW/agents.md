@@ -17,7 +17,7 @@
 Claude Desktop、pi、Hermes、OpenClaw 或任何 MCP 用戶端連 `/mcp`（Streamable HTTP），或執行 `npx -y driftnet mcp`
 （stdio；也登記在 [MCP Registry](https://registry.modelcontextprotocol.io)，名稱 `io.github.KevinChu1110/driftnet`）。ChatGPT 自訂 GPT 匯入 `/openapi.json`；任何能抓網址的程式讀 `/llms.txt`。RSS 閱讀器、n8n、Zapier 可以訂閱 `/feed.xml`
 （Atom 格式，最新 50 則，加 `?folder=<id>` 只看某一支）；**🔌 連接 AI** 裡有已經帶好分享碼的連結。想主動推送的話，
-設定下面的對外 Webhook：每張新增或更新的卡片都會以 JSON POST 過去，有設密鑰時會附 `X-Driftnet-Signature` 簽章。
+設定對外 Webhook（`DRIFTNET_WEBHOOK_URL`，見[設定](settings.md)）：每張新增或更新的卡片都會以 JSON POST 過去，有設密鑰時會附 `X-Driftnet-Signature` 簽章。
 
 在同一台電腦上，stdio 伺服器不需要密碼，讀的就是網頁上那一份清單。
 Claude Code：`claude mcp add driftnet -- npx -y driftnet mcp`。Claude Desktop 寫在 `claude_desktop_config.json`：
@@ -45,10 +45,10 @@ claude mcp add --transport http driftnet https://your-driftnet.example/mcp \
 
 | MCP 工具 | 用途 |
 |---|---|
-| `driftnet_search_items` | 挑工具前先搜尋清單；`days` 看最近新增的；`view` 看收件匣、最愛或垃圾桶；可依資料夾或類型篩選。完全找不到時會更正拼錯的字，`corrected` 說明實際搜了什麼 |
+| `driftnet_search_items` | 挑工具前先搜尋清單；`days` 看最近新增的；`view` 看收件匣、最愛或垃圾桶；可依資料夾或類型篩選。完全找不到時會更正拼錯的字，`corrected` 說明實際搜了什麼；找得到、但另有常見得多的拼法時，`suggested` 會列出那個拼法 |
 | `driftnet_save_link` | 收錄一個連結 |
 | `driftnet_lease_items`／`driftnet_enrich_item` | 整理佇列，見下方 |
-| `driftnet_get_item` | 查看一張卡片的全部內容：摘要、用途、你的筆記、聊天室裡大家說的話、從裡面找到的工具 |
+| `driftnet_get_item` | 查看一張卡片的全部內容：摘要、用途、你的筆記、從裡面找到的工具，以及聊天室裡大家說的話（只給擁有者；用 agent 專用金鑰或分享碼連線時是空的） |
 | `driftnet_update_item` | 加最愛、寫筆記、整批替換標籤、投票（agent 的票也會計入信譽）、丟垃圾桶或還原 |
 | `driftnet_list_folders`／`driftnet_move_items` | 讀你的資料夾樹、把卡片放進去。每次移動會回傳復原代碼，把它當作 `undo` 傳回去就能把整批放回原處 |
 | `driftnet_refresh_item` | 重新抓卡片的網頁、重寫摘要（保留讀者的筆記、最愛和自己選的資料夾） |

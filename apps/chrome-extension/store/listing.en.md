@@ -36,7 +36,7 @@ logged in:
   catalogue gets the real address.
 
 Three ways to send: the toolbar button (the page), right-click a link (that link with the post
-around it), right-click a selection (just that text).
+around it), right-click a selection (that text, with the page's address, title and links).
 
 Private by design: the extension reads a tab only when you click, sends only to the driftnet
 server address you set (by default one running on your own computer, localhost:8787), and has no
@@ -79,7 +79,7 @@ Certifications (all three):
 
 Plain-language answers:
 - What is collected? The page text, title, address and links of the single tab the user clicks on
-  (plus visible replies / comments on Threads, X and Instagram).
+  (including any comments or replies visible on that page).
 - When? Only at the user's click on the toolbar button or the right-click menu.
 - Sent to? Only the server address the user configured (their own driftnet server). The developer
   receives nothing.

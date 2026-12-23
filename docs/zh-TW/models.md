@@ -6,7 +6,7 @@ driftnet 只要模型做一件事：把 JSON schema 填好。由你決定誰來�
 
 | `DRIFTNET_LLM_PROVIDER` | 使用 | 金鑰 |
 |---|---|---|
-| `anthropic` | Claude（官方 SDK） | `DRIFTNET_LLM_API_KEY` |
+| `anthropic` | Claude（直接呼叫 Anthropic Messages API） | `DRIFTNET_LLM_API_KEY` |
 | `openai` | 所有相容 OpenAI 格式的服務：OpenAI、DeepSeek、OpenRouter、LiteLLM、**Ollama／LM Studio** | `DRIFTNET_LLM_API_KEY`（本機不用） |
 | `grok` | **Grok（xAI）。** 只打 `https://api.x.ai/v1` 的 OpenAI 相容 Chat Completions，金鑰不會送到別處。模型預設 `grok-4.7` | `DRIFTNET_LLM_API_KEY` 或 `XAI_API_KEY` |
 | `gemini` | 直接接 Google 的 Gemini API（JSON schema 輸出） | `DRIFTNET_LLM_API_KEY` 或 `GEMINI_API_KEY` |

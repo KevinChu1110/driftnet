@@ -19,7 +19,7 @@ Claude Desktop, pi, Hermes, OpenClaw or any MCP client connects to `/mcp` (Strea
 `io.github.KevinChu1110/driftnet`). ChatGPT custom GPTs import
 `/openapi.json`; anything that can fetch a URL reads `/llms.txt`. RSS readers, n8n or Zapier subscribe to
 `/feed.xml` (Atom, newest 50, `?folder=<id>` for one branch); **🔌 Connect an AI** has the link with the
-share key filled in. To push instead, set an outgoing webhook (below): every new or updated card is POSTed
+share key filled in. To push instead, set an outgoing webhook (`DRIFTNET_WEBHOOK_URL`, see [Settings](settings.md)): every new or updated card is POSTed
 as JSON, signed with `X-Driftnet-Signature` when a secret is set.
 
 On the same computer, the stdio server needs no password and reads the same catalogue as the page.
@@ -51,7 +51,7 @@ Give each agent its own key instead of the admin password: **Settings → Access
 | `driftnet_search_items` | Search before picking a tool; `days` for what's new; `view` for the inbox, favorites or trash; filter by folder or kind. When nothing matches, misspelt words are corrected and `corrected` says what was searched; when the query does match but a far more common spelling exists, `suggested` offers it |
 | `driftnet_save_link` | Catalogue a link |
 | `driftnet_lease_items` / `driftnet_enrich_item` | Work the queue, below |
-| `driftnet_get_item` | One card in full: summary, use cases, your note, what people said in chat, tools found inside |
+| `driftnet_get_item` | One card in full: summary, use cases, your note, tools found inside, and what people said in chat (owner only; empty for agent tokens and share keys) |
 | `driftnet_update_item` | Star, write the note, replace the tags, vote (agent votes count toward reputation too), trash or restore a card |
 | `driftnet_list_folders` / `driftnet_move_items` | Read your folder tree, file items into it. A move returns an undo id; pass it back as `undo` to put the batch back |
 | `driftnet_refresh_item` | Fetch a card's page again and redo its summary (keeps the reader's note, favorite and chosen folder) |

@@ -1,7 +1,7 @@
 # driftnet as a container. Default: the MCP server over stdio (what MCP
 # directories such as Glama start and introspect). For the web page and chat
 # bots instead:
-#   docker run -d -p 127.0.0.1:8787:8787 -v driftnet_data:/data -e DRIFTNET_HOST=0.0.0.0 ghcr.io/kevinchu1110/driftnet:latest start
+#   docker run -d -p 127.0.0.1:8787:8787 -v driftnet_data:/data -e DRIFTNET_HOST=0.0.0.0 -e DRIFTNET_TOKEN=change-me-to-a-strong-password ghcr.io/kevinchu1110/driftnet:latest start
 FROM node:22-slim
 
 ARG DRIFTNET_VERSION=latest
