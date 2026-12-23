@@ -80,13 +80,13 @@ const jsonLd = (lang, url) =>
     image: `${BASE}assets/screenshot-${lang}.jpg`,
     applicationCategory: "UtilitiesApplication",
     operatingSystem: "macOS, Windows, Linux",
-    softwareRequirements: "Node.js 22.19 or newer",
+    softwareRequirements: "Desktop app: none. npx driftnet: Node.js 22.19 or newer",
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     license: "https://opensource.org/licenses/MIT",
     codeRepository: REPO,
     programmingLanguage: "TypeScript",
-    downloadUrl: "https://www.npmjs.com/package/driftnet",
+    downloadUrl: [`${REPO}/releases/latest`, "https://www.npmjs.com/package/driftnet"],
     author: { "@type": "Person", name: "Kevin Chu", url: "https://github.com/KevinChu1110" },
   });
 

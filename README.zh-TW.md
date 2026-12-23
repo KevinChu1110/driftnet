@@ -50,10 +50,10 @@
 npx driftnet
 ```
 
-瀏覽器會自動打開 **http://localhost:8787**（*localhost* 就是「這台電腦」，別人看不到）。到 **⚙ 設定 → AI** 選一個供應商和模型，也可以先跳過（連結照樣會存下來，先放在「其他」等待整理；也可以讓 AI agent 幫你寫摘要，見 [Agent](docs/zh-TW/agents.md)）。
+第一次啟動時，瀏覽器會自動打開 **http://localhost:8787**（*localhost* 就是「這台電腦」，別人看不到）；存過設定之後，請自己打開這個網址。到 **⚙ 設定 → AI** 選一個供應商和模型，也可以先跳過（連結照樣會存下來，先放在「其他」等待整理；也可以讓 AI agent 幫你寫摘要，見 [Agent](docs/zh-TW/agents.md)）。
 
 - **一次接好這台電腦上的 AI 工具**（Claude Code、Claude Desktop、Cursor、Windsurf、Codex、Gemini CLI、VS Code）：`npx driftnet init`
-- **登入後自動啟動、在背景執行**（macOS、Linux、Windows；否則關掉終端機視窗 driftnet 就會停）：
+- **登入後自動啟動、在背景執行**（macOS、Linux；Windows 為實驗性。不設的話，關掉終端機視窗 driftnet 就會停）：
   ```bash
   npx driftnet service install      # 看狀態：npx driftnet service status · 取消：npx driftnet service uninstall
   ```
@@ -78,7 +78,7 @@ Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-inst
 - **在網頁上：** 把連結貼進輸入框，按「收錄」。
 - **在終端機：** `npx driftnet add https://github.com/paperclipai/paperclip`
 - **在瀏覽器：** [Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)會送出你正在看的頁面。
-- **在聊天室：** 到 ⚙ 設定 → 聊天室 貼上 Discord、Telegram、Slack 或 LINE 機器人的 token（[怎麼取得](docs/zh-TW/ways-in.md)），直接把連結丟進去。
+- **在聊天室：** 到 ⚙ 設定 → 聊天室 貼上 Discord、Telegram、Slack 或 LINE 機器人的 token（[怎麼取得](docs/zh-TW/ways-in.md)），直接把連結丟進去。LINE 另外需要[公開網址](docs/zh-TW/online.md)。
 
 5～30 秒內就會出現一張卡片：它是什麼、為什麼值得你看、放進了哪個資料夾。
 

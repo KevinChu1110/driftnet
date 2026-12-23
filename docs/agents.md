@@ -19,7 +19,7 @@ Claude Desktop, pi, Hermes, OpenClaw or any MCP client connects to `/mcp` (Strea
 `io.github.KevinChu1110/driftnet`). ChatGPT custom GPTs import
 `/openapi.json`; anything that can fetch a URL reads `/llms.txt`. RSS readers, n8n or Zapier subscribe to
 `/feed.xml` (Atom, newest 50, `?folder=<id>` for one branch); **🔌 Connect an AI** has the link with the
-share key filled in. To push instead, set an outgoing webhook (`DRIFTNET_WEBHOOK_URL`, see [Settings](settings.md)): every new or updated card is POSTed
+share key filled in. To push instead, set an outgoing webhook (`DRIFTNET_WEBHOOK_URL`, see [Settings](settings.md)): every new card, and every summary written or redone, is POSTed
 as JSON, signed with `X-Driftnet-Signature` when a secret is set.
 
 On the same computer, the stdio server needs no password and reads the same catalogue as the page.

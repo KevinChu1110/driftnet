@@ -123,11 +123,14 @@ macOS 版本而異。apfel 不提供 embedding，語意搜尋需要另外設定 
 
 ```text
 # 樣式                   -> 資料夾（ID 或資料夾名稱）
-github.com/*             -> coding        # 網域＋路徑，* 代表任意字元
-youtube.com              -> videos        # 只寫網域時，子網域也算
-kind:repo                -> coding        # repo、product、video、article、post 或 other
-contains:酸種             -> cooking       # 標題或內文裡出現這個詞
+github.com/*             -> coding-agent  # 網域＋路徑，* 代表任意字元
+youtube.com              -> learning      # 只寫網域時，子網域也算
+kind:repo                -> coding-agent  # repo、product、video、article、post 或 other
+contains:教學             -> learning      # 標題或內文裡出現這個詞
 ```
+
+資料夾必須已經存在（填 ID 或名稱都可以）：指到不存在的資料夾時，那一條會直接略過，不會有警告。
+上面這幾個資料夾是預設的 `ai` 樣板就有的。
 
 ## 外掛
 

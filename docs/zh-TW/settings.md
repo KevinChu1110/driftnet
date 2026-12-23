@@ -41,7 +41,7 @@
 | `DRIFTNET_TIMEZONE` | 伺服器本地時間 | 定期摘要用的時區，例如 `Asia/Taipei`。沒設時會遵守 `TZ` 變數 |
 | `DRIFTNET_DIGEST_DAY` | `mon` | `weekly` 的星期幾：`mon`…`sun` |
 | `DRIFTNET_DIGEST_TO` | — | 送到哪裡，以逗號分隔：`telegram:<聊天室 id>`、`discord:<頻道 id>`、`slack:<頻道 id>`、`line:<使用者、群組或聊天室 id>`；使用已設定的機器人 token |
-| `DRIFTNET_WEBHOOK_URL` | — | 卡片有變動就以 JSON POST 到這裡（`item.added`／`item.updated`／`item.trashed`／`item.restored`，另有 `digest.sent`），逾時 5 秒、1 秒後重試一次、不跟隨轉址 |
+| `DRIFTNET_WEBHOOK_URL` | — | 以 JSON POST 到這裡的時機：收進新卡片（`item.added`）、寫好摘要或重新抓取（`item.updated`）、丟進垃圾桶或還原（`item.trashed`／`item.restored`），以及送出定期摘要（`digest.sent`）。移動資料夾，或改最愛、筆記、標籤、投票都不會送。逾時 5 秒、1 秒後重試一次、不跟隨轉址 |
 | `DRIFTNET_WEBHOOK_SECRET` | — | 為每次推送簽章：`X-Driftnet-Signature: sha256=<"<X-Driftnet-Timestamp>.<內容>" 的 hmac>`。拒收太舊的時間戳記即可防重送；重試時 `X-Driftnet-Delivery` 不變 |
 | `DRIFTNET_WEBHOOK_ALLOW_LOCAL` | — | 設 `1` 允許 Webhook 打到內網位址（例如區網裡的 n8n），只限你填的那台主機 |
 | `DRIFTNET_CATEGORIES` | 內建 | 起始資料夾的 JSON 檔：`{ "id": "說明" }`，只在新資料庫用一次，之後直接在網頁上改 |
@@ -70,7 +70,7 @@
 | `DRIFTNET_DB` | `~/.driftnet/driftnet.db` | SQLite 檔案位置 |
 | `DRIFTNET_HOST`／`PORT` | `127.0.0.1`／`8787` | 監聽位址。沒有 `DRIFTNET_TOKEN` 時，只有本機與允許的本機擴充功能可修改清單；公開模式下遠端訪客只能讀取。設 `DRIFTNET_ACCESS=private` 可讓讀取也需要金鑰 |
 | `DRIFTNET_ALLOWED_HOSTS` | — | driftnet 只回應發給本機、`DRIFTNET_PUBLIC_URL`、tunnel 或這裡列出的主機名稱（逗號分隔）的請求，避免網頁透過 DNS 手法連進來。帶著密碼、金鑰或 token 的請求，以及有簽章的聊天 webhook，用任何名稱都能通過 |
-| `DRIFTNET_OPEN` | `1` | 設 `0`：`npx driftnet` 啟動時不自動開瀏覽器 |
+| `DRIFTNET_OPEN` | `1` | 還沒存過設定（沒有 `~/.driftnet/.env`）時，`npx driftnet` 啟動會自動開瀏覽器；存過之後請自己打開網頁。設 `0` 則一律不開 |
 | `DRIFTNET_MEDIA_CACHE_MB` | `300` | 卡片圖片快取可用的磁碟空間 |
 | `DRIFTNET_ALLOW_PRIVATE_URLS` | — | 設 `1` 允許抓取私有或本機位址的連結（內網頁面）。預設關閉，否則分享進來的連結可能讀到你電腦或內網上的服務 |
 | `DRIFTNET_AGENT` | `local` | stdio MCP 伺服器記錄的 agent 名稱 |

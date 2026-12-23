@@ -95,6 +95,28 @@ html = html
   .replace('import("/family-safety.js")', 'import("./family-safety.js")');
 if (!html.includes("<head>") && !html.includes("</head>")) throw new Error("index.html has no <head>");
 html = html.replace("</head>", '<script src="data.js"></script>\n<script src="demo-api.js"></script>\n</head>');
+// The app's own page has only a title; the public demo gets shared in chats, so it says what it is.
+const DEMO_URL = "https://kevinchu1110.github.io/driftnet/demo/";
+const DEMO_TITLE = "driftnet demo: try it in your browser";
+const DEMO_TEXT = "Click around the real driftnet page with sample links: cards, folders, the mind map and search. Nothing to install, and what you change stays in your browser.";
+const OG_IMAGE = "https://kevinchu1110.github.io/driftnet/assets/og-en.jpg";
+const APP_TITLE = "<title>driftnet</title>";
+if (!html.includes(APP_TITLE)) throw new Error("index.html has no <title>driftnet</title>");
+html = html.replace(
+  APP_TITLE,
+  `<title>${DEMO_TITLE}</title>
+<meta name="description" content="${DEMO_TEXT}">
+<link rel="canonical" href="${DEMO_URL}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="driftnet">
+<meta property="og:title" content="${DEMO_TITLE}">
+<meta property="og:description" content="${DEMO_TEXT}">
+<meta property="og:url" content="${DEMO_URL}">
+<meta property="og:image" content="${OG_IMAGE}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">`,
+);
 if (html === before) throw new Error("nothing was rewritten");
 writeFileSync(join(OUT, "index.html"), html);
 console.log(`demo built: ${OUT}  (${data.en.items.length} cards)`);

@@ -53,10 +53,10 @@ Requires [Node.js](https://nodejs.org) 22.19 or newer. Never used a terminal? [S
 npx driftnet
 ```
 
-Your browser opens **http://localhost:8787** (*localhost* means "this machine"; nobody else can see it). Go to **⚙ Settings → AI** to pick a provider and model — or skip it (links are still saved under "Other", and an AI agent can write the summaries; see [Agents](docs/agents.md)).
+The first time, your browser opens **http://localhost:8787** (*localhost* means "this machine"; nobody else can see it). Once you have saved a setting, open that address yourself. Go to **⚙ Settings → AI** to pick a provider and model — or skip it (links are still saved under "Other", and an AI agent can write the summaries; see [Agents](docs/agents.md)).
 
 - **Connect your AI apps** (Claude Code, Claude Desktop, Cursor, Windsurf, Codex, Gemini CLI, VS Code) in one go: `npx driftnet init`
-- **Run in the background at login** (macOS, Linux, Windows — otherwise closing the terminal stops driftnet):
+- **Run in the background at login** (macOS, Linux; Windows is experimental — otherwise closing the terminal stops driftnet):
   ```bash
   npx driftnet service install      # status: npx driftnet service status · undo: npx driftnet service uninstall
   ```
@@ -81,7 +81,7 @@ Any of these works:
 - **On the page:** paste a link into the box and press Add.
 - **In a terminal:** `npx driftnet add https://github.com/paperclipai/paperclip`
 - **From the browser:** the [Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm) sends the page you are looking at.
-- **From a chat:** paste a Discord, Telegram, Slack or LINE bot token in ⚙ Settings → Chats ([how to get one](docs/ways-in.md)) and drop links there.
+- **From a chat:** paste a Discord, Telegram, Slack or LINE bot token in ⚙ Settings → Chats ([how to get one](docs/ways-in.md)) and drop links there. LINE also needs a [public URL](docs/online.md).
 
 A card shows up within 5–30 seconds: what it is, why it might matter to you, and where it was filed.
 

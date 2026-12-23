@@ -45,8 +45,12 @@ npx driftnet
 npx driftnet service install
 ```
 
-macOS、Windows、Linux 都能用，不需要輸入系統管理員密碼。之後 driftnet 會在背景跑：想用時打開
-**http://localhost:8787** 就好，終端機可以關了。`npx driftnet service status` 可以查看狀態；
+不需要輸入系統管理員密碼。之後 driftnet 會在背景跑：想用時打開 **http://localhost:8787** 就好，終端機可以關了。
+
+**Windows 上還是實驗性功能：** 還沒在真的 Windows 電腦上試過。關掉終端機之前，先執行 `npx driftnet service status`
+確認它在執行中；如果沒有，就照舊開著視窗用 `npx driftnet`，也請[告訴我們](https://github.com/KevinChu1110/driftnet/issues)。
+
+`npx driftnet service status` 可以查看狀態；
 `npx driftnet service uninstall` 可以取消。詳見[指令列](cli.md#開機登入自動啟動)。
 
 ## 5. 加入連結
