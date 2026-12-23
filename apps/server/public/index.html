@@ -4648,9 +4648,13 @@
   // can be redrawn while the finger is down, and lifting it must not count as a tap on the new card.
   let hold = null, heldId = null, hx = 0, hy = 0;
   const cancelHold = () => { clearTimeout(hold); hold = null; };
-  document.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hx, e.clientY - hy) > 8) cancelHold(); });
-  document.addEventListener("pointerup", cancelHold);
-  document.addEventListener("pointercancel", cancelHold);
+  /** On the document for a lift after a redraw, and on each card in case the browser still reports it to the removed one. */
+  const watchHold = (on) => {
+    on.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hx, e.clientY - hy) > 8) cancelHold(); });
+    on.addEventListener("pointerup", cancelHold);
+    on.addEventListener("pointercancel", cancelHold);
+  };
+  watchHold(document);
   function attachSwipe(el) {
     if (el && role !== "admin") return readerSwipe(el);
     if (!el) return;
@@ -4704,6 +4708,7 @@
       hx = e.clientX; hy = e.clientY;
       hold = setTimeout(() => { hold = null; heldId = id; navigator.vibrate?.(12); toggleSelect(id, true); }, 500);
     });
+    watchHold(cardEl);
     cardEl.addEventListener("contextmenu", (e) => { if (hold || heldId === id) e.preventDefault(); });
     // A drag that ends on a link must not open it, nor must the lift of a long press.
     cardEl.addEventListener("click", (e) => { if (Math.abs(dx) > 8 || heldId === id) { heldId = null; e.preventDefault(); e.stopPropagation(); } }, true);

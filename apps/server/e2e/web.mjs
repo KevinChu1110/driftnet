@@ -219,24 +219,29 @@ ws.addEventListener("message", async (e) => {
 const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await cdp("Target.attachToTarget", { targetId, flatten: true });
 await cdp("Fetch.enable", { patterns: [{ urlPattern: "*/api/media/*", requestStage: "Request" }] }, s);
-// Requests the page is still waiting for: id → the document that sent it. One left behind by a navigation never reports its end.
+// Requests the page is still waiting for, with the document that sent each: one left behind by a navigation never reports its end.
 const inFlight = new Map();
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.sessionId !== s) return;
-  if (m.method === "Network.requestWillBeSent") inFlight.set(m.params.requestId, m.params.loaderId);
+  if (m.method === "Network.requestWillBeSent") inFlight.set(m.params.requestId, { loader: m.params.loaderId, url: m.params.request.url });
   if (m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") inFlight.delete(m.params.requestId);
-  if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) for (const [id, loader] of inFlight) if (loader !== m.params.frame.loaderId) inFlight.delete(id);
+  if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) for (const [id, { loader }] of inFlight) if (loader !== m.params.frame.loaderId) inFlight.delete(id);
 });
 await cdp("Page.enable", {}, s);
 await cdp("Network.enable", {}, s);
+const SETTLE_MS = 3000; // less than a toast stays (4.5 s or more), so its Undo is still there afterwards
 /** Waits until the page has its answers and has drawn them (and at least `ms`, for animations). A fixed sleep is too short on a busy runner. */
 const settled = async (ms = 0) => {
   await sleep(ms);
-  const end = Date.now() + 8000;
-  for (let quiet = 0; quiet < 3 && Date.now() < end; await sleep(30)) {
+  const end = Date.now() + SETTLE_MS;
+  for (let quiet = 0; quiet < 3; await sleep(30)) {
     await evaluate(s, `new Promise((r) => setTimeout(r))`).catch(() => {});
     quiet = inFlight.size ? 0 : quiet + 1;
+    if (quiet || Date.now() < end) continue;
+    // Said out loud: the step that fails next would otherwise look unrelated.
+    console.warn("! still waiting for", [...inFlight.values()].map((r) => r.url).join(", "));
+    return;
   }
 };
 const viewport = async (width, height, mobile) => {
