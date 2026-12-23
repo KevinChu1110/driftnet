@@ -56,7 +56,8 @@ const LANGS = {
 
 const hot = (view, style = "") => `<label class="hot hot-${view}" for="view-${view}" aria-hidden="true"${style}></label>`;
 const SNIPPETS = {
-  iconLink: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.24 4.24 0 0 0-6-6l-1.2 1.2M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.24 4.24 0 0 0 6 6l1.2-1.2"/></svg>',
+  iconLink:
+    '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.24 4.24 0 0 0-6-6l-1.2 1.2M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.24 4.24 0 0 0 6 6l1.2-1.2"/></svg>',
   iconCheck: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   // One long swell, wider than any screen, and the water under it.
   waves: `<svg class="waves" viewBox="0 0 2800 1100" aria-hidden="true"><path class="deep" d="M0 40q35 -44 70 0${"t70 0".repeat(39)}V1100H0Z"/><path class="surface" d="M0 40q35 -44 70 0${"t70 0".repeat(39)}"/></svg>`,
@@ -68,37 +69,42 @@ const SNIPPETS = {
 };
 
 /** What the landing page is about, for search engines. Both types: codeRepository belongs to the source code one. */
-const jsonLd = (lang, url) => JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": ["SoftwareApplication", "SoftwareSourceCode"],
-  "@id": `${BASE}#software`,
-  name: "driftnet",
-  description: home[lang].description,
-  url,
-  image: `${BASE}assets/screenshot-${lang}.jpg`,
-  applicationCategory: "UtilitiesApplication",
-  operatingSystem: "macOS, Windows, Linux",
-  softwareRequirements: "Node.js 22.13 or newer",
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  license: "https://opensource.org/licenses/MIT",
-  codeRepository: REPO,
-  programmingLanguage: "TypeScript",
-  downloadUrl: "https://www.npmjs.com/package/driftnet",
-  author: { "@type": "Person", name: "Kevin Chu", url: "https://github.com/KevinChu1110" },
-});
+const jsonLd = (lang, url) =>
+  JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+    "@id": `${BASE}#software`,
+    name: "driftnet",
+    description: home[lang].description,
+    url,
+    image: `${BASE}assets/screenshot-${lang}.jpg`,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "macOS, Windows, Linux",
+    softwareRequirements: "Node.js 22.13 or newer",
+    isAccessibleForFree: true,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    license: "https://opensource.org/licenses/MIT",
+    codeRepository: REPO,
+    programmingLanguage: "TypeScript",
+    downloadUrl: "https://www.npmjs.com/package/driftnet",
+    author: { "@type": "Person", name: "Kevin Chu", url: "https://github.com/KevinChu1110" },
+  });
 
 const PAGES = ["", "privacy.html", "terms.html"];
 for (const [lang, l] of Object.entries(LANGS)) {
   for (const page of PAGES) {
     const url = BASE + l.dir + page;
     const body = read(page ? l.dir + page : "index.html");
-    const meta = page
-      ? Object.fromEntries([...body.matchAll(/^<!-- (title|description): (.*) -->$/gm)].map((m) => [m[1], m[2]]))
-      : home[lang];
+    const meta = page ? Object.fromEntries([...body.matchAll(/^<!-- (title|description): (.*) -->$/gm)].map((m) => [m[1], m[2]])) : home[lang];
     const html = fill(read("layout.html"), {
-      ...SNIPPETS, ...l, ...shell[lang], ...meta, lang, url,
-      urlEn: BASE + page, urlZh: `${BASE}zh-TW/${page}`,
+      ...SNIPPETS,
+      ...l,
+      ...shell[lang],
+      ...meta,
+      lang,
+      url,
+      urlEn: BASE + page,
+      urlZh: `${BASE}zh-TW/${page}`,
       otherPage: l.otherDir + page || "./",
       ogImage: `${BASE}assets/og-${lang}.jpg`,
       bodyClass: page ? "text" : "home",
@@ -109,27 +115,38 @@ for (const [lang, l] of Object.entries(LANGS)) {
   }
 }
 
-const entry = (page) => Object.values(LANGS).map(({ dir }) => `  <url>
+const entry = (page) =>
+  Object.values(LANGS)
+    .map(
+      ({ dir }) => `  <url>
     <loc>${BASE}${dir}${page}</loc>
     <xhtml:link rel="alternate" hreflang="en" href="${BASE}${page}"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="${BASE}zh-TW/${page}"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="${BASE}${page}"/>
-  </url>`).join("\n");
-writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+  </url>`,
+    )
+    .join("\n");
+writeFileSync(
+  join(OUT, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${PAGES.map(entry).join("\n")}
   <url>
     <loc>${BASE}demo/</loc>
   </url>
 </urlset>
-`);
-writeFileSync(join(OUT, "robots.txt"), `# Only informative. Crawlers read robots.txt at the root of a host (kevinchu1110.github.io/robots.txt), not under
+`,
+);
+writeFileSync(
+  join(OUT, "robots.txt"),
+  `# Only informative. Crawlers read robots.txt at the root of a host (kevinchu1110.github.io/robots.txt), not under
 # a project path like /driftnet/. So the sitemap has to be submitted by hand, e.g. in Google Search Console.
 User-agent: *
 Allow: /
 
 Sitemap: ${BASE}sitemap.xml
-`);
+`,
+);
 
 // Every local link and picture must exist: a missing file is a 404 only visitors would notice.
 for (const { dir } of Object.values(LANGS)) {
