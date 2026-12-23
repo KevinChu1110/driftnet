@@ -5,6 +5,17 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-23
+
+### Changed
+
+- Desktop app opens driftnet in its own window and stays resident in the menu bar / system tray (and Dock on macOS) when closed; external links still open in your default browser. The tray menu also adds **Open in browser**.
+- Stability docs now scope promises to the same major version (for example `2.x`) and clarify CLI exit codes (`1` for failures and unknown commands, `2` for wrong usage on a known command).
+
+### Fixed
+
+- Desktop app reads `PORT` from `~/.driftnet/.env`, verifies `/manifest.webmanifest` belongs to driftnet instead of only checking TCP connect, reuses an already-running driftnet without stopping it on quit, automatically picks a nearby free port if another app occupies the configured port, and shows startup errors inside the window.
+
 ## [2.1.2] - 2026-12-23
 
 ### Changed
@@ -93,7 +104,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Agents can read notes back and rewrite them.
 - Grok (xAI) as a model provider.
 
-[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.3...HEAD
+[2.1.3]: https://github.com/KevinChu1110/driftnet/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/KevinChu1110/driftnet/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/KevinChu1110/driftnet/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/KevinChu1110/driftnet/compare/v2.0.0...v2.1.0
