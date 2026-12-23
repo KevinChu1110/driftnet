@@ -28,6 +28,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build:npm
+      - run: pnpm check:npm
 
   # The web page and the Chrome extension, driven in a real browser.
   e2e:

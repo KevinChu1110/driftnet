@@ -47,7 +47,10 @@ xattr -dr com.apple.quarantine /Applications/driftnet.app
 
 ## 更新
 
-桌面版不會自動更新。下載新版，蓋過舊的安裝即可，連結都會留著。想在有新版時收到通知，可以到
+桌面版不會自動更新。下載新版，蓋過舊的安裝即可，連結都會留著。
+
+想在有新版時收到通知，可以打開**設定 → 更新 → 檢查新版本**（2.1.2 起可用，預設關閉）。driftnet 啟動時會向 npm
+查詢最新版本，一天最多一次，有新版就在網頁上顯示小提示。也可以到
 [GitHub 頁面](https://github.com/KevinChu1110/driftnet)選 **Watch → Custom → Releases**（需要 GitHub 帳號）。
 
 想自己建置桌面版，請看 [apps/desktop](../../apps/desktop/README.md)（英文）。

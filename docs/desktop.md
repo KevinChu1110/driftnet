@@ -50,7 +50,9 @@ links. Run one at a time: if driftnet is already running, the app opens the page
 ## Update
 
 The app does not update itself. Download the new version and install it over the old one; your links stay.
-To hear about new versions, choose **Watch → Custom → Releases** on the
-[GitHub page](https://github.com/KevinChu1110/driftnet) (needs a GitHub account).
+
+To hear about new versions, turn on **Settings → Updates → Check for new versions** (2.1.2 and later; off by default).
+driftnet then asks the npm registry when it starts, at most once a day, and the page shows a small notice. Or choose
+**Watch → Custom → Releases** on the [GitHub page](https://github.com/KevinChu1110/driftnet) (needs a GitHub account).
 
 Building the app yourself: [apps/desktop](../apps/desktop/README.md).

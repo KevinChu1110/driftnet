@@ -37,6 +37,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build:npm
+      - run: pnpm check:npm
 
       - name: Publish to npm
         working-directory: dist/npm

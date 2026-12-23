@@ -12,6 +12,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Fixed
 
+- The "new version is out" notice (`DRIFTNET_UPDATE_CHECK=1`) never appeared in released versions, which took
+  themselves for a development copy. Backups recorded the version as "dev" for the same reason.
 - Desktop on macOS: the app had an incomplete signature, so macOS could call a downloaded copy damaged and offer
   no way to open it. It is now fully signed, though not by an identified developer: the first time, allow it under
   System Settings → Privacy & Security → *Open Anyway*.
