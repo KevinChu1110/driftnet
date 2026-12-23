@@ -23,17 +23,22 @@
 
 <p align="center"><img src="assets/demo-en.gif" alt="driftnet demo: a link dropped in a chat becomes a sorted, explained card you can search, and your agent can use it" width="100%"></p>
 
-## 📖 What it is
+## 📖 A notebook for the knowledge you want to find again
 
-Every day your feed carries great articles, open-source repos and tools past you. You paste them
-into a chat "for later", and like everything else in the current, they drift out of sight.
+I built driftnet to solve a problem I kept running into. Facebook, YouTube and Threads are full of
+people sharing AI and tech knowledge. I can scroll past ten posts in under 30 seconds, but each might
+be a video, a long article, a tool or a project. I don't have time to open them all, so I copy links
+into LINE or Muse to come back to later.
 
-**driftnet is the net you leave in that current.** Drop links in a group chat (LINE, Slack, Discord,
-Telegram), click the Chrome button, import your old bookmarks or use the command line. driftnet
-catches each one, follows a post to the project it is really about, boils it down to a short summary
-in your language, and files it in your own folders, in a local catalogue with full-text search
-(Chinese included). Your agents haul in the same catalogue over MCP. It runs on your own computer
-and works with any model, or none.
+But a saved link is only a URL. After a hundred of them, how would I find the one about improving a
+website's visual design, making animations or auditing security? I needed a notebook that could help
+me understand what I had saved and find the right idea again.
+
+**driftnet is the tech notebook I built for myself.** It brings links from chats, the browser, old
+bookmarks or the command line into one catalogue on your computer. With a model connected, it can
+follow a post to the project it discusses, add a short summary and suggest a folder; without a model,
+it still saves the link for later. Search the catalogue when you remember a topic, or let your agents
+use the same one over MCP.
 
 ## 🚀 Quick start
 

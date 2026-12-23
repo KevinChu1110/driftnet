@@ -43,9 +43,9 @@ export const shell = {
 export const home = {
   en: {
     title: "driftnet: open-source link saver for group chats, on your computer",
-    description: "Drop links in your group chat. driftnet finds the real project, explains it and keeps it searchable. Runs on your computer, free and open source.",
+    description: "Useful links get buried in chats and feeds. driftnet turns them into explained, searchable cards on your computer.",
     h1: words("Catch the links", "before they", "drift away."),
-    heroSub: "Drop links in your group chat. driftnet finds the real project, explains it, and keeps it searchable. It runs on your own computer, free and open source.",
+    heroSub: "Useful links get buried in chats and feeds, so they're hard to find later. Send them to driftnet; it turns each into a short, searchable card with a clear explanation, saved on your computer.",
     tryDemo: "Try the demo",
     copy: "Copy",
     copied: "Copied",
@@ -124,9 +124,9 @@ export const home = {
   },
   "zh-TW": {
     title: "driftnet 開源版：把群組裡的連結收進自己的電腦",
-    description: "把連結丟進 LINE、Discord、Telegram 或 Slack 群組，driftnet 會追到真正的專案、寫好說明，一年後還找得到。跑在自己的電腦上，免費、開放原始碼。",
+    description: "群組和動態消息裡的有用連結，很快被新內容淹沒。driftnet 會把它們整理成有說明、可搜尋的卡片，存在你的電腦裡。",
     h1: lines("連結漂走之前，", "先撈起來。"),
-    heroSub: "丟進群組的連結，driftnet 會追到真正的專案、寫好說明，一年後還找得到。跑在你自己的電腦上，免費開源。",
+    heroSub: "群組和動態消息裡的有用連結，很快被新內容淹沒，之後很難找回。把連結交給 driftnet，它會整理成有簡短說明、可搜尋的卡片，存進你的電腦。",
     tryDemo: "線上試玩",
     copy: "複製",
     copied: "已複製",
