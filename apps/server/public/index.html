@@ -4644,6 +4644,13 @@
   }
 
   // ── Swipe: right = favorite (restore in the trash), left = trash ─────────
+  // Holding a card on a phone (~0.5 s, without moving) starts selecting. Kept here and not with the card: the list
+  // can be redrawn while the finger is down, and lifting it must not count as a tap on the new card.
+  let hold = null, heldId = null, hx = 0, hy = 0;
+  const cancelHold = () => { clearTimeout(hold); hold = null; };
+  document.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hx, e.clientY - hy) > 8) cancelHold(); });
+  document.addEventListener("pointerup", cancelHold);
+  document.addEventListener("pointercancel", cancelHold);
   function attachSwipe(el) {
     if (el && role !== "admin") return readerSwipe(el);
     if (!el) return;
@@ -4690,21 +4697,16 @@
     };
     cardEl.addEventListener("pointerup", end);
     cardEl.addEventListener("pointercancel", end);
-    // Holding a card on a phone (~0.5 s, without moving) starts selecting.
-    let hold = null, held = false, hx = 0, hy = 0;
-    const cancelHold = () => { clearTimeout(hold); hold = null; };
+    const id = Number(el.dataset.id);
     cardEl.addEventListener("pointerdown", (e) => {
-      held = false;
+      cancelHold(); heldId = null;
       if (e.pointerType !== "touch" || e.button !== 0 || e.target.closest(".tool, .link-btn")) return;
       hx = e.clientX; hy = e.clientY;
-      hold = setTimeout(() => { hold = null; held = true; navigator.vibrate?.(12); toggleSelect(Number(el.dataset.id), true); }, 500);
+      hold = setTimeout(() => { hold = null; heldId = id; navigator.vibrate?.(12); toggleSelect(id, true); }, 500);
     });
-    cardEl.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hx, e.clientY - hy) > 8) cancelHold(); });
-    cardEl.addEventListener("pointerup", cancelHold);
-    cardEl.addEventListener("pointercancel", cancelHold);
-    cardEl.addEventListener("contextmenu", (e) => { if (hold || held) e.preventDefault(); });
+    cardEl.addEventListener("contextmenu", (e) => { if (hold || heldId === id) e.preventDefault(); });
     // A drag that ends on a link must not open it, nor must the lift of a long press.
-    cardEl.addEventListener("click", (e) => { if (Math.abs(dx) > 8 || held) { held = false; e.preventDefault(); e.stopPropagation(); } }, true);
+    cardEl.addEventListener("click", (e) => { if (Math.abs(dx) > 8 || heldId === id) { heldId = null; e.preventDefault(); e.stopPropagation(); } }, true);
   }
 
   // ── Toast with undo ──────────────────────────────────────────────────────

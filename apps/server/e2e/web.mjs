@@ -219,6 +219,26 @@ ws.addEventListener("message", async (e) => {
 const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await cdp("Target.attachToTarget", { targetId, flatten: true });
 await cdp("Fetch.enable", { patterns: [{ urlPattern: "*/api/media/*", requestStage: "Request" }] }, s);
+// Requests the page is still waiting for: id → the document that sent it. One left behind by a navigation never reports its end.
+const inFlight = new Map();
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  if (m.sessionId !== s) return;
+  if (m.method === "Network.requestWillBeSent") inFlight.set(m.params.requestId, m.params.loaderId);
+  if (m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") inFlight.delete(m.params.requestId);
+  if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) for (const [id, loader] of inFlight) if (loader !== m.params.frame.loaderId) inFlight.delete(id);
+});
+await cdp("Page.enable", {}, s);
+await cdp("Network.enable", {}, s);
+/** Waits until the page has its answers and has drawn them (and at least `ms`, for animations). A fixed sleep is too short on a busy runner. */
+const settled = async (ms = 0) => {
+  await sleep(ms);
+  const end = Date.now() + 8000;
+  for (let quiet = 0; quiet < 3 && Date.now() < end; await sleep(30)) {
+    await evaluate(s, `new Promise((r) => setTimeout(r))`).catch(() => {});
+    quiet = inFlight.size ? 0 : quiet + 1;
+  }
+};
 const viewport = async (width, height, mobile) => {
   await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile }, s);
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 }, s);
@@ -249,14 +269,14 @@ const swipe = async (id, dx) => {
     await sleep(16);
   }
   await touch("touchEnd", box.x + dx);
-  await sleep(450);
+  await settled(450);
 };
 /** A finger tap on an element (a script click() looks like a keyboard press). */
 const tap = async (selector) => {
   const p = await evaluate(s, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] }, s);
   await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, s);
-  await sleep(350);
+  await settled(350);
 };
 const ids = () => evaluate(s, `[...document.querySelectorAll(".swipe")].map((e) => Number(e.dataset.id))`);
 const api = (path) => fetch(`http://127.0.0.1:${port}${path}`).then((r) => r.json());
@@ -271,7 +291,7 @@ try {
     const key = async (k) => {
       await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, text: k }, s);
       await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k }, s);
-      await sleep(150);
+      await settled(150);
     };
     // The password may be set by now (and the catalogue private): read through the page's own token.
     const tok = await evaluate(s, `localStorage.getItem("driftnet-token") || localStorage.getItem("driftnet-key") || ""`);
@@ -382,7 +402,7 @@ try {
     const key = async (k, code) => {
       await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, windowsVirtualKeyCode: code }, s);
       await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, windowsVirtualKeyCode: code }, s);
-      await sleep(150);
+      await settled(150);
     };
     const KEYS = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 };
     const press = (k) => key(k, KEYS[k]);
@@ -433,7 +453,6 @@ try {
       if (m.sessionId === s && m.method === "Network.requestWillBeSent") observed.push(JSON.stringify(m.params.request));
     };
     ws.addEventListener("message", observeNetwork);
-    await cdp("Network.enable", {}, s);
     await evaluate(s, `document.querySelector('#item-dlg [data-md="safety"]').click()`);
     await waitFor(s, `document.getElementById("safety-dlg").open`, "family check dialog");
     // From a card, its saved title and summary are checked too, and the result says so.
@@ -456,7 +475,6 @@ try {
     assert.ok(await evaluate(s, `document.getElementById("safety-error").textContent.length > 0 && document.getElementById("safety-copy").hidden`), "invalid URLs cannot be copied");
     assert.ok(!observed.some((request) => request.includes("family-check-marker")), "checked URL never leaves the browser");
     await evaluate(s, `document.getElementById("safety-close").click()`);
-    await cdp("Network.disable", {}, s);
     ws.removeEventListener("message", observeNetwork);
     // Tags: edit in place, saved through the tags route.
     await evaluate(s, `document.querySelector('#item-dlg [data-md="tags"]').click()`);
@@ -513,6 +531,7 @@ try {
     await cdp("Page.navigate", { url: `http://127.0.0.1:${port}/#item-${sharkId}` }, s);
     await waitFor(s, `document.getElementById("item-dlg")?.open && document.getElementById("md-title")?.textContent.includes("ascii-sharks")`, "a #item link opens the modal on load");
     await evaluate(s, `document.getElementById("item-dlg").close()`);
+    await waitFor(s, `!history.state?.dnLayer`, "the card's history entry is gone again");
     await evaluate(s, `location.hash = "#item-${old}"`);
     await waitFor(s, `${modalOpen} && location.hash === "#item-${old}"`, "a hash change opens the modal");
     await evaluate(s, `document.getElementById("item-dlg").close()`);
@@ -651,15 +670,16 @@ try {
       s,
       `(async () => {
       const r = await fetch("/api/backup"); const b = new Uint8Array(await r.arrayBuffer());
+      const out = () => document.getElementById("bk-status").textContent;
+      // The page says "checking" at once, then what it found.
+      const found = async () => { const checking = out(); for (let i = 0; i < 80 && out() === checking; i++) await new Promise((ok) => setTimeout(ok, 100)); return out(); };
       const bad = new DataTransfer(); bad.items.add(new File(["not a zip"], "x.zip", { type: "application/zip" }));
       const input = document.getElementById("bk-file"); input.files = bad.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((ok) => setTimeout(ok, 800));
-      const badMsg = document.getElementById("bk-status").textContent;
+      const badMsg = await found();
       const good = new DataTransfer(); good.items.add(new File([b], "driftnet-backup.zip", { type: "application/zip" }));
       input.files = good.files; input.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((ok) => setTimeout(ok, 1500));
-      return { type: r.headers.get("content-type"), pk: String.fromCharCode(b[0], b[1]), badMsg, okMsg: document.getElementById("bk-status").textContent,
+      return { type: r.headers.get("content-type"), pk: String.fromCharCode(b[0], b[1]), badMsg, okMsg: await found(),
         copied: !!document.getElementById("bk-download") }; })()`,
     );
     assert.equal(bk.type, "application/zip");
@@ -728,24 +748,24 @@ try {
     assert.ok(inView, "drawer slid in");
     await shoot(`web-phone-menu-${LANG}.png`);
     const shelf = await evaluate(s, `(() => { const b = document.querySelector('#nav [data-field="category"]'); b.click(); return b.querySelector("span").textContent; })()`);
-    await sleep(350);
+    await settled(350);
     assert.equal(await open(), false, "picking a shelf closes the drawer");
     const crumb = await evaluate(s, `document.getElementById("crumb").textContent`);
     assert.ok(crumb.includes(shelf), `crumb shows the shelf: ${JSON.stringify(crumb)} vs ${JSON.stringify(shelf)}`);
     // Back to everything; the scrim and Escape close it too.
     await evaluate(s, `document.getElementById("crumb").click()`);
-    await sleep(300);
+    await settled(300);
     await evaluate(s, `document.querySelector('#nav [data-field="category"][aria-pressed="true"]').click()`);
-    await sleep(300);
+    await settled(300);
     await evaluate(s, `document.getElementById("menu").click()`);
-    await sleep(300);
+    await settled(300);
     await evaluate(s, `document.getElementById("scrim").click()`);
-    await sleep(300);
+    await settled(300);
     assert.equal(await open(), false, "scrim closes");
     await evaluate(s, `document.getElementById("menu").click()`);
-    await sleep(300);
+    await settled(300);
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, s);
-    await sleep(300);
+    await settled(300);
     assert.equal(await open(), false, "Escape closes");
     assert.equal(await evaluate(s, `document.activeElement.id`), "menu", "after Escape, focus returns to ☰");
     await evaluate(s, `document.activeElement.blur()`);
@@ -754,18 +774,21 @@ try {
   }
 
   // 📁 Move to…: a picker on phones, with undo.
-  {
-    const id = (await ids())[0];
-    const target = (await api("/api/folders")).find((f) => f.id === "other");
+  const moveToOther = async (id, shot) => {
     await tap(`#item-${id} [data-act="move"]`);
     await waitFor(s, `document.getElementById("move-dlg").open`, "move picker");
-    await shoot(`web-phone-move-${LANG}.png`);
-    await evaluate(s, `document.querySelector('#mv-list [data-to="${target.id}"]').scrollIntoView({ block: "center" })`);
-    await tap(`#mv-list [data-to="${target.id}"]`);
+    if (shot) await shoot(shot);
+    await evaluate(s, `document.querySelector('#mv-list [data-to="other"]').scrollIntoView({ block: "center" })`);
+    await tap(`#mv-list [data-to="other"]`);
     await waitFor(s, `!document.getElementById("move-dlg").open && document.getElementById("toast").classList.contains("show")`, "moved toast");
     assert.equal((await api(`/api/items/${id}`)).category, "other");
-    await evaluate(s, `document.getElementById("toast-undo").click()`);
-    for (let i = 0; i < 20 && (await api(`/api/items/${id}`)).category === "other"; i++) await sleep(200);
+  };
+  const undo = () => evaluate(s, `document.getElementById("toast-undo").click()`);
+  {
+    const id = (await ids())[0];
+    await moveToOther(id, `web-phone-move-${LANG}.png`);
+    await undo();
+    await settled();
     assert.notEqual((await api(`/api/items/${id}`)).category, "other", "undo puts it back");
     console.log("✓ phone: 📁 picker moves a card, undo moves it back");
   }
@@ -773,16 +796,30 @@ try {
   // Holding a card (~0.5 s) starts selecting; a tap on another card adds it; Clear ends it.
   {
     const [a, b] = await ids();
-    const at = await evaluate(s, `(() => { const r = document.querySelector('#item-${a} .card').getBoundingClientRect(); return { x: r.x + 40, y: r.bottom - 10 }; })()`);
-    await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }, s);
-    await sleep(700);
-    await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, s);
-    await waitFor(s, `document.querySelectorAll(".swipe.selected").length === 1 && !document.getElementById("selbar").hidden`, "long press selects");
+    const hold = async (during) => {
+      const at = await evaluate(s, `(() => { const r = document.querySelector('#item-${a} .card').getBoundingClientRect(); return { x: r.x + 40, y: r.bottom - 10 }; })()`);
+      await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }, s);
+      await during?.();
+      await sleep(700);
+      await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, s);
+      await settled();
+    };
+    const oneSelected = `document.querySelectorAll(".swipe.selected").length === 1 && !document.getElementById("selbar").hidden`;
+    const clear = async () => {
+      await evaluate(s, `document.querySelector('#selbar [data-sel="clear"]').click()`);
+      await waitFor(s, `document.querySelectorAll(".swipe.selected").length === 0 && document.getElementById("selbar").hidden`, "cleared");
+    };
+    // The list is redrawn while the finger is down (an Undo landing just then): lifting it is still not a tap.
+    await moveToOther(a);
+    await hold(undo);
+    await waitFor(s, oneSelected, "a card held through a redraw stays selected");
+    await clear();
+    await hold();
+    await waitFor(s, oneSelected, "long press selects");
     await evaluate(s, `document.querySelector('#item-${b} .card .meta span').scrollIntoView({ block: "center" })`);
     await tap(`#item-${b} .card .meta span`);
     await waitFor(s, `document.querySelectorAll(".swipe.selected").length === 2`, "a tap adds a card while selecting");
-    await evaluate(s, `document.querySelector('#selbar [data-sel="clear"]').click()`);
-    await waitFor(s, `document.querySelectorAll(".swipe.selected").length === 0 && document.getElementById("selbar").hidden`, "cleared");
+    await clear();
     await evaluate(s, `scrollTo(0, 0)`);
     console.log("✓ phone: a long press starts selecting cards");
   }
@@ -803,7 +840,7 @@ try {
       await sleep(16);
     }
     await touch("touchEnd", box.x);
-    await sleep(400);
+    await settled(400);
     assert.ok((await ids()).includes(first), "letting go early keeps the card");
   }
 
@@ -829,6 +866,7 @@ try {
     s,
     `document.querySelector('#item-${first} [data-act="refresh"]') && !document.querySelector('#item-${first} [data-act="refresh"]').disabled && document.getElementById("toast").classList.contains("show")`,
     "refresh finished with a toast",
+    60_000, // the server asks the card's site, several requests of up to 10 s each
   );
   assert.equal((await api(`/api/items/${first}`)).shareCount, sharesBefore, "refresh keeps the shares");
   console.log("✓ refresh button ran and reported");
@@ -852,7 +890,7 @@ try {
   await waitFor(s, `document.querySelectorAll(".swipe").length > 1`, "all view");
   const third = (await ids())[2];
   await evaluate(s, `document.querySelector('#item-${third} [data-act="trash"]').click()`);
-  await sleep(500);
+  await settled(500);
   await evaluate(s, `document.querySelector('[data-field="view"][data-value="trash"]').click()`);
   await waitFor(s, `document.querySelector(".swipe")?.dataset.id === "${third}"`, "trash view");
   await shoot(`web-phone-trash-view-${LANG}.png`);
@@ -868,12 +906,12 @@ try {
     await waitFor(s, `document.querySelectorAll(".swipe").length > 1`, "all view before purge");
     const doomed = (await ids())[(await ids()).length - 1];
     await evaluate(s, `document.querySelector('#item-${doomed} [data-act="trash"]').click()`);
-    await sleep(500);
+    await settled(500);
     await evaluate(s, `document.querySelector('[data-field="view"][data-value="trash"]').click()`);
     await waitFor(s, `document.querySelector(".swipe")?.dataset.id === "${doomed}"`, "trash view before purge");
     assert.ok(await evaluate(s, `!!document.getElementById("trash-empty")`), "the trash has an Empty trash button");
     await evaluate(s, `document.querySelector('#item-${doomed} [data-act="purge"]').click()`);
-    await sleep(300);
+    await settled(300);
     assert.ok((await api(`/api/items/${doomed}`)).id, "the first click only asks");
     await evaluate(s, `document.querySelector('#item-${doomed} [data-act="purge"]').click()`);
     await waitFor(s, `document.querySelectorAll(".swipe").length === 0`, "the card left the trash view");
@@ -889,7 +927,7 @@ try {
   await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: top.x, y: top.y }] }, s);
   for (let k = 1; k <= 10; k++) await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: top.x - k * 3, y: top.y - k * 25 }] }, s);
   await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, s);
-  await sleep(400);
+  await settled(400);
   assert.equal((await api("/api/stats")).trash, before, "scrolling must not trash a card");
   console.log("✓ a vertical drag is a scroll, not a swipe");
   void box;
@@ -902,7 +940,7 @@ try {
       const text = k.length === 1 ? k : undefined;
       await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, ...(text ? { text } : {}) }, s);
       await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k }, s);
-      await sleep(120);
+      await settled(120);
     };
     const three = (await ids()).slice(0, 3);
     const folders = await api("/api/folders");
@@ -924,7 +962,7 @@ try {
     for (const id of three) assert.equal((await api(`/api/items/${id}`)).category, dest, "all three are in the folder");
     await evaluate(s, `document.getElementById("toast-undo").click()`);
     await waitFor(s, `document.querySelectorAll(".swipe").length > 0`, "list back");
-    await sleep(500);
+    await settled();
     for (const [n, id] of three.entries()) assert.equal((await api(`/api/items/${id}`)).category, cats[n], "undo put each card back where it was");
     console.log("✓ selected three cards, moved them together, and Undo put them back");
 
@@ -1026,7 +1064,7 @@ try {
       const kd = async (k) => {
         await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, ...(k.length === 1 ? { text: k } : {}) }, s);
         await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k }, s);
-        await sleep(120);
+        await settled(120);
       };
       const active = () => evaluate(s, `document.activeElement?.dataset?.key ?? null`);
       assert.equal(await evaluate(s, `document.getElementById("map-canvas").getAttribute("role")`), "tree");
@@ -1451,8 +1489,8 @@ try {
   ws.close();
   chrome.kill();
   server.kill();
-  await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
-  rmSync(home, { recursive: true, force: true });
+  // Chrome and the server may still be writing for a moment: retry, or the run fails after every check has passed.
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   process.exit(failed ? 1 : 0);
 }
