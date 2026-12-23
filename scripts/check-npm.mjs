@@ -2,7 +2,7 @@
 // it must start, and know its own version. The tests run the sources, so they cannot see what the build changes.
 //   pnpm build:npm && pnpm check:npm
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,6 +36,14 @@ try {
   npm(["pack", "--silent", "--pack-destination", work], pkg);
   npm(["install", "--silent", "--no-audit", "--no-fund", join(work, `driftnet-${version}.tgz`)], work);
   same("driftnet --version", run("--version").trim());
+
+  // The page on npmjs.com: one README (npm picks for itself when there are more), and nothing that only works on GitHub.
+  const installed = join(work, "node_modules/driftnet");
+  const readmes = readdirSync(installed).filter((f) => /^readme/i.test(f));
+  if (readmes.join() !== "README.md") throw new Error(`README files in the package: ${readmes.join(", ") || "none"}, expected only README.md`);
+  const relative = /(?:src|srcset|href)="(?!https?:|#|mailto:)[^"]*"|\]\((?!https?:|#|mailto:)[^)]*\)/.exec(readFileSync(join(installed, "README.md"), "utf8"));
+  if (relative) throw new Error(`the packaged README has a relative link: ${relative[0]}`);
+  console.log("ok: one README, no relative links");
 
   server = spawn(process.execPath, [cli], { cwd: work, env, stdio: ["ignore", "inherit", "inherit"] });
   const exited = new Promise((ok) => server.once("exit", ok));
