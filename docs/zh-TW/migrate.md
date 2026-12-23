@@ -19,11 +19,13 @@ driftnet 能讀這幾個服務的匯出檔，自己判斷格式，把連結存�
 
 | 來源 | 要用的檔案 | 會保留 | 不會保留 |
 |---|---|---|---|
-| **Pocket** | 匯出的 HTML（`ril_export.html`），或欄位為 `title,url,time_added,tags,status` 的 CSV | 標題、連結、儲存日期 | 標籤、已讀／未讀的區分 |
-| **Omnivore** | JSON 檔（檔名像 `metadata_*.json`） | 標題、連結、儲存日期 | 標籤、螢光標記、筆記、存下來的頁面內文；狀態為「已刪除」的文章會略過 |
-| **Raindrop** | CSV（或 HTML） | 標題、連結、備註、資料夾、日期 | 標籤、摘錄、封面、螢光標記、我的最愛 |
-| **Readwise Reader** | 文件庫的 CSV（有 `URL` 欄） | 標題、連結、儲存日期 | 作者、文件標籤、閱讀進度 |
-| 瀏覽器 | 書籤 HTML（Chrome、Firefox、Safari、Edge） | 標題、連結、資料夾、日期 | |
+| **Pocket** | 匯出的 HTML（`ril_export.html`），或欄位為 `title,url,time_added,tags,status` 的 CSV | 標題、連結 | 標籤、已讀／未讀的區分 |
+| **Omnivore** | JSON 檔（檔名像 `metadata_*.json`） | 標題、連結 | 標籤、螢光標記、筆記、存下來的頁面內文；狀態為「已刪除」的文章會略過 |
+| **Raindrop** | CSV（或 HTML） | 標題、連結、備註、資料夾 | 標籤、摘錄、封面、螢光標記、我的最愛 |
+| **Readwise Reader** | 文件庫的 CSV（有 `URL` 欄） | 標題、連結 | 作者、文件標籤、閱讀進度 |
+| 瀏覽器 | 書籤 HTML（Chrome、Firefox、Safari、Edge） | 標題、連結、資料夾 | |
+
+不會保留原本的儲存日期，匯入的卡片日期是匯入當天。
 
 driftnet 會自己從連結讀內容，所以舊服務存下來的頁面內文用不到。
 

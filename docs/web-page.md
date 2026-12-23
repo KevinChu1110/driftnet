@@ -31,8 +31,8 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
 - **Split view.** On a wide screen, **Split** shows the card list and the mind map side by side; drag
   cards (or a whole selection) from the list onto a folder in the map.
 - **AI tidy-up.** ✨ next to ＋ in the folders header asks the model for a plan: new folders, renames,
-  merges and cards to move, each with its reason. Nothing changes until you tick lines and press
-  **Apply selected**; cards you placed yourself and folders you made are never touched, and one Undo
+  merges and cards to move, each with its reason. Every line starts ticked; untick what you don't want.
+  Nothing changes until you press **Apply N selected**; cards you placed yourself and folders you made are never touched, and one Undo
   reverts the whole plan.
 - **Swipe right** to add a favorite, **swipe left** to move to the trash; a short swipe does nothing,
   and scrolling never counts as a swipe. On a computer, use ☆ and 🗑 or drag with the mouse.
@@ -62,7 +62,7 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   chat text (owner only), or the name of the folder it sits in (“Coding agents” finds the whole shelf, in either language). Spelling suggestions are available only to the owner, so they cannot reveal private chat vocabulary.
   `must-see` (or `必看`) finds the must-see cards, `#47` card 47. When nothing matches, a misspelt word is
   corrected to the closest word in your catalogue (“desgin” → “design”); the page says
-  *Showing results for “design”* with a link to search the words as typed. Chinese is never “corrected”.
+  *Showing results for “design”* with a link to search the words as typed. Chinese words (2–12 characters) are corrected too.
 - **⚙ Settings** on the page: model, Jev, summary language, chat replies, your own summary rules and
   blocked domains, saved to `~/.driftnet/.env` and applied without a restart. Per browser: order (best,
   newest, most shared), compact cards, tags, chat text, light or dark.

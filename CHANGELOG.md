@@ -5,6 +5,11 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ## [Unreleased]
 
+### Changed
+
+- The Docker examples set an admin password. Since 2.1.1 the page in a container is read-only without one.
+- The docs have a page about the desktop app, and were checked line by line against the program.
+
 ### Fixed
 
 - Desktop on macOS: the app had an incomplete signature, so macOS could call a downloaded copy damaged and offer
@@ -48,8 +53,9 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 - **GitHub releases on a card.** Opt in per card; new stable releases appear on the card and can notify
   your devices. Repositories with 1,000 or more releases are not tracked.
-- **Share timeline** for the owner: who shared a link, where and when. Share notes stay out of read-only
-  access, exports and agent searches.
+- **Share timeline** for the owner: who shared a link, where and when. Share notes are for
+  the owner only: share keys, agent tokens and public visitors never get them. Your own exports and the
+  local MCP server do include them.
 - **Check a claim** and **task toolkit**, on demand, when a model is configured.
 - **Related sources.** Posts about the same GitHub repository join its existing card; you can confirm
   links between cards yourself.

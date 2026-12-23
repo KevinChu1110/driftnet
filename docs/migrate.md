@@ -19,11 +19,13 @@ Links you already have, repeats, non-web and private addresses are skipped, up t
 
 | From | File to use | Kept | Not kept |
 |---|---|---|---|
-| **Pocket** | the export HTML (`ril_export.html`) or a CSV with `title,url,time_added,tags,status` | title, link, date saved | tags, the read / unread split |
-| **Omnivore** | the JSON files (named like `metadata_*.json`) | title, link, date saved | labels, highlights, notes, the saved page text; articles in its *deleted* state are skipped |
-| **Raindrop** | the CSV (or the HTML) | title, link, note, folder, date | tags, excerpt, cover, highlights, favorites |
-| **Readwise Reader** | the library CSV (has a `URL` column) | title, link, date saved | author, document tags, reading progress |
-| A browser | the bookmarks HTML (Chrome, Firefox, Safari, Edge) | title, link, folders, date | |
+| **Pocket** | the export HTML (`ril_export.html`) or a CSV with `title,url,time_added,tags,status` | title, link | tags, the read / unread split |
+| **Omnivore** | the JSON files (named like `metadata_*.json`) | title, link | labels, highlights, notes, the saved page text; articles in its *deleted* state are skipped |
+| **Raindrop** | the CSV (or the HTML) | title, link, note, folder | tags, excerpt, cover, highlights, favorites |
+| **Readwise Reader** | the library CSV (has a `URL` column) | title, link | author, document tags, reading progress |
+| A browser | the bookmarks HTML (Chrome, Firefox, Safari, Edge) | title, link, folders | |
+
+The old saved date is not kept: imported cards are dated the day you import them.
 
 driftnet keeps its own copy of what it reads from the link, so the old app's saved page text is not needed.
 

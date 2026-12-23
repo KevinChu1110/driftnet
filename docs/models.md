@@ -6,7 +6,7 @@ driftnet asks a model for one thing: fill in a JSON schema. Pick who answers.
 
 | `DRIFTNET_LLM_PROVIDER` | Uses | Key |
 |---|---|---|
-| `anthropic` | Claude through the official SDK | `DRIFTNET_LLM_API_KEY` |
+| `anthropic` | Claude through Anthropic's Messages API | `DRIFTNET_LLM_API_KEY` |
 | `openai` | Anything OpenAI-compatible: OpenAI, DeepSeek, OpenRouter, LiteLLM, **Ollama / LM Studio** | `DRIFTNET_LLM_API_KEY` (none for local) |
 | `grok` | **Grok (xAI).** OpenAI-compatible Chat Completions at `https://api.x.ai/v1` only, so the key never goes anywhere else. Model defaults to `grok-4.7` | `DRIFTNET_LLM_API_KEY` or `XAI_API_KEY` |
 | `gemini` | Google's Gemini API directly (JSON-schema output) | `DRIFTNET_LLM_API_KEY` or `GEMINI_API_KEY` |

@@ -9,7 +9,7 @@
 
 **[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[Docs](#-docs)**
 
-🆕 **2.0 is out:** the MCP tool set has clear jobs and structured results; agents can read notes back and rewrite them, and Grok (xAI) joins the model providers. **Upgrading from 1.x?** Some tool names changed, so check the upgrade table. [What's new and how to upgrade](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
+🆕 **New in 2.1:** a [desktop app](docs/desktop.md) that needs no terminal, new releases of a GitHub repository on its card, "did you mean" in search, and a check for warning signs before you share a link. [What changed](CHANGELOG.md) · **Upgrading from 1.x?** Some MCP tool names changed: see the [upgrade table](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
@@ -45,6 +45,8 @@ Everything runs on your own computer — no server to rent, no account required.
 
 ### 2. Run on your computer (1 command)
 
+No Node.js and no terminal? Get the **[desktop app](docs/desktop.md)** for macOS (Apple chip), Windows or Linux.
+
 Requires [Node.js](https://nodejs.org) 22.19 or newer. Never used a terminal? [Step by step for Mac and Windows](docs/install-beginners.md).
 
 ```bash
@@ -53,7 +55,7 @@ npx driftnet
 
 Your browser opens **http://localhost:8787** (*localhost* means "this machine"; nobody else can see it). Go to **⚙ Settings → AI** to pick a provider and model — or skip it (links are still saved under "Other", and an AI agent can write the summaries; see [Agents](docs/agents.md)).
 
-- **Connect your AI apps** (Claude Code, Claude Desktop, Cursor, Windsurf, Codex) in one go: `npx driftnet init`
+- **Connect your AI apps** (Claude Code, Claude Desktop, Cursor, Windsurf, Codex, Gemini CLI, VS Code) in one go: `npx driftnet init`
 - **Run in the background at login** (macOS, Linux, Windows — otherwise closing the terminal stops driftnet):
   ```bash
   npx driftnet service install      # status: npx driftnet service status · undo: npx driftnet service uninstall
@@ -111,7 +113,7 @@ pnpm service:install                                       # optional: start at 
 With Docker (one-liner):
 
 ```bash
-docker run -d -p 127.0.0.1:8787:8787 -v driftnet_data:/data -e DRIFTNET_HOST=0.0.0.0 ghcr.io/kevinchu1110/driftnet:latest start
+docker run -d -p 127.0.0.1:8787:8787 -v driftnet_data:/data -e DRIFTNET_HOST=0.0.0.0 -e DRIFTNET_TOKEN=change-me-to-a-strong-password ghcr.io/kevinchu1110/driftnet:latest start
 ```
 
 Or with Docker Compose (uses [docker-compose.yml](docker-compose.yml)):
@@ -119,6 +121,10 @@ Or with Docker Compose (uses [docker-compose.yml](docker-compose.yml)):
 ```bash
 docker compose up -d
 ```
+
+Inside a container, driftnet cannot tell that your browser is on this computer, so without `DRIFTNET_TOKEN` the page is read-only.
+Pick your own password and sign in with it to add links and change settings. With Compose, uncomment `DRIFTNET_TOKEN` in
+docker-compose.yml first.
 
 Without `start`, the container is the MCP server over stdio (`docker run -i --rm -v driftnet_data:/data ghcr.io/kevinchu1110/driftnet:latest`).
 `DRIFTNET_HOME` moves the settings and the catalogue somewhere else.
@@ -130,8 +136,8 @@ Without `start`, the container is the MCP server over stdio (`docker run -i --rm
 
 - **Port 8787 is in use**: another driftnet is probably running; open http://localhost:8787, or start this one with `PORT=8788`.
 - **`driftnet needs Node 22.19 or newer`**: install it with `nvm install 22` or from [nodejs.org](https://nodejs.org).
-- **Cards stay ⏳ with no summary**: no model is set up yet. Choose one in ⚙ Settings → AI, or let your agent work the queue ([Agents](docs/agents.md)).
-- **Opened from another computer and got `421`**: list the address in `DRIFTNET_ALLOWED_HOSTS`. Without `DRIFTNET_TOKEN`, remote visitors can only read in public mode; set a password to allow remote changes, or set `DRIFTNET_ACCESS=private` to protect reads too.
+- **Cards have no summary (chat replies show ⏳)**: no model is set up yet. Choose one in ⚙ Settings → AI, or let your agent work the queue ([Agents](docs/agents.md)).
+- **Opened from another computer and got `421`**: list the host and port you typed in `DRIFTNET_ALLOWED_HOSTS`, for example `192.168.1.5:8787` (no `http://`). Without `DRIFTNET_TOKEN`, remote visitors can only read in public mode; set a password to allow remote changes, or set `DRIFTNET_ACCESS=private` to protect reads too.
 
 </details>
 
@@ -162,7 +168,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 ### Catch the link
 
 - 🎯 **Finds the actual tool.** A post linking a repo becomes the repo; a post that only *names* projects gets them looked up on GitHub by exact name. Links a model makes up are thrown away.
-- 💬 **Reads "link in the comments".** The [Chrome extension](docs/chrome-extension.md) opens the comments; a weekly roundup becomes one item per project.
+- 💬 **Reads "link in the comments".** The [Chrome extension](docs/chrome-extension.md) opens the comments; a weekly roundup also files up to four of the open-source projects it names, each as its own item.
 - 📥 **Many ways in.** A Chrome button, mobile PWA Share Target, Discord, Telegram, Slack or LINE bots, your agent, or one HTTP call ([Ways in](docs/ways-in.md)).
 
 ### Understand and sort it
@@ -170,7 +176,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 🖼️ **Cards you can read at a glance.** Pictures, a one-line answer, what you'll see, why it's here.
 - 🗂️ **Your folders are the categories.** The AI files new links by each folder's path and description; its suggestions wait in the Inbox.
 - 🧠 **Mind map and split view.** Drag cards onto folders; ✨ AI tidy-up proposes a plan that changes nothing until you apply it ([the web page](docs/web-page.md)).
-- 📱 **Desktop app, mobile PWA, or static showcase.** Run as a native desktop app (macOS / Windows / Linux) or in any browser; includes notes, undo and trash, keyboard shortcuts, read-only share links, and static site export (`driftnet export --format site -o ./docs`).
+- 📱 **Desktop app, mobile PWA, or static showcase.** Run it from the menu bar or system tray with the [desktop app](docs/desktop.md) (macOS / Windows / Linux), or in any browser; includes notes, undo and trash, keyboard shortcuts, read-only share links, and static site export (`driftnet export --format site -o ./docs`).
 - 🚫 **Not a read-later app.** Pocket and Raindrop keep the link you gave them. driftnet follows the post to the tool it is about, keeps a short outline instead of the whole page, and lets your agents read and write the same catalogue over MCP.
 
 ### Cheap, safe and yours
@@ -178,7 +184,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 💸 **Spends almost nothing.** Repeat links are free and pages are cut to an outline of about 350 tokens before any model sees them. Five real Facebook reels were judged for $0.00029 in total.
 - ⚖️ **Optional judge.** [Jev](https://console.typesafe.ai) (needs a TypeSafe key) decides in ~100 ms what is worth summarising. Without it, your model sorts each link.
 - 🗳️ **Learns what to ignore.** 👎 a result and its publisher loses reputation; sources that keep getting voted down stop costing anything.
-- 🛡️ **Safe by default.** Private and local addresses are refused, and prompt injection is never passed on to agents.
+- 🛡️ **Safe by default.** Private and local addresses are refused, and cards with detected prompt injection are kept from agents. No check catches everything: see the [security model](docs/security.md).
 - 🤖 **Agents use it too.** MCP, `/openapi.json`, `/llms.txt`, `/feed.xml` and an outgoing webhook; or let them do the reading ([Agents](docs/agents.md)).
 - 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key such as Grok (xAI), for pennies, or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
 
@@ -187,6 +193,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | | |
 |---|---|
 | [Install for beginners](docs/install-beginners.md) | Never used a terminal: Mac and Windows, step by step |
+| [Desktop app](docs/desktop.md) | Download, opening it the first time, updating |
 | [Moving from Pocket, Omnivore or Raindrop](docs/migrate.md) | Export from the old app, import here, what comes across |
 | [How driftnet handles a link](docs/how-it-works.md) | The eight steps, reels and shorts, link health, search by meaning |
 | [Ways in](docs/ways-in.md) | Chrome, Discord, Telegram, Slack, LINE, votes, the weekly digest |
@@ -206,7 +213,8 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 > [!IMPORTANT]
 > The catalogue stays on your machine. To judge and summarise a link, driftnet sends a **digest**
 > (title, outline, the chat text it was shared with) to **TypeSafe** if Jev is on and to **your
-> model provider** if one is set. Chat messages without a link are never processed or stored.
+> model provider** if one is set. Chat messages without a link are ignored and not stored, except votes
+> such as `👎12 reason`: the vote, who cast it and the reason are saved.
 > Ollama with `DRIFTNET_JUDGE=off` keeps model processing local, but driftnet may still request saved
 > URLs and contact services such as GitHub or configured chat platforms to perform its features.
 > Optional update checks (`DRIFTNET_UPDATE_CHECK=1`) contact the npm registry. Export your catalogue
@@ -218,15 +226,15 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 
 ## Ecosystem
 
-driftnet also ships as a plugin for the AI tools you already use, so every
-agent can search and save to the same collection:
+These plugins connect AI tools to the [driftnet iPhone app](https://driftnetapp.com), a separate product with its own
+collection. They do not read the catalogue on your computer: to connect your AI tools to that, run `npx driftnet init`.
 
 | | |
 |---|---|
-| [Gemini CLI extension](https://github.com/KevinChu1110/driftnet-gemini-extension) | driftnet inside Gemini CLI |
-| [Antigravity plugin](https://github.com/KevinChu1110/driftnet-antigravity-plugin) | driftnet inside Antigravity |
-| [Orca plugin](https://github.com/KevinChu1110/driftnet-orca-plugin) | Shared link memory for your Orca agent fleet |
-| [ClawHub](https://clawhub.ai) | Search "driftnet" in the ClawHub skill directory |
+| [Gemini CLI extension](https://github.com/KevinChu1110/driftnet-gemini-extension) | The app's collection in Gemini CLI |
+| [Antigravity plugin](https://github.com/KevinChu1110/driftnet-antigravity-plugin) | The app's collection in Antigravity |
+| [Orca plugin](https://github.com/KevinChu1110/driftnet-orca-plugin) | The app's collection for the agents you run in Orca |
+| [ClawHub skill](https://clawhub.ai/kevinchu1110/skills/driftnet) | The app's collection for agents that use ClawHub skills |
 
 ## Contributing
 

@@ -6,11 +6,12 @@ Only needed when something outside this computer should reach it: your phone, LI
 or AIs that run in the cloud (Claude.ai, ChatGPT, Grok, Hermes or OpenClaw on a server). The server
 listens on `127.0.0.1`. Everything below is on the page under **⚙ Settings → Access & connections**:
 
-1. **Admin password.** Pick your own or press *Generate*; a meter says how strong it is. It can only
-   be set from this computer. Anyone who knows it can add, move and delete, so don't reuse one.
+1. **Admin password.** Pick your own or press *Generate*; a meter says how strong it is. The first
+   one must be set from this computer; after that, anyone signed in with it can change it from anywhere.
+   Anyone who knows it can add, move and delete, so don't reuse one.
 2. **Who can read.** *Private* means the password or the share key is needed to read anything.
 3. **Read-only share key.** For AIs that can only open links: `…/llms.txt?key=…` reads the catalogue
-   and nothing more. If it leaks, press *New key*. The admin password is never accepted in a URL.
+   and nothing more. If it leaks, press *Replace key*. The admin password is never accepted in a URL.
    It never goes into a chat: the card links a bot sends are signed for that one card, so they open on
    your phone without the password and show nothing else. Paste the key yourself (`?key=…`) and the page
    keeps it and removes it from the address bar.
@@ -62,6 +63,7 @@ consent page on your own address, where you enter the admin password and pick re
 - Supports PKCE (S256), client ID metadata documents (an `https://` client ID) and dynamic client registration,
   refresh tokens (access tokens last an hour; refreshing replaces both), `iss` on the response, and the `resource` check.
 - Anyone can register a client under any name, so the page shows the full redirect address. A client whose redirect
-  is not a known connector (claude.ai, claude.com, chatgpt.com, openai.com, loopback) is marked **unverified** and
+  is not a known connector (claude.ai, claude.com, anthropic.com, chatgpt.com, openai.com, grok.com,
+  x.ai, antigravity.google, Gemini's custom-connector callback, loopback) is marked **unverified** and
   cannot be approved without ticking a box. Add your own hosts with `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST=host1,host2`.
 - Every connection appears under ⚙ Settings → Access → Agent tokens; revoke it there at any time.

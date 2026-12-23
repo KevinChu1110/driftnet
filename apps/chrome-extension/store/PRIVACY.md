@@ -1,6 +1,6 @@
 # driftnet Chrome extension: privacy policy
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-23_
 
 The driftnet extension sends the page you select to the **driftnet server you configure**.
 That server may be local or operated by someone else, depending on your settings.
@@ -9,8 +9,9 @@ That server may be local or operated by someone else, depending on your settings
 
 - **The text, title, address and links of the tab you click on**, and only at the moment you
   click the toolbar button or use the right-click menu ("Send this page / link / selection to
-  driftnet"). On Threads, X and Instagram it also reads the replies or comments visible on that
-  page (a bounded number) and expands "See more" / "View replies" buttons on it.
+  driftnet"). That includes any comments or replies visible on the page. To read them it may click
+  "See more" and the button that opens the comments, on any site, and "View replies" on Threads.
+  At most 15,000 characters of text and 50 links are sent.
 - **Your settings**: the server address and an optional access token, stored in the browser's
   local extension storage on your computer.
 

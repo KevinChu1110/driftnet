@@ -6,9 +6,9 @@
 ChatGPT、Grok、架在伺服器上的 Hermes 或 OpenClaw）。伺服器只聽 `127.0.0.1`。以下全部都在網頁的
 **⚙ 設定 →「存取與連線」**：
 
-1. **管理密碼。**自己取一組，或按「產生」；旁邊會顯示強弱。只能在這台電腦上設定。知道它的人可以新增、移動、刪除，所以不要沿用其他網站的密碼。
+1. **管理密碼。**自己取一組，或按「產生」；旁邊會顯示強弱。第一次只能在這台電腦上設定；設好之後，用密碼登入的人也能從遠端更改。知道它的人可以新增、移動、刪除，所以不要沿用其他網站的密碼。
 2. **誰可以讀。**選「要有密碼或分享碼才能讀」，沒有就什麼都看不到。
-3. **唯讀分享碼。**給只會開連結的 AI：`…/llms.txt?key=…` 只能讀清單。外流就按「重新產生」。管理密碼永遠不能放在網址裡。
+3. **唯讀分享碼。**給只會開連結的 AI：`…/llms.txt?key=…` 只能讀清單。外流就按「換新金鑰」。管理密碼永遠不能放在網址裡。
    它不會進聊天室：機器人送出的卡片連結只為那一張卡片簽章，手機點開不用密碼，也看不到其他卡片。自己貼上帶 `?key=` 的網址時，
    網頁會記住分享碼，並把它從網址列拿掉。
 4. **Agent 專用金鑰。**每個 agent（Hermes、Claude Code、OpenClaw……）一把，不必用管理密碼：「可讀寫」能收錄、
@@ -35,6 +35,9 @@ driftnet.example.com {
 }
 ```
 
+接著設定 `DRIFTNET_PUBLIC_URL=https://driftnet.example.com`（⚙ 設定 → 聊天室 →「這個網頁的公開網址」）：driftnet 只回應發給
+這台電腦、這個網址或 `DRIFTNET_ALLOWED_HOSTS` 的請求，避免網頁用 DNS 手法連進來；帶著管理密碼、金鑰或 token 的請求用任何名稱都能通過。
+
 ### 放在 nginx、Caddy 等反向代理後面
 
 輸錯密碼是依來源位址計次。代理跑在本機時，driftnet 讀 `X-Forwarded-For` 的最後一段（你的代理自己加的那一筆）。
@@ -49,6 +52,7 @@ driftnet.example.com {
 - 支援 PKCE（S256）、Client ID Metadata Document（以 `https://` 當 client ID）與動態註冊、refresh token
   （access token 一小時，更新時兩個都換新）、回應帶 `iss`、`resource` 檢查。
 - 任何人都能用任何名字註冊 client，所以授權頁會顯示完整的跳轉位址。跳轉位址不在已知連接器
-  （claude.ai、claude.com、chatgpt.com、openai.com、本機）的 client 會標示「未驗證」，必須勾選確認才能授權。
+  （claude.ai、claude.com、anthropic.com、chatgpt.com、openai.com、grok.com、x.ai、antigravity.google、
+  Gemini 自訂 connector 的回呼網址、本機）的 client 會標示「未驗證」，必須勾選確認才能授權。
   自己的主機用 `DRIFTNET_OAUTH_REDIRECT_ALLOWLIST=host1,host2` 加入。
-- 每個連線都會出現在 ⚙ 設定 → 存取 → Agent token，隨時可撤銷。
+- 每個連線都會出現在 ⚙ 設定 → 存取 → Agent 專用金鑰，隨時可撤銷。

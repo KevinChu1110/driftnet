@@ -6,14 +6,16 @@ services:
     ports:
       # Safe default: only reachable from this machine.
       # To expose on your LAN or behind a reverse proxy, change to "8787:8787"
-      # and set DRIFTNET_TOKEN below (otherwise remote requests return 421).
+      # and set DRIFTNET_TOKEN and DRIFTNET_PUBLIC_URL below (requests to an unknown address get 421).
       - "127.0.0.1:8787:8787"
     volumes:
       - driftnet_data:/data
     environment:
       - DRIFTNET_HOST=0.0.0.0
-      # Uncomment when exposing driftnet beyond localhost:
+      # Without a password the page is read-only: a container cannot tell that your browser is on this machine.
+      # Uncomment, pick your own, and sign in with it to add links and change settings:
       # - DRIFTNET_TOKEN=change-me-to-a-strong-password
+      # Uncomment when exposing driftnet beyond localhost:
       # - DRIFTNET_ACCESS=private
       # - DRIFTNET_PUBLIC_URL=https://driftnet.example.com
     # Optional: load API keys, bot tokens, and other settings from a local file:

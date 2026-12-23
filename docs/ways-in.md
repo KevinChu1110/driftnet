@@ -15,17 +15,17 @@
 **In a chat**, messages without a link are ignored. Each link gets a reply that says what it is and where to read it on the web page,
 shaped for the platform (`DRIFTNET_REPLY_STYLE=rich`, the default): a Discord embed per item, Slack Block Kit, a LINE Flex card (one bubble, or a
 carousel of up to 12) and a Telegram message with links. On a private catalogue each card link is signed for that card alone, so it opens on a
-phone without a password and shows nothing else; the share key never goes into a chat. Pictures appear only when a public `DRIFTNET_PUBLIC_URL`
-is set (never a localhost or private address, and never with the share key). Want the summary in the chat instead, or no reply at all? Set `DRIFTNET_REPLY=full` or `off`;
+phone without a password and shows nothing else; the share key never goes into a chat. Pictures appear only when the tunnel is open or a public
+`DRIFTNET_PUBLIC_URL` is set (never a localhost or private address, and never with the share key). Want the summary in the chat instead, or no reply at all? Set `DRIFTNET_REPLY=full` or `off`;
 `DRIFTNET_REPLY_STYLE=text` brings back plain messages. If a platform refuses the rich message (a missing permission), driftnet sends the plain
 text and logs it once. LINE's reply token lasts about a minute: when a link takes longer (a video being read), the bot answers "reading this
-one" at once and pushes the card when it is ready.
+one" after 20 seconds and pushes the card when it is ready.
 
 **Vote** with `👍12` or `👎12 reason` (`+#12` / `-#12` work too; a message with a link is never a vote), or with one tap:
 
 | | How | Needs |
 |---|---|---|
-| Discord | React 👍 / 👎 on the bot's reply (it adds both for you; 👍 or 👎 votes on every card in that reply) | Message Reactions intent (not privileged; discord.js asks for it); *Embed Links* and *Add Reactions* in the channel |
+| Discord | React 👍 / 👎 on the bot's reply (it adds both for you; 👍 or 👎 votes on every card in that reply) | Message Reactions intent (not privileged; driftnet asks for it); *Embed Links* and *Add Reactions* in the channel |
 | Slack | React 👍 / 👎 (`+1`, `-1`) on the bot's reply | Scope `reactions:read`; event subscription `reaction_added` |
 | Telegram | Tap 👍 / 👎 under a card (a toast confirms), or react to the bot's message | Nothing extra for buttons; for emoji reactions the bot must be an admin of the group |
 | LINE | Tap 👍 / 👎 on the card (LINE has no reactions API) | Rich reply style |
@@ -35,7 +35,8 @@ Driftnet remembers which cards a Discord, Slack or Telegram reply was about for 
 
 **Weekly digest.** Set `DRIFTNET_DIGEST=weekly` (or `daily`) and `DRIFTNET_DIGEST_TO` (or use ⚙ Settings → General) and driftnet posts one short
 message at the chosen time: how many cards are new, how many wait in the Inbox, the five best new cards (worth, then shares) and what was shared
-2+ times. Nothing new, nothing sent. Times are the **server's local time** (set `TZ` to change it). If driftnet was off at the scheduled time it
+2+ times. Nothing new, nothing sent. Times are the **server's local time**; for another zone set `DRIFTNET_TIMEZONE`
+(e.g. `Asia/Taipei`, or *Time zone* in ⚙ Settings → General). If driftnet was off at the scheduled time it
 sends one catch-up digest on the next start, never more. Links in it are your plain public URL (`DRIFTNET_PUBLIC_URL`), never the read-only share key,
 since the text lands in a group. Try it with `POST /api/digest/send {"dryRun": true}`. A webhook also gets a `digest.sent` event.
 

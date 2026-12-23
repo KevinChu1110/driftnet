@@ -5,6 +5,8 @@
 Never used a terminal? This takes about five minutes. You type one command; driftnet does the rest and
 opens its page in your browser. Nothing is installed in the cloud and there is no account.
 
+Rather not use a terminal at all? Get the [desktop app](desktop.md) instead.
+
 ## 1. Install Node.js (once)
 
 driftnet runs on Node.js, a free program that runs JavaScript on your computer.

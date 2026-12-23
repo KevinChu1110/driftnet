@@ -21,14 +21,14 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `GOOGLE_CLOUD_PROJECT` | from the key file | `vertex` project |
 | `GEMINI_API_KEY` | — | `gemini` key when `DRIFTNET_LLM_API_KEY` is empty |
 | `XAI_API_KEY` | — | `grok` key when `DRIFTNET_LLM_API_KEY` is empty. Sent only to api.x.ai |
-| `DRIFTNET_LLM_BASE_URL` | OpenAI | Endpoint for the `openai` provider. Ignored by `grok` |
+| `DRIFTNET_LLM_BASE_URL` | each provider's own | Endpoint for the `openai` (usually ends in `/v1`) and `anthropic` (without `/v1`) providers; remove it when you switch between them, or the key goes to the old address. Ignored by `grok` |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | Model and embedding endpoints go through the SSRF guard: this machine (localhost) always works; `1` also allows the one private host named in a base URL (Ollama on another LAN box) |
 | `DRIFTNET_LLM_EFFORT` | `anthropic` and `grok` (`grok-4.7`): `low` | `anthropic`: `low`–`xhigh`; `openai` and `grok`: `reasoning_effort` (`low`–`xhigh`; `grok-4.3` also accepts `none`); `claude-cli`: `--effort`. On `grok-4.7`, empty sends `low` (xAI's own default is `high`) |
 | `DRIFTNET_CLI_PATH` | `claude` / `gemini` | CLI binary for `claude-cli` / `gemini-cli` |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | CLI processes at once |
 | `DRIFTNET_LANGUAGE` | `English` | Language of summaries and bot replies |
 | `DRIFTNET_SUMMARY_DEPTH` | `standard` | How much each card says: `brief`, `standard` or `detailed` |
-| `DRIFTNET_LOCALE` | from `DRIFTNET_LANGUAGE` | Force the bot's own words to `en` or `zh-TW` |
+| `DRIFTNET_LOCALE` | from `DRIFTNET_LANGUAGE` | Force the bot's own words to `en`, `zh-TW`, `zh-CN`, `ja`, `ko` or `es` |
 | `DRIFTNET_REPLY` | `link` | Chat replies: `link` (one line + web link), `full` (the summary in chat) or `off` |
 | `DRIFTNET_REPLY_STYLE` | `rich` | `rich` (embeds, Block Kit, Flex cards, vote buttons) or `text` (plain messages) |
 | `TYPESAFE_API_KEY` | `~/.typesafe/api_key` | Enables the Jev judge; `DRIFTNET_JUDGE=off` disables it |
@@ -38,7 +38,8 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_DIGEST_TOKENS` | `350` | Token budget of the page outline |
 | `DRIFTNET_FOLDERS` | `ai` | Starting folder template on a new database: `ai` (AI & coding), `research` (papers, articles, datasets…) or `everyday` (cooking, travel, money…). An empty catalogue also offers the choice on the page |
 | `DRIFTNET_DIGEST` | `off` | Scheduled digest into your chats: `off`, `daily` or `weekly` ([Weekly digest](ways-in.md)) |
-| `DRIFTNET_DIGEST_AT` | `09:00` | Time of day, `HH:MM`, in the server's local time (the `TZ` variable is respected) |
+| `DRIFTNET_DIGEST_AT` | `09:00` | Time of day, `HH:MM`, in the time zone set by `DRIFTNET_TIMEZONE` |
+| `DRIFTNET_TIMEZONE` | server's local time | Time zone for the digest, like `Asia/Taipei`. When empty, the `TZ` variable is respected |
 | `DRIFTNET_DIGEST_DAY` | `mon` | Day of the week for `weekly`: `mon`…`sun` |
 | `DRIFTNET_DIGEST_TO` | — | Where it goes, comma separated: `telegram:<chat id>`, `discord:<channel id>`, `slack:<channel id>`, `line:<user, group or room id>`; uses the bot tokens already set |
 | `DRIFTNET_WEBHOOK_URL` | — | POST each card change here as JSON (`item.added` / `item.updated` / `item.trashed` / `item.restored`, plus `digest.sent`), 5 s timeout, one retry after 1 s, redirects not followed |
@@ -48,7 +49,8 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `GITHUB_TOKEN` | — | GitHub API limit from 60 to 5,000 requests per hour |
 | `DRIFTNET_SUMMARY_RULES` | — | Your own instructions for every summary, e.g. “Say whether it is free.” Agents get them too |
 | `DRIFTNET_PROFILE` | — | Who you are and what you care about, 600 characters at most (⚙ Settings › AI › About you). The model uses it to judge what is worth your time and to write each card's “why” line; agents get it too. It sits once in the model's system prompt (about 150 tokens, so prompt caching still hits) and is never copied into cards |
-| `DRIFTNET_UPDATE_CHECK` | off | If `1`, once a day driftnet asks `registry.npmjs.org` for the latest version number and shows a small “driftnet x.y.z is out” notice in the page header (and in `driftnet status`). Nothing about you is sent. Off unless you set `1` |
+| `DRIFTNET_UPDATE_CHECK` | off | If `1`, driftnet asks `registry.npmjs.org` for the latest version number when it starts (at most once a day) and shows a small “driftnet x.y.z is out” notice in the page header (and in `driftnet status`). Nothing about you is sent. Off unless you set `1` |
+| `DRIFTNET_EMBED` | `auto` | Search by meaning: `auto` or `off`. The other `DRIFTNET_EMBED_*` settings are in [Search by meaning](how-it-works.md#search-by-meaning) |
 | `DRIFTNET_BLOCK_DOMAINS` | — | Domains never catalogued (subdomains included), comma separated |
 | `DRIFTNET_LINKS_PER_MESSAGE` | `10` | Links read from one chat message; the rest are left unread (every link may cost a model call, and anyone in the chat can paste links) |
 | `DRIFTNET_LINKS_PER_HOUR` | `60` | Links read per chat room or channel per hour; over the quota, links are left unread until the hour passes |

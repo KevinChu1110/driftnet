@@ -27,17 +27,10 @@ The [desktop workflow](../../.github/workflows/desktop.yml) builds macOS (Apple 
 To check a change before a release, run the workflow manually with **upload** unticked: it builds the
 branch you start it from, publishes nothing, and keeps the installers as run artifacts for three days.
 
-## Opening it the first time
+## Installing it
 
-The installers are not signed with a paid developer certificate yet, so the operating system warns the first time:
-
-- **macOS**: open the app once, then allow it under System Settings → Privacy & Security → *Open Anyway*.
-  If macOS says a 2.1.1 or earlier app is damaged, install a newer version, or drag it to Applications and run
-  `xattr -dr com.apple.quarantine /Applications/driftnet.app` in Terminal.
-- **Windows**: on the SmartScreen prompt choose *More info* → *Run anyway*.
-
-Only do this for installers downloaded from this repository's
-[Releases](https://github.com/KevinChu1110/driftnet/releases) page.
+Which file to download, the warning the first time, and what to do when macOS says the app is damaged:
+[Desktop app](../../docs/desktop.md).
 
 ## Signing (maintainers)
 
@@ -56,5 +49,5 @@ After adding them, do a trial run (above) and open the `.dmg` on a Mac that has 
 before trusting a release to it. Windows signing and in-app updates are not set up: both need a
 certificate or key that only the maintainer can create
 ([Windows](https://v2.tauri.app/distribute/sign/windows/), [updater](https://v2.tauri.app/plugin/updater/)).
-Until then, the web page's opt-in update notice (⚙ Settings → Updates) is how a desktop user learns
-about a new version.
+Until then, a desktop user learns about a new version from the
+[Releases](https://github.com/KevinChu1110/driftnet/releases) page.

@@ -84,8 +84,8 @@ only by the service account, never in the repository.
 | `DRIFTNET_CLOUD_PADDLE_API_KEY`, `_PRICE_ID`, `_WEBHOOK_SECRET`, `_CLIENT_TOKEN` | Payments through Paddle: all four or none. Webhook: `https://<domain>/billing/paddle/webhook`. `DRIFTNET_CLOUD_PADDLE_SANDBOX=1` uses the sandbox. |
 | `DRIFTNET_CLOUD_AI_DAILY`, `DRIFTNET_CLOUD_PRO_AI_DAILY` | Model calls a day for a new account (default 0: no AI without a plan) and for a paid one (default 200). |
 
-The model and its key come from the usual variables (`DRIFTNET_LLM_PROVIDER`, `ANTHROPIC_API_KEY`, …;
-see [Models](models.md)) and are shared by every account that has an allowance. The server refuses to
+The model and its key come from the usual `DRIFTNET_LLM_*` variables (`DRIFTNET_LLM_PROVIDER`, `DRIFTNET_LLM_MODEL`,
+`DRIFTNET_LLM_API_KEY`; see [Models](models.md); `AWS_*`, `GOOGLE_*` and `XAI_API_KEY` do not reach the accounts) and are shared by every account that has an allowance. The server refuses to
 start with settings that would reach this machine from an account, such as `DRIFTNET_PLUGINS` or
 `DRIFTNET_ALLOW_PRIVATE_URLS`.
 
