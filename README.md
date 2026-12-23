@@ -92,7 +92,7 @@ A card shows up within 5–30 seconds: what it is, why it might matter to you, a
 
 | You are | Start with | Model |
 |---|---|---|
-| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | Ollama, [Apple's on-device model via apfel](docs/models.md#apple-on-device-model-with-apfel), Grok (xAI), or none — see [Models](docs/models.md) |
+| Just me, on my computer | The [Chrome extension](docs/chrome-extension.md) and [the web page](docs/web-page.md) | [Ollama](docs/models.md#a-free-local-model-with-ollama), [Apple's on-device model via apfel](docs/models.md#apple-on-device-model-with-apfel), Grok (xAI), or none — see [Models](docs/models.md) |
 | A group chat | A Discord, Telegram, Slack or LINE bot, see [Ways in](docs/ways-in.md) | Any, including Grok (xAI) |
 | My agents | [MCP, the Claude Code plugin or the agent queue](docs/agents.md) | None needed: the agent does the reading |
 

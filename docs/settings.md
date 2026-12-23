@@ -23,7 +23,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `XAI_API_KEY` | — | `grok` key when `DRIFTNET_LLM_API_KEY` is empty. Sent only to api.x.ai |
 | `DRIFTNET_LLM_BASE_URL` | each provider's own | Endpoint for the `openai` (usually ends in `/v1`) and `anthropic` (without `/v1`) providers; remove it when you switch between them, or the key goes to the old address. Ignored by `grok` |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | Model and embedding endpoints go through the SSRF guard: this machine (localhost) always works; `1` also allows the one private host named in a base URL (Ollama on another LAN box) |
-| `DRIFTNET_LLM_EFFORT` | `anthropic` and `grok` (`grok-4.7`): `low` | `anthropic`: `low`–`xhigh`; `openai` and `grok`: `reasoning_effort` (`low`–`xhigh`; `grok-4.3` also accepts `none`); `claude-cli`: `--effort`. On `grok-4.7`, empty sends `low` (xAI's own default is `high`) |
+| `DRIFTNET_LLM_EFFORT` | `anthropic` and `grok` (`grok-4.7`): `low` | `anthropic`: `low`–`xhigh`; `openai` and `grok`: `reasoning_effort` (`low`–`xhigh`; `grok-4.3` and Ollama also accept `none`); `claude-cli`: `--effort`. On `grok-4.7`, empty sends `low` (xAI's own default is `high`) |
 | `DRIFTNET_CLI_PATH` | `claude` / `gemini` | CLI binary for `claude-cli` / `gemini-cli` |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | CLI processes at once |
 | `DRIFTNET_LANGUAGE` | `English` | Language of summaries and bot replies |

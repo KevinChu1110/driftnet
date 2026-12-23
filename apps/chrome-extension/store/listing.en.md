@@ -1,6 +1,7 @@
 # Chrome Web Store listing (English)
 
 The text the store shows: paste changes into the Developer Dashboard by hand (the live listing does not update from this file).
+The store also shows this English text for Simplified Chinese, Japanese, Spanish and Korean: paste it there too.
 
 ## Name
 driftnet
