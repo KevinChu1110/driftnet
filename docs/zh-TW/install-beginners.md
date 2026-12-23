@@ -58,8 +58,8 @@ npx driftnet service install
 - 安裝 [Chrome 擴充功能](chrome-extension.md)，在任何網頁點一下就能存下那一頁。
 - 或把連結貼進 driftnet 網頁上的輸入框。
 
-想讓卡片自動分類、寫好說明，到網頁的 ⚙ 設定 → AI 選一個供應商：用 Ollama 在自己電腦上跑免費模型、
-你已經有的訂閱（Claude 或 Gemini），或 API 金鑰。見[模型](models.md)。都不接的話，連結照樣會存下來，
+想讓卡片自動分類、寫好說明，到網頁的 ⚙ 設定 → AI 選一個供應商：用 Ollama 在自己電腦上跑免費模型
+（[步驟](models.md#用-ollama-跑免費的本機模型)）、你已經有的訂閱（Claude 或 Gemini），或 API 金鑰。見[模型](models.md)。都不接的話，連結照樣會存下來，
 先放在「其他」等待整理。
 
 ## 卡住了？

@@ -63,7 +63,7 @@ whenever you want it, and you can close the terminal.
 - Or paste a link into the box on the driftnet page.
 
 To have cards sorted and explained, open ⚙ Settings → AI on the page and pick a provider: a free model on
-your computer (Ollama), a subscription you already have (Claude or Gemini), or an API key. See
+your computer ([Ollama, step by step](models.md#a-free-local-model-with-ollama)), a subscription you already have (Claude or Gemini), or an API key. See
 [Models](models.md). Without one, links are still saved and wait unsorted under "Other".
 
 ## Something went wrong?

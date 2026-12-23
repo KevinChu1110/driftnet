@@ -70,6 +70,51 @@ of tokens or spend, whichever provider you pick.
 Whatever the provider, replies are validated against the schema; truncated or refused answers are
 retried once, and a link the model gives is kept only if it appears in what was fetched.
 
+## A free local model with Ollama
+
+[Ollama](https://ollama.com/download) runs a model on your own computer: no account, no key, no cost per
+link. Summaries and sorting then happen on your machine (unless you also set a Jev key, see
+[Judges](#judges)); driftnet still downloads the pages you save.
+
+1. Install [Ollama](https://ollama.com/download) and open it. If you already have it, update it first:
+   older versions cannot download newer models.
+2. In a terminal, download a model. This one is about 4 GB:
+
+   ```bash
+   ollama pull qwen3.5:4b
+   ```
+
+3. **driftnet 2.1.3 and older only:** add this line to `~/.driftnet/.env` (create the file if it is not
+   there), then quit driftnet and start it again. Later versions do this for you in the next step.
+
+   ```bash
+   DRIFTNET_LLM_EFFORT=none
+   ```
+
+4. On the driftnet page, open **⚙ Settings → AI** and click **Ollama — qwen3.5:4b** under "Detected on this
+   computer". Not there? Check that Ollama is running, then click **Re-scan local AI**.
+5. Click **Test connection**. When it says "✓ Connected", click **Save**.
+6. Under **⚙ Settings → General**, set **Summary language** to the English name of your language, for example
+   `Traditional Chinese (Taiwan)`. Written as `繁體中文`, one of our test cards came out in English.
+   Click **Save**.
+
+Save a link to try it. In our test a card took from half a minute to a little over a minute; it depends on your
+computer and what else it is doing.
+
+| What you see | What to do |
+|---|---|
+| "✕ empty reply" | The model used up its answer on thinking. Do step 3, or in later versions set **Reasoning effort** to **Off** |
+| Cards stay without a summary, or a timeout | Up to 2.1.3 a summary has 30 seconds; later versions give a local model 5 minutes. Save one link at a time, close heavy programs, or pick a smaller model |
+| The model is not listed | Embedding models such as `nomic-embed-text` cannot write summaries, so they are not offered |
+| Summaries in the wrong language, or with made-up details | Expect this now and then from a small model. Try a larger one if your computer has the memory |
+
+Tested with Ollama 0.40.25 and `qwen3.5:4b` on an M4 Mac with 16 GB of memory. With other programs keeping the
+Mac busy, one link took about 30 seconds on 2.1.3 and two at once timed out. Computers with less memory, and
+Windows and Linux, have not been tested here.
+
+Search by meaning uses a separate, much smaller model: see
+[how it works](how-it-works.md#search-by-meaning).
+
 ## Apple on-device model with apfel
 
 On Apple Silicon with macOS 26 or later, enable Apple Intelligence and let its model download.

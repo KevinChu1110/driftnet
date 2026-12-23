@@ -22,7 +22,7 @@
 | `XAI_API_KEY` | — | `DRIFTNET_LLM_API_KEY` 沒填時，`grok` 用這個。只會送到 api.x.ai |
 | `DRIFTNET_LLM_BASE_URL` | 各供應商官方位址 | `openai`（通常以 `/v1` 結尾）與 `anthropic`（不含 `/v1`）供應商的端點；兩者切換時請先移除這個設定，否則金鑰會送到舊的位址。`grok` 會略過 |
 | `DRIFTNET_LLM_ALLOW_LOCAL` | — | 模型與 embedding 端點都經過 SSRF 守門：這台電腦（localhost）一律可用；設 `1` 才放行 base URL 裡填的那一台內網主機（例如區網另一台跑 Ollama 的機器） |
-| `DRIFTNET_LLM_EFFORT` | `anthropic` 與 `grok`（`grok-4.7`）：`low` | `anthropic`：`low`～`xhigh`；`openai` 與 `grok`：`reasoning_effort`（`low`～`xhigh`；`grok-4.3` 還接受 `none`）；`claude-cli`：`--effort`。`grok-4.7` 留空會送 `low`（xAI 自己的預設是 `high`） |
+| `DRIFTNET_LLM_EFFORT` | `anthropic` 與 `grok`（`grok-4.7`）：`low` | `anthropic`：`low`～`xhigh`；`openai` 與 `grok`：`reasoning_effort`（`low`～`xhigh`；`grok-4.3` 和 Ollama 還接受 `none`）；`claude-cli`：`--effort`。`grok-4.7` 留空會送 `low`（xAI 自己的預設是 `high`） |
 | `DRIFTNET_CLI_PATH` | `claude`／`gemini` | `claude-cli`／`gemini-cli` 使用的執行檔 |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | 同時最多跑幾個 CLI |
 | `DRIFTNET_LANGUAGE` | `English` | 摘要和 bot 回覆的語言 |
