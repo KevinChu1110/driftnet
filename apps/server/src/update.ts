@@ -3,7 +3,7 @@ import type { Store } from "@driftnet/core";
 /**
  * "A new version is out". One plain GET to the npm registry (fixed host, no cookies, no
  * identifiers, 3 s timeout), at most once a day: the time of the last try lives in the
- * store's state table, so restarting does not check again. Off with DRIFTNET_UPDATE_CHECK=0.
+ * store's state table, so restarting does not check again. Off unless DRIFTNET_UPDATE_CHECK=1.
  * Never blocks startup (main.ts calls it after listen and ignores the result).
  */
 export const UPDATE_URL = "https://registry.npmjs.org/driftnet/latest";
@@ -40,7 +40,8 @@ export function compareSemver(a: string, b: string): number | null {
   return 0;
 }
 
-export const currentVersion = (env: NodeJS.ProcessEnv = process.env) => env.DRIFTNET_VERSION ?? "dev";
+/** The builds replace the text `process.env.DRIFTNET_VERSION` with the version, so it must be spelled out: `env.` alone is "dev" in every release. */
+export const currentVersion = (env: NodeJS.ProcessEnv = process.env) => env.DRIFTNET_VERSION ?? process.env.DRIFTNET_VERSION ?? "dev";
 export const updateCheckOn = (env: NodeJS.ProcessEnv) => env.DRIFTNET_UPDATE_CHECK?.trim() === "1";
 
 interface Saved {
