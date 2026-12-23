@@ -11,6 +11,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Fixed
 
+- Desktop app (macOS, Linux): driftnet finds the command-line tools you installed (Claude Code, Gemini CLI, yt-dlp, ffmpeg, cloudflared) when you open the app from Finder or the Dock, so "use the subscription you already have" works there too.
 - Ollama models that think before they answer (such as `qwen3.5`) work: the detected Ollama button in ⚙ Settings → AI turns that off (new choice **Reasoning effort: Off**), where the connection test used to say "empty reply". A model on your own computer also gets 5 minutes for a summary instead of 30 seconds.
 - `driftnet init` writes a custom `DRIFTNET_HOME` / `DRIFTNET_DB` into each agent's MCP entry, so agents open the same catalogue as your shell instead of a new, empty `~/.driftnet`. If Claude Code already has a driftnet entry, init tells you how to replace it.
 - Running `driftnet init` again keeps environment variables you added to the driftnet entry yourself (JSON clients and Codex), and its closing message names the data location actually in use. `DRIFTNET_HOME` and `DRIFTNET_DB` always follow the shell you run it from: set there, they are written; not set, they are removed.
