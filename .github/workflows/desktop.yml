@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build and attach installers to, e.g. v2.1.0
+        description: Existing release tag after v2.1.1 to build and attach installers to, e.g. v2.1.2
         required: false
         type: string
       upload:
@@ -89,8 +89,8 @@ jobs:
           TAURI_TARGET_TRIPLE: ${{ matrix.triple }}
         run: node scripts/build-desktop-sidecar.mjs
 
-      # Signing is optional: each credential is passed on only when its secret exists, so a
-      # repository without them still builds installers, the macOS one with an ad-hoc signature (tauri.conf.json).
+      # Signing with a developer certificate is optional and needs all six secrets: with only some of them the
+      # Tauri build fails. Without them the macOS app gets an ad-hoc signature (tauri.conf.json).
       # See apps/desktop/README.md.
       - name: Use signing credentials when configured
         shell: bash
@@ -102,15 +102,21 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            value=$(printenv "$name" || true)
-            if [ -n "$value" ]; then
-              { echo "$name<<DRIFTNET_EOF"; echo "$value"; echo "DRIFTNET_EOF"; } >> "$GITHUB_ENV"
-              echo "$name: set"
-            else
-              echo "$name: not set"
-            fi
+          names=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
+          missing=()
+          for name in "${names[@]}"; do
+            [ -n "${!name}" ] || missing+=("$name")
           done
+          if [ ${#missing[@]} -eq ${#names[@]} ]; then
+            echo "No signing secrets: ad-hoc signature"
+          elif [ ${#missing[@]} -gt 0 ]; then
+            echo "::warning::Ad-hoc signature, because these signing secrets are not set: ${missing[*]}"
+          else
+            for name in "${names[@]}"; do
+              { echo "$name<<DRIFTNET_EOF"; echo "${!name}"; echo "DRIFTNET_EOF"; } >> "$GITHUB_ENV"
+            done
+            echo "Signing with the developer certificate"
+          fi
 
       - name: Wait for the published GitHub release
         if: env.BUILD_ONLY != 'true'
