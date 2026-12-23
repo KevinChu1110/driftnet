@@ -75,6 +75,8 @@ const seed = `
   store.setNote(2, zh ? "試過了，開專案很快；要搭配 pi agent。" : "Tried it — fast to open a repo; needs pi agent.");
   store.saveNote({ title: zh ? "這週要試的工具" : "To try this week",
     body: zh ? "- #1 管 agent 團隊\\n- #3 做 **ASCII** 動畫\\n\\n> 先在測試機上跑" : "- #1 for the agent team\\n- #3 for **ASCII** animations\\n\\n> Run it on the test box first" });
+  // The list is sorted by the second of the last change: one moment for all, or a seed that crosses a second changes the order.
+  store.db.exec("UPDATE items SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')");
 `;
 const demo = JSON.parse(readFileSync(join(HERE, "demo-items.json"), "utf8"))[LANG];
 // The seed adds four more cards (the "did you mean" pair above): counts that cover
@@ -546,7 +548,8 @@ try {
 
   // Notes on a card, the notes page, settings and export.
   {
-    const id = (await ids())[0];
+    // A GitHub card: release tracking needs one.
+    const id = demo.findIndex((i) => /ai-design-skills/.test(i.url)) + 1;
     await evaluate(s, `document.querySelector('#item-${id} .card').click()`);
     await waitFor(s, `document.getElementById("item-dlg").open`, "detail modal");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="note"]').click()`);
