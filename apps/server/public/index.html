@@ -881,7 +881,7 @@
       sharesBtn: "Shares", sharesTitle: "Share timeline", sharesNone: "No shares recorded.", sharesErr: "Could not load share timeline. The owner password is required.",
       toolkitTitle: "Task toolkit", toolkitHelp: "Propose a toolkit from up to 200 recent cards. Your task and card summaries are sent to your configured model; nothing is installed or run. Check its suggestions.", toolkitTask: "What do you want to do?", toolkitBuild: "Suggest tools", toolkitEmpty: "No matching tools were suggested.", toolkitFailed: "Could not build a toolkit. Check your model settings.", toolkitLimit: "Limitations",
       factTitle: "Check a claim", factHelp: "Choose a source yourself and verify it is official. The claim and a limited excerpt are sent to your configured model. Its interpretation may be wrong; check the source.", factClaim: "Claim", factSource: "Source URL", factRun: "Compare", factFailed: "Could not check the source. Check the URL and model settings.", factVerdicts: { supported: "Possibly supported", contradicted: "Possibly contradicted", unknown: "Not established" },
-      safety: { title: "Check a link before sharing", help: "Checks the URL in this browser only. It does not open the page, follow redirects, inspect images or check a blocklist. It cannot determine whether a link is safe.", url: "Link", run: "Check URL", copy: "Copy link", copied: "Copied", copyFailed: "Could not copy the link.", invalid: "Enter an absolute http or https URL.", failed: "Could not load the local checker.", host: "Destination host", adult: "Adult content: unknown", unknown: "No URL warning found — safety is unknown.", review: "Review these URL signals:", reasons: { adult_domain: "On the supplied adult-domain list", adult_phrase: "Adult-content phrase", scam_domain: "On the supplied scam-domain list", url_credentials: "The URL contains credentials", unencrypted_http: "The URL uses unencrypted HTTP", ip_address: "The destination is an IP address", internationalized_domain: "The destination uses an internationalized domain", shortened_url: "A shortened URL hides the final destination" } },
+      safety: { cardText: "Also checked this card’s saved title and summary for adult-content wording.", adultReview: "Adult content: possible — see the signals below", title: "Check a link before sharing", help: "Checks the URL in this browser only. It does not open the page, follow redirects, inspect images or check a blocklist. It cannot determine whether a link is safe.", url: "Link", run: "Check URL", copy: "Copy link", copied: "Copied", copyFailed: "Could not copy the link.", invalid: "Enter an absolute http or https URL.", failed: "Could not load the local checker.", host: "Destination host", adult: "Adult content: unknown", unknown: "No URL warning found — safety is unknown.", review: "Review these URL signals:", reasons: { adult_domain: "On the supplied adult-domain list", adult_phrase: "Adult-content phrase", scam_domain: "On the supplied scam-domain list", url_credentials: "The URL contains credentials", unencrypted_http: "The URL uses unencrypted HTTP", ip_address: "The destination is an IP address", internationalized_domain: "The destination uses an internationalized domain", shortened_url: "A shortened URL hides the final destination" } },
       releaseTitle: "GitHub releases", releaseOn: "Track releases", releaseOff: "Stop tracking", releaseHelp: "Checks stable releases periodically. The first check establishes a baseline; later updates appear here and can notify subscribed devices.", releaseUnsupported: "This card has no GitHub repository.", releasePending: "Waiting for the first check.", releaseNone: "No new releases since tracking began.", releaseError: "Last check failed", releaseChecked: "Last checked", releaseFailed: "Could not update release tracking.",
       sourceHelp: "Link cards about the same thing by card number to view their shares together. The original cards and their data stay separate; links can be removed.", sourceNumber: "Other card number", sourceAdd: "Link card", sourceRemove: "Unlink", sourceConfirm: "Link card #{id} as another source for this card?", sourceFailed: "Could not change source links. Check the card number and group size.",
       histField: { note: "Note", summary: "Summary", title: "Title", folder: "Folder", favorite: "Star", trashed: "Trash" }, histEmptyVal: "(empty)", histStarOn: "starred", histStarOff: "not starred", histInTrash: "in the trash", histOutTrash: "not in the trash",
@@ -3425,7 +3425,7 @@
       return;
     }
     if (!item) return;
-    if (act1 === "safety") return openFamilySafety(item.summary?.primaryUrl || item.url);
+    if (act1 === "safety") return openFamilySafety(item.summary?.primaryUrl || item.url, { title: [item.title, item.summary?.name].filter(Boolean).join("\n"), description: item.summary?.oneLiner ?? "" });
     if (act1 === "list") {
       keepHash = true; mdlDlg.close();
       Object.assign(state, { view: "all", category: "", kind: "" });
@@ -3922,7 +3922,8 @@
   }
   $("add-btn").onclick = () => openAdd();
   $("settings-btn").onclick = () => openSettings();
-  let safetyCheckedUrl = "", safetyGeneration = 0;
+  // safetyCard: the card the dialog was opened from. Its saved text is checked only while the link is still that card's.
+  let safetyCheckedUrl = "", safetyGeneration = 0, safetyCard = null;
   function resetSafety() {
     safetyGeneration++;
     safetyCheckedUrl = "";
@@ -3930,7 +3931,8 @@
     $("safety-error").textContent = "";
     $("safety-result").textContent = "";
   }
-  function openFamilySafety(url = "") {
+  function openFamilySafety(url = "", text = null) {
+    safetyCard = text ? { url, ...text } : null;
     const t = T().safety;
     $("safety-title").textContent = t.title; $("safety-help").textContent = t.help;
     $("safety-url-label").textContent = t.url; $("safety-close").textContent = T().close;
@@ -3954,10 +3956,11 @@
     $("safety-submit").disabled = true;
     try {
       const { checkFamilySafety } = await import("/family-safety.js");
-      const result = checkFamilySafety({ url: raw });
+      const card = safetyCard?.url === raw ? safetyCard : null;
+      const result = checkFamilySafety({ url: raw, ...(card ? { title: card.title, description: card.description } : {}) });
       if (generation !== safetyGeneration || !$("safety-dlg").open) return;
       const t = T().safety, signals = [...result.adult.signals, ...result.scam.signals];
-      $("safety-result").innerHTML = `<p>${esc(t.host)}: <strong>${esc(url.hostname)}</strong></p><p>${esc(t.adult)}</p>` +
+      $("safety-result").innerHTML = `<p>${esc(t.host)}: <strong>${esc(url.hostname)}</strong></p><p>${esc(result.adult.signals.length ? t.adultReview : t.adult)}</p>${card ? `<p class="hint">${esc(t.cardText)}</p>` : ""}` +
         (signals.length ? `<p>${esc(t.review)}</p><ul>${signals.map((signal) => `<li>${esc(t.reasons[signal])}</li>`).join("")}</ul>` : `<p>${esc(t.unknown)}</p>`);
       safetyCheckedUrl = raw;
       $("safety-copy").hidden = false;

@@ -328,9 +328,14 @@ try {
     await cdp("Network.enable", {}, s);
     await evaluate(s, `document.querySelector('#item-dlg [data-md="safety"]').click()`);
     await waitFor(s, `document.getElementById("safety-dlg").open`, "family check dialog");
+    // From a card, its saved title and summary are checked too, and the result says so.
+    await evaluate(s, `document.getElementById("safety-form").requestSubmit()`);
+    await waitFor(s, `!document.getElementById("safety-copy").hidden`, "card check result");
+    assert.ok(await evaluate(s, `!!document.querySelector("#safety-result .hint")`), "the card's saved text was checked");
     await evaluate(s, `document.getElementById("safety-url").value = "http://user:pass@127.0.0.1/?private=family-check-marker"; document.getElementById("safety-form").requestSubmit()`);
     await waitFor(s, `!document.getElementById("safety-copy").hidden`, "family check result");
     assert.ok(await evaluate(s, `document.querySelectorAll("#safety-result li").length === 3`), "credentials, HTTP and IP signals");
+    assert.ok(await evaluate(s, `!document.querySelector("#safety-result .hint")`), "another link is not judged by this card's text");
     await evaluate(s, `document.getElementById("safety-url").value = "https://example.com"; document.getElementById("safety-url").dispatchEvent(new Event("input"));`);
     assert.equal(await evaluate(s, `document.getElementById("safety-copy").hidden`), true, "editing invalidates the checked link");
     await evaluate(s, `document.getElementById("safety-form").requestSubmit()`);
