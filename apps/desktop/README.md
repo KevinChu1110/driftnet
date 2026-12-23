@@ -22,7 +22,7 @@ npx @tauri-apps/cli build --config apps/desktop/src-tauri/tauri.conf.json
 
 ## CI Releases
 
-The [desktop workflow](../../.github/workflows/desktop.yml) builds macOS (Apple Silicon), Windows (x64) and Linux (x64) installers on `v*` tags and attaches them to the published GitHub release. To rebuild an existing version, run the workflow manually with its tag (for example `v2.1.0`); it builds from that tag and uses its server version for the desktop package.
+The [desktop workflow](../../.github/workflows/desktop.yml) builds macOS (Apple Silicon), Windows (x64) and Linux (x64) installers on `v*` tags and attaches them to the published GitHub release. To rebuild an existing version, run the workflow manually with its tag (for example `v2.1.2`); it builds from that tag and uses its server version for the desktop package. Tags up to `v2.1.1` have no macOS signature settings, so their macOS job fails at the signature check.
 
 To check a change before a release, run the workflow manually with **upload** unticked: it builds the
 branch you start it from, publishes nothing, and keeps the installers as run artifacts for three days.
@@ -41,7 +41,7 @@ Only do this for installers downloaded from this repository's
 
 ## Signing (maintainers)
 
-The workflow signs and notarizes the macOS build when these repository secrets exist. Without them the
+The workflow signs and notarizes the macOS build when all of these repository secrets exist. If any is missing, the
 macOS app gets an ad-hoc signature (`signingIdentity` in `src-tauri/tauri.conf.json`), which names no developer.
 The secrets need a paid Apple Developer account:
 
