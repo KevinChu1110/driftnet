@@ -205,7 +205,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | [Settings](docs/settings.md) | Every setting, backup and restore |
 | [Putting it online](docs/online.md) | A password, a public URL, LINE webhooks |
 | [Running driftnet cloud](docs/cloud.md) | For operators: the multi-account server, its settings and backups |
-| [What stays stable](docs/stability.md) | What 1.x promises not to break: your data, settings, MCP tools, API, CLI |
+| [What stays stable](docs/stability.md) | What a major version promises not to break: your data, settings, MCP tools, API, CLI |
 | [Contributing](CONTRIBUTING.md) | Layout, tests, releasing, extending |
 
 ## Where your data goes
