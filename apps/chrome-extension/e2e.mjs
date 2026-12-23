@@ -211,7 +211,8 @@ try {
 
   // 1. Settings page: point it at the fake server and test the connection.
   const options = await open(`chrome-extension://${extId}/options.html`);
-  await waitFor(options, `document.getElementById("save").textContent`, "options page");
+  // The address is filled in just before the button starts to listen; the button's label appears earlier.
+  await waitFor(options, `document.getElementById("serverUrl").value`, "options page");
   await evaluate(
     options,
     `
