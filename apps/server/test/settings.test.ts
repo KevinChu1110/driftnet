@@ -91,6 +91,7 @@ test("a video tool setting must be the full path of that tool, not any program",
   ]) {
     assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
   }
+  assert.throws(() => settings.update({ DRIFTNET_JUDGE_RULES: "rules.txt" }), /full path of a plain text rules file/);
 });
 
 test("the webhook URL is masked like a key and must be http(s)", () => {

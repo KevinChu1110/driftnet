@@ -970,9 +970,9 @@
         impFailedRun: "The import stopped unexpectedly.", impBadFile: "Couldn't read that file.",
         accessStatus: (pw, key, url) => `Password: ${pw === "✓" ? "set" : "not set"} · Share key: ${key === "✓" ? "made" : "none"} · Public URL: ${url === "—" ? "off" : url}`,
         access: "Access & connections",
-        password: "Admin password", passwordHelp: "Once set, adding links, changing settings and agents that write all need it. At least 8 characters, no spaces.",
+        password: "Admin password", passwordHelp: "Once set, adding links, changing settings and agents that write all need it. At least 12 characters, no spaces.",
         generate: "Generate", show: "Show", hide: "Hide", copy: "Copy", copied: "Copied",
-        strength: { weak: "Weak — easy to guess. Fine on this computer only; don't open a public URL with it.", ok: "OK", strong: "Strong" },
+        strength: { weak: "Weak — easy to guess. Fine on this computer only; don't open a public URL with it.", ok: "OK", strong: "Strong", refused: "Won't be saved: too short, too long, or it contains a space or a backtick." },
         passwordWarn: "Anyone with this password can add, move and delete in your catalogue. Don't reuse a password from elsewhere, and don't paste it into public chats.",
         accessMode: "Who can read", accessChoices: { "": "Anyone who can reach this page", public: "Anyone who can reach this page", private: "Only with the password or the share key" },
         shareKey: "Read-only share key", shareKeyHelp: "For AIs that can only open links (ChatGPT, Grok, Claude.ai): they can read your catalogue (notes included), nothing more. If it leaks, make a new one.",
@@ -1022,7 +1022,7 @@
           AWS_BEARER_TOKEN_BEDROCK: ["Bedrock API key", "Bedrock: use this instead of the AWS keys above."],
           GOOGLE_CLOUD_PROJECT: ["Google Cloud project", "Vertex. Optional when the credentials file names one."],
           DRIFTNET_VERTEX_CREDENTIALS: ["Vertex credentials file", "Vertex: path to a service-account JSON file on this computer (or put an access token in API key)."],
-          DRIFTNET_JUDGE_RULES: ["Rules file", "For the Rules judge: a file path. One rule per line, e.g. github.com/* -> coding"],
+          DRIFTNET_JUDGE_RULES: ["Rules file", "For the Rules judge: a file path. One rule per line, e.g. github.com/* -> coding-agent"],
           GITHUB_TOKEN: ["GitHub token", "Optional: GitHub lookups go from 60 to 5000 an hour"],
           DRIFTNET_LANGUAGE: ["Summary language", "English, Traditional Chinese (Taiwan), Japanese…"],
           DRIFTNET_LOCALE: ["Bot language", ""],
@@ -1037,7 +1037,7 @@
           DRIFTNET_LINKS_PER_MESSAGE: ["Links read per chat message", "Default 10. Every link may cost a model call, and anyone in the chat can paste links; the rest are left unread."],
           DRIFTNET_LINKS_PER_HOUR: ["Links read per chat per hour", "Default 60, per chat room or channel. Over the quota, links are left unread until the hour passes."],
           DRIFTNET_WEBHOOK_URL: ["Webhook URL", "driftnet POSTs each new or updated card here (n8n, Zapier, Slack workflows…). Treated as a secret."],
-          DRIFTNET_WEBHOOK_SECRET: ["Webhook signing secret", "Optional. Adds X-Driftnet-Signature: sha256=<HMAC of the body>."],
+          DRIFTNET_WEBHOOK_SECRET: ["Webhook signing secret", 'Optional. Adds X-Driftnet-Signature: sha256=<HMAC of "<X-Driftnet-Timestamp>.<body>">. X-Driftnet-Timestamp is a header sent with it.'],
           DRIFTNET_DIGEST: ["Digest", "A short summary of new cards, posted into your chats."],
           DRIFTNET_DIGEST_AT: ["Digest time", "HH:MM in the server's local time zone, e.g. 09:00 (default)."],
           DRIFTNET_DIGEST_DAY: ["Digest day (weekly)", ""],
@@ -2190,11 +2190,16 @@
   });
 
   // ── Access panel: password, who can read, share key, public URL ───────────
+  // <pw-strength>
+  /** What the server won't take as DRIFTNET_TOKEN (settings.ts); it trims first, and so does the caller here. */
+  const pwRefused = (pw) => pw.length < 12 || pw.length > 200 || /[\s`]/.test(pw);
   const pwStrength = (pw) => {
+    if (pwRefused(pw)) return "weak";
     const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^\w]/].filter((r) => r.test(pw)).length;
     if ((pw.length >= 16 && kinds >= 2) || (pw.length >= 12 && kinds >= 3)) return "strong";
-    return pw.length >= 10 && kinds >= 2 ? "ok" : "weak";
+    return kinds >= 2 ? "ok" : "weak";
   };
+  // </pw-strength>
   const randomPassword = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, "").slice(0, 22); };
   function accessPanel(v, field) {
     const st = T().st, a = v.access;
@@ -2464,9 +2469,9 @@
   });
   $("st-body").addEventListener("input", (e) => {
     if (e.target.id !== "ac-pw") return;
-    const pw = e.target.value, s = pw ? pwStrength(pw) : "";
+    const pw = e.target.value.trim(), s = pw ? pwStrength(pw) : "";
     $("ac-meter").dataset.s = s;
-    $("ac-strength").textContent = s ? T().st.strength[s] : "";
+    $("ac-strength").textContent = s ? T().st.strength[pwRefused(pw) ? "refused" : s] : "";
   });
   $("st-body").addEventListener("click", async (e) => {
     const st = T().st;
