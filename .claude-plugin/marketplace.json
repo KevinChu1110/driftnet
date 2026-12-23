@@ -10,7 +10,7 @@
       "name": "driftnet",
       "source": "./",
       "description": "Search, save and file the links people share in your chats.",
-      "version": "2.1.1"
+      "version": "2.1.2"
     }
   ]
 }
