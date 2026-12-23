@@ -1,0 +1,36 @@
+<!-- title: 隱私權政策 — driftnet -->
+<!-- description: driftnet 網站的隱私權政策：主機託管、字型、瀏覽器儲存、試玩版，以及在自己電腦上執行的軟體。 -->
+<main class="doc" id="main">
+  <h1>隱私權政策</h1>
+  <p class="updated">最後更新：2026-12-21</p>
+
+  <p>driftnet 是 Kevin Chu 個人開發的免費開放原始碼專案，背後沒有公司。本政策適用於本網站（kevinchu1110.github.io/driftnet）及其瀏覽器內試玩版，下方也說明本機執行的 driftnet 軟體。</p>
+
+  <h2>本網站會收集什麼</h2>
+  <p>本網站沒有帳號、註冊表單或電子報，也不使用分析、廣告或追蹤。對網站主機和字型 CDN 的請求會讓這些服務取得技術資訊，詳見下方說明。</p>
+
+  <h2>主機託管</h2>
+  <p>本網站託管在 GitHub Pages 上。GitHub 作為主機，可能會依其隱私權聲明記錄造訪的技術資料，例如 IP 位址、日期時間與瀏覽的頁面。這些紀錄是 GitHub 的，不是 driftnet 的；driftnet 本身不會從中收集任何資料。</p>
+
+  <h2>Cookie 與本機儲存</h2>
+  <p>本網站不設定追蹤 Cookie。網站會在 localStorage 儲存語言偏好；試玩版也會在 localStorage 儲存介面偏好，並在 sessionStorage 儲存試玩資料的變更。清除瀏覽器的網站資料即可移除。</p>
+  <p>頁面字型從 jsDelivr CDN 載入。瀏覽器連線時，jsDelivr 會收到 IP 位址等技術資訊，並可能依其政策處理。</p>
+
+  <h2>試玩版</h2>
+  <p>試玩版使用瀏覽器內的替身代替 driftnet 伺服器。試玩資料的變更儲存在瀏覽器的 sessionStorage，重新載入後仍會保留；關閉分頁或清除網站資料即可移除。你選擇開啟的連結會前往外部網站。</p>
+
+  <h2>在自己電腦上執行 driftnet</h2>
+  <p>本機安裝的 driftnet 將目錄存在本機檔案（預設為 <code>~/.driftnet/driftnet.db</code>）。依啟用的功能，它會請求儲存的網址、連線到 GitHub 與設定的聊天平台等服務，也可能將內容傳給 TypeSafe 或你設定的模型供應商。使用本機模型並設 <code>DRIFTNET_JUDGE=off</code> 時，模型處理留在本機，但不會阻止其他網路請求。詳見 <a href="https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md">README</a> 與 <a href="https://github.com/KevinChu1110/driftnet/blob/main/docs/zh-TW/security.md">docs/security.md</a>；Chrome 擴充功能另有自己的<a href="https://github.com/KevinChu1110/driftnet/blob/main/apps/chrome-extension/store/PRIVACY.md">隱私權政策</a>。</p>
+
+  <h2>第三方連結</h2>
+  <p>本網站會連到 GitHub、Chrome 線上應用程式商店、npm 等服務，離開本網站後適用對方的隱私權政策。</p>
+
+  <h2>刪除你的資料</h2>
+  <p>本網站與試玩版：在瀏覽器裡清除本站資料。本機安裝的 driftnet 預設將目錄與設定存在 <code>~/.driftnet</code>；自訂路徑與備份可能另有副本。移除本機資料前請先停止 driftnet。移除 Chrome 擴充功能會移除其設定，但不會刪除已傳到你設定之伺服器的項目。</p>
+
+  <h2>政策變更</h2>
+  <p>本政策可能變更，變更時上方的「最後更新」日期也會跟著改。</p>
+
+  <h2>聯絡方式</h2>
+  <p>如有問題或疑慮，請寫信到 <a href="mailto:guanrung1110@gmail.com">guanrung1110@gmail.com</a>，或到 <a href="https://github.com/KevinChu1110/driftnet/issues">github.com/KevinChu1110/driftnet/issues</a> 開一個 issue。安全問題請私下回報（見 <a href="https://github.com/KevinChu1110/driftnet/blob/main/SECURITY.md">SECURITY.md</a>），不要公開發 issue。</p>
+</main>

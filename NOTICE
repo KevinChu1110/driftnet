@@ -11,3 +11,7 @@ and substantial portions of this Software MUST retain:
 
 Removing or obscuring the original copyright and attribution notices while
 redistributing or rebranding this codebase is a violation of the license terms.
+
+The wordmark font of the website (site/assets/wordmark.woff2) holds seven letters cut from Source Serif 4 Bold,
+Copyright 2014-2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. It is licensed under the
+SIL Open Font License, Version 1.1 (https://openfontlicense.org), not under the MIT License.

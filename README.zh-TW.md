@@ -7,7 +7,7 @@
 
 [English](README.md) · **繁體中文**
 
-**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
+**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/zh-TW/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
 
 🆕 **2.0 版：**MCP 工具職責清楚並回傳結構化結果；agent 可以把筆記讀回來並改寫，模型供應商新增 Grok（xAI）。**從 1.x 升級？**部分工具改了名字，請先看升級對照表。[更新內容與升級方式](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
 

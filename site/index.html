@@ -1,424 +1,227 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>driftnet</title>
-<meta name="description" content="Drop links in your group chat. driftnet finds the real project, explains it and keeps it searchable. Runs on your computer, free and open source.">
-<meta property="og:title" content="driftnet">
-<meta property="og:description" content="Catch the links before they drift away.">
-<meta property="og:image" content="https://kevinchu1110.github.io/driftnet/assets/og.jpg">
-<meta property="og:url" content="https://kevinchu1110.github.io/driftnet/">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5.2.8/index.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5.2.8/index.css">
-<style>
-/* One theme family (sea ink on cool chalk), one accent (buoy orange), two radii:
-   10px for controls, 14px for media and panels. */
-:root {
-  --bg: #f3f6f6;
-  --surface: #ffffff;
-  --ink: #0f1d26;
-  --ink-2: #44535d;
-  --ink-3: #6b7a84;
-  --line: #d9e1e3;
-  --sea: #123444;
-  --sea-2: #1c4a5e;
-  --tint: #e6eef0;
-  --accent: #d9572b;
-  --accent-ink: #ffffff;
-  --shadow: 0 20px 50px -24px rgb(18 52 68 / .35);
-  --r-ctl: 10px;
-  --r-media: 14px;
-  --display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, "PingFang TC", "Noto Sans TC", sans-serif;
-  --body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b151b;
-    --surface: #10202a;
-    --ink: #e7eef1;
-    --ink-2: #b2c0c7;
-    --ink-3: #8a9aa3;
-    --line: #20343f;
-    --sea: #0f2a37;
-    --sea-2: #173d4f;
-    --tint: #132a35;
-    --accent: #ef7346;
-    --accent-ink: #1a0d07;
-    --shadow: 0 20px 50px -24px rgb(0 0 0 / .6);
-  }
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--body); }
-/* Chinese has no spaces: break headings at punctuation, not mid-phrase. */
-:lang(zh) h1, :lang(zh) h2, :lang(zh) h3 { word-break: keep-all; overflow-wrap: anywhere; }
-img { display: block; max-width: 100%; height: auto; }
-/* Grid children must be allowed to shrink below their content (960px images, unbreakable CJK runs). */
-.hero > *, .bento > *, .yours .grid > *, .final .box > *, .cell.wide > * { min-width: 0; }
-html, body { overflow-x: clip; }
-a { color: inherit; }
-.skip { position: absolute; left: 16px; top: -48px; z-index: 10; background: var(--accent); color: var(--accent-ink); padding: 8px 14px; border-radius: var(--r-ctl); text-decoration: none; font-weight: 600; transition: top .15s; }
-.skip:focus { top: 12px; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.wrap { width: min(1200px, 100% - 40px); margin-inline: auto; }
-
-/* nav */
-.nav { height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.brand { display: flex; align-items: center; gap: 10px; font: 650 19px/1 var(--display); text-decoration: none; letter-spacing: -.01em; }
-.brand img { width: 28px; height: 28px; }
-.nav-links { display: flex; align-items: center; gap: 22px; font-size: 15px; }
-.nav-links a { text-decoration: none; color: var(--ink-2); }
-.nav-links a:hover { color: var(--ink); }
-.lang { border: 1px solid var(--line); background: transparent; color: var(--ink-2); font: 500 13px/1 var(--body); padding: 8px 11px; border-radius: var(--r-ctl); cursor: pointer; }
-.lang:hover { color: var(--ink); border-color: var(--ink-3); }
-
-/* hero */
-.hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; align-items: center; padding: 40px 0 88px; min-height: min(calc(100dvh - 68px), 820px); }
-.hero h1 { font: 700 clamp(38px, 4.2vw, 54px)/1.06 var(--display); letter-spacing: -.035em; margin: 0 0 22px; text-wrap: balance; }
-.hero p { font-size: 18px; color: var(--ink-2); max-width: 34ch; margin: 0 0 32px; }
-.ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: var(--r-ctl); font: 600 16px/1 var(--body); text-decoration: none; white-space: nowrap; transition: transform .18s cubic-bezier(.16,1,.3,1), background .2s; }
-.btn:active { transform: translateY(1px) scale(.985); }
-.btn-primary { background: var(--accent); color: var(--accent-ink); }
-.btn-primary:hover { transform: translateY(-1px); }
-.copy { background: var(--surface); border: 1px solid var(--line); color: var(--ink); font-family: var(--mono); font-size: 15px; cursor: pointer; }
-.copy .hint { font-family: var(--body); font-size: 13px; color: var(--ink-3); }
-.copy:hover { border-color: var(--ink-3); }
-.shot { border-radius: var(--r-media); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--surface); }
-.hero .shot { aspect-ratio: 960 / 600; }
-.hero .shot img { width: 100%; height: 100%; object-fit: cover; }
-
-/* the current */
-.current { background: var(--sea); color: #e7eef1; padding: 80px 0 72px; overflow: hidden; }
-.current h2 { font: 650 clamp(30px, 3.6vw, 44px)/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 14px; }
-.current p { color: #b9cbd3; max-width: 52ch; margin: 0 0 44px; font-size: 17px; }
-.band { display: flex; gap: 14px; width: max-content; animation: drift 46s linear infinite; }
-.band + .band { margin-top: 14px; animation-duration: 58s; animation-direction: reverse; }
-.chip { font: 450 14px/1 var(--mono); color: #cfe0e7; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .12); padding: 12px 16px; border-radius: 999px; white-space: nowrap; }
-.chip.caught { background: var(--accent); color: #1a0d07; border-color: transparent; font-weight: 600; }
-@keyframes drift { to { transform: translateX(-50%); } }
-
-/* features: asymmetric bento, 4 cells for 4 points */
-.section { padding: 112px 0; }
-.section > .wrap > h2 { font: 650 clamp(30px, 3.6vw, 44px)/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 48px; max-width: 18ch; }
-.bento { display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: auto auto; gap: 20px; }
-.cell { border-radius: var(--r-media); background: var(--surface); border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; }
-.cell .text { padding: 26px 28px 28px; }
-.cell h3 { font: 650 22px/1.2 var(--display); letter-spacing: -.015em; margin: 0 0 8px; }
-.cell p { margin: 0; color: var(--ink-2); max-width: 46ch; }
-.cell img { border-top: 1px solid var(--line); }
-.cell.tall { grid-row: span 2; }
-.cell.tall img { flex: 1; object-fit: cover; object-position: top; min-height: 0; }
-.cell.agent { background: var(--sea-2); border-color: transparent; color: #e7eef1; }
-.cell.agent p { color: #b9cbd3; }
-.cell.wide { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; }
-.cell.wide img { border-top: 0; border-left: 1px solid var(--line); height: 100%; object-fit: cover; object-position: top left; }
-pre.code { margin: 18px 0 0; font: 450 14px/1.7 var(--mono); background: rgb(0 0 0 / .22); border-radius: var(--r-ctl); padding: 14px 16px; white-space: pre-wrap; color: #e7eef1; }
-pre.code .c { color: #8fb0be; }
-
-/* sources: logo row */
-.sources { padding: 24px 0 112px; }
-.sources p { color: var(--ink-2); margin: 0 0 28px; font-size: 17px; }
-.logos { display: flex; flex-wrap: wrap; align-items: center; gap: 40px 52px; }
-.logos img { height: 30px; width: auto; opacity: .8; transition: opacity .2s; }
-.logos img:hover { opacity: 1; }
-.logos .mono-src { filter: grayscale(1) contrast(1.1); }
-@media (prefers-color-scheme: dark) { .logos .mono-src { filter: grayscale(1) invert(1) brightness(1.4); } }
-
-/* yours: statement + facts */
-.yours { padding: 104px 0; border-top: 1px solid var(--line); }
-.yours .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: start; }
-.yours h2 { font: 650 clamp(32px, 4vw, 52px)/1.06 var(--display); letter-spacing: -.03em; margin: 0; }
-.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 32px; margin: 0; }
-.facts dt { font: 650 18px/1.3 var(--display); margin-bottom: 4px; }
-.facts dd { margin: 0; color: var(--ink-2); font-size: 15px; }
-
-/* final */
-.final { padding: 96px 0 120px; }
-.final .box { border-radius: var(--r-media); background: var(--surface); border: 1px solid var(--line); padding: 56px; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; }
-.final h2 { font: 650 clamp(30px, 3.4vw, 42px)/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 12px; }
-.final p { color: var(--ink-2); margin: 0; max-width: 48ch; }
-.final .ctas { justify-content: flex-end; }
-/* how to start: three steps, then the sentence for an agent */
-.steps { grid-column: 1 / -1; list-style: none; margin: 0; padding: 32px 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
-.steps > li { min-width: 0; }
-.steps h3 { font: 650 18px/1.3 var(--display); margin: 0 0 6px; }
-.steps h3 .n { color: var(--accent); margin-right: 6px; }
-.steps p { margin: 0 0 14px; font-size: 15px; max-width: none; }
-.final .steps .note { margin: 12px 0 0; font-size: 14px; color: var(--ink-3); }
-.final .note strong { color: var(--ink); font-weight: 600; }
-.more { font-weight: 600; font-size: 15px; color: var(--ink); text-underline-offset: 3px; }
-.ask { grid-column: 1 / -1; min-width: 0; }
-.ask p { font-size: 15px; margin: 0 0 10px; max-width: none; }
-.say { display: block; width: 100%; text-align: left; cursor: pointer; font: 450 14px/1.6 var(--mono); color: var(--ink); background: var(--tint); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 14px 16px; overflow-wrap: anywhere; }
-.say:hover { border-color: var(--ink-3); }
-.say .hint { font: 600 13px/1 var(--body); color: var(--ink-3); margin-left: 8px; white-space: nowrap; }
-.logos figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.logos figcaption { font-size: 13px; color: var(--ink-3); line-height: 1.2; }
-.logos a { text-decoration: none; }
-footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--ink-3); font-size: 14px; }
-footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-footer a { color: var(--ink-2); }
-
-/* entrance and reveal: tell the order of the story, nothing loops except the current */
-@media (prefers-reduced-motion: no-preference) {
-  .rise { opacity: 0; transform: translateY(18px); animation: rise .8s cubic-bezier(.16,1,.3,1) forwards; animation-delay: calc(var(--i, 0) * 90ms); }
-  @keyframes rise { to { opacity: 1; transform: none; } }
-  .reveal { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.16,1,.3,1), transform .7s cubic-bezier(.16,1,.3,1); }
-  .reveal.in { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .band { animation: none; flex-wrap: wrap; width: auto; }
-  .band + .band { display: none; }
-}
-
-@media (max-width: 900px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 36px; min-height: 0; padding: 24px 0 64px; }
-  .hero p { max-width: none; }
-  .bento { grid-template-columns: minmax(0, 1fr); }
-  .cell.tall { grid-row: auto; }
-  .cell.wide { grid-template-columns: minmax(0, 1fr); }
-  .cell.wide img { border-left: 0; border-top: 1px solid var(--line); }
-  .yours .grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .final .box { grid-template-columns: minmax(0, 1fr); padding: 32px 24px; }
-  .final .ctas { justify-content: flex-start; }
-  .steps { grid-template-columns: minmax(0, 1fr); }
-  .section { padding: 80px 0; }
-}
-@media (max-width: 560px) {
-  .wrap { width: calc(100% - 32px); }
-  .nav-links { gap: 14px; }
-  .nav-links .hide-sm { display: none; }
-  .facts { grid-template-columns: 1fr; }
-  .logos { gap: 24px 28px; }
-}
-</style>
-</head>
-<body>
-<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
-<header class="wrap nav">
-  <a class="brand" href="./"><img src="assets/logo.svg" alt="" width="28" height="28">driftnet</a>
-  <nav class="nav-links">
-    <a href="demo/" data-i18n="navDemo">Demo</a>
-    <a href="https://github.com/KevinChu1110/driftnet" data-href-zh="https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md">GitHub</a>
-    <button class="lang" type="button" id="lang" aria-label="Switch language">中文</button>
-  </nav>
-</header>
-
 <main id="main">
-  <section class="wrap hero">
-    <div>
-      <h1 class="rise" style="--i:0" data-i18n="heroTitle">Catch the links before they drift away.</h1>
-      <p class="rise" style="--i:1" data-i18n="heroSub">Drop links in your group chat. driftnet finds the real project, explains it, and keeps it searchable.</p>
-      <div class="ctas rise" style="--i:2">
-        <a class="btn btn-primary" href="demo/" data-i18n="tryDemo">Try the demo</a>
-        <button class="btn copy" type="button" data-copy="npx driftnet">npx driftnet <span class="hint" data-i18n="copy">copy</span></button>
-      </div>
-    </div>
-    <div class="shot rise" style="--i:2">
-      <img src="assets/demo-en.gif" data-src-zh="assets/demo-zh-TW.gif" alt="A link dropped in a chat becomes a summarised card on the driftnet page" width="960" height="600" fetchpriority="high">
-    </div>
-  </section>
-
-  <section class="current" aria-labelledby="current-h">
+  <section class="sea hero">
     <div class="wrap">
-      <h2 id="current-h" class="reveal" data-i18n="currentTitle">Your feed is a current.</h2>
-      <p class="reveal" data-i18n="currentSub">Good finds float past once. You paste them somewhere "for later" and they are gone. driftnet is the net you leave in the water.</p>
+      <div class="hero-copy">
+        <h1>{{h1}}</h1>
+        <p class="lede">{{heroSub}}</p>
+        <div class="cta">
+          <a class="btn white" href="{{root}}demo/">{{tryDemo}}</a>
+          <div class="command"><code>npx driftnet</code><button class="copy" type="button" data-copy="npx driftnet" aria-label="{{copyLabel}}: npx driftnet">{{copy}}</button></div>
+        </div>
+      </div>
     </div>
-    <div aria-hidden="true">
-      <div class="band">
-        <span class="chip">facebook.com/share/r/1DfVB2odi3</span><span class="chip">threads.com/@ai.weekly/post/DQx7</span><span class="chip caught">Paperclip</span><span class="chip">youtu.be/d0w4w9WgX</span><span class="chip">x.com/i/status/1984220</span><span class="chip caught">markitdown</span><span class="chip">instagram.com/reel/DPk3x</span><span class="chip">github.com/openai/whisper</span><span class="chip caught">ThinkRail</span><span class="chip">dev.to/t/llm/top</span>
-        <span class="chip">facebook.com/share/r/1DfVB2odi3</span><span class="chip">threads.com/@ai.weekly/post/DQx7</span><span class="chip caught">Paperclip</span><span class="chip">youtu.be/d0w4w9WgX</span><span class="chip">x.com/i/status/1984220</span><span class="chip caught">markitdown</span><span class="chip">instagram.com/reel/DPk3x</span><span class="chip">github.com/openai/whisper</span><span class="chip caught">ThinkRail</span><span class="chip">dev.to/t/llm/top</span>
+    <div class="scene" role="img" aria-label="{{sceneAlt}}">
+      {{waves}}
+      <div class="window haul">
+        <div class="address"><span>localhost:8787</span></div>
+        <img src="{{root}}assets/screenshot-{{lang}}.jpg" alt="" width="1600" height="1025" fetchpriority="high">
       </div>
-      <div class="band">
-        <span class="chip">t.me/ai_tools_daily/2841</span><span class="chip caught">ascii-sharks</span><span class="chip">reddit.com/r/LocalLLaMA/comments/1x</span><span class="chip">xhslink.com/a/9fQ2</span><span class="chip caught">Taste Skill</span><span class="chip">news.ycombinator.com/item?id=41</span><span class="chip">huggingface.co/spaces/</span><span class="chip caught">Whisper.cpp</span><span class="chip">medium.com/tag/agents</span>
-        <span class="chip">t.me/ai_tools_daily/2841</span><span class="chip caught">ascii-sharks</span><span class="chip">reddit.com/r/LocalLLaMA/comments/1x</span><span class="chip">xhslink.com/a/9fQ2</span><span class="chip caught">Taste Skill</span><span class="chip">news.ycombinator.com/item?id=41</span><span class="chip">huggingface.co/spaces/</span><span class="chip caught">Whisper.cpp</span><span class="chip">medium.com/tag/agents</span>
-      </div>
+      <svg class="net haul" viewBox="0 0 1140 440" aria-hidden="true">
+        <defs><pattern id="mesh" width="42" height="42" patternUnits="userSpaceOnUse" patternTransform="translate(570 0) rotate(45)"><path d="M0 0H42M0 0V42" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5"/></pattern></defs>
+        <path class="net-water" d="M62 26C70 236 280 416 570 416S1070 236 1078 26Z"/>
+        <path d="M62 26C70 236 280 416 570 416S1070 236 1078 26Z" fill="url(#mesh)"/>
+      </svg>
+      <span class="pill caught c1">{{iconCheck}}Paperclip</span>
+      <span class="pill caught c2">{{iconCheck}}ascii-sharks</span>
+      <span class="pill caught c3">{{iconCheck}}ThinkRail</span>
+      <svg class="net haul" viewBox="0 0 1140 440" aria-hidden="true">
+        <path d="M62 26C70 236 280 416 570 416S1070 236 1078 26" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+        <path d="M16 20H1124" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+      </svg>
+      <span class="pill gone g1">{{iconLink}}x.com/i/status</span>
+      <span class="pill gone g2">{{iconLink}}threads.com/post</span>
+      <span class="pill p1">{{iconLink}}instagram.com/reel</span>
+      <span class="pill p2">{{iconLink}}youtu.be/d0w4w9</span>
+      <span class="pill p3">{{iconLink}}facebook.com/share</span>
     </div>
   </section>
 
-  <section class="section">
+  <section class="band">
+    <div class="wrap split">
+      <h2>{{currentTitle}}</h2>
+      <p class="big">{{currentSub}}</p>
+    </div>
+  </section>
+
+  <section class="grey band">
     <div class="wrap">
-      <h2 class="reveal" data-i18n="whatTitle">It reads the post so you don't have to.</h2>
-      <div class="bento">
-        <article class="cell tall reveal">
-          <div class="text">
-            <h3 data-i18n="f1Title">From a reel to the repo</h3>
-            <p data-i18n="f1Body">A post with no link? driftnet reads the caption, the comments and even what the video says, then finds the project it is about.</p>
-          </div>
-          <img src="assets/card-modal-en.jpg" data-src-zh="assets/card-modal-zh-TW.jpg" alt="A driftnet card: what it is, what you'll see and why it was shared" loading="lazy" width="1600" height="1000">
-        </article>
-        <article class="cell reveal">
-          <div class="text">
-            <h3 data-i18n="f2Title">Your folders, not ours</h3>
-            <p data-i18n="f2Body">Each card lands in your own folder tree. Move one by hand and it stays there.</p>
-          </div>
-          <img src="assets/map-en.jpg" data-src-zh="assets/map-zh-TW.jpg" alt="The folder tree drawn as a mind map" loading="lazy" width="1600" height="1000">
-        </article>
-        <article class="cell agent reveal">
-          <div class="text">
-            <h3 data-i18n="f3Title">Your agents look here first</h3>
-            <p data-i18n="f3Body">Claude Code, Cursor and Codex search the same catalogue over MCP before picking a tool.</p>
-            <pre class="code"><span class="c" data-i18n="f3Code"># connect the AI apps on this computer</span>
-npx driftnet init</pre>
-          </div>
-        </article>
-        <article class="cell wide reveal">
-          <div class="text">
-            <h3 data-i18n="f4Title">Find it a year later</h3>
-            <p data-i18n="f4Body">Search by word, in Chinese too, or by meaning with a local model. Every card says what it is in your language.</p>
-          </div>
-          <img src="assets/cards-en.jpg" data-src-zh="assets/cards-zh-TW.jpg" alt="The card list with search" loading="lazy" width="1600" height="1000">
-        </article>
+      <h2>{{whatTitle}}</h2>
+      <div class="exchange">
+        <div class="chat">
+          <p class="who">{{chatWho}}</p>
+          <p class="bubble">{{chatText}}<span class="bubble-link">{{iconLink}}facebook.com/reel/…</span></p>
+          <p class="who">driftnet</p>
+          <p class="bubble bot">{{chatReply}}</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><p class="card-title">Paperclip</p><span class="folder">{{cardFolder}}</span></div>
+          <p>{{cardLine}}</p>
+          <dl>
+            <dt>{{cardSeeLabel}}</dt><dd>{{cardSee}}</dd>
+            <dt>{{cardWhyLabel}}</dt><dd>{{cardWhy}}</dd>
+          </dl>
+          <p class="tags">#multi-agent #ai-agents #self-hosted</p>
+        </div>
+      </div>
+      <div class="split under">
+        <div>
+          <h3>{{f1Title}}</h3>
+          <p>{{f1Body}}</p>
+        </div>
+        <div>
+          <p class="ways-lead">{{sourcesSub}}</p>
+          <ul class="ways">
+            <li><span class="tile"><img src="{{root}}assets/discord.svg" alt="" width="28" height="28"></span>Discord</li>
+            <li><span class="tile"><img src="{{root}}assets/telegram.svg" alt="" width="28" height="28"></span>Telegram</li>
+            <li><span class="tile"><img src="{{root}}assets/slack.svg" alt="" width="28" height="28"></span>Slack</li>
+            <li><span class="tile"><img src="{{root}}assets/line.svg" alt="" width="28" height="28"></span>LINE</li>
+            <li><a href="{{chromeStore}}" title="Chrome Web Store"><span class="tile"><img src="{{root}}assets/chrome.svg" alt="" width="28" height="28"></span>Chrome</a></li>
+            <li><span class="tile"><img src="{{root}}assets/mcp.svg" alt="" width="28" height="28"></span>MCP</li>
+            <li><span class="tile"><img src="{{root}}assets/claude.svg" alt="" width="28" height="28"></span>Claude</li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="sources">
+  <section class="band">
     <div class="wrap">
-      <p class="reveal" data-i18n="sourcesSub">Catches links from the chats you already use, the browser, and your agents.</p>
-      <div class="logos reveal">
-        <figure><img src="assets/discord.svg" alt="" width="30" height="30"><figcaption>Discord</figcaption></figure>
-        <figure><img src="assets/telegram.svg" alt="" width="30" height="30"><figcaption>Telegram</figcaption></figure>
-        <figure><img class="mono-src" src="assets/slack.svg" alt="" width="30" height="30"><figcaption>Slack</figcaption></figure>
-        <figure><img src="assets/line.svg" alt="" width="30" height="30"><figcaption>LINE</figcaption></figure>
-        <a href="https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm" title="Chrome Web Store"><figure><img src="assets/chrome.svg" alt="" width="30" height="30"><figcaption>Chrome</figcaption></figure></a>
-        <figure><img src="assets/mcp.svg" alt="" width="30" height="30"><figcaption>MCP</figcaption></figure>
-        <figure><img src="assets/claude.svg" alt="" width="30" height="30"><figcaption>Claude</figcaption></figure>
+      <h2>{{tourTitle}}</h2>
+      <div class="views">
+        <fieldset class="tabbar">
+          <legend class="sr">{{tourLabel}}</legend>
+          <label><input type="radio" name="view" id="view-all" checked><span>{{tabAll}}</span></label>
+          <label><input type="radio" name="view" id="view-card"><span>{{tabCard}}</span></label>
+          <label><input type="radio" name="view" id="view-map"><span>{{tabMap}}</span></label>
+          <label><input type="radio" name="view" id="view-split"><span>{{tabSplit}}</span></label>
+        </fieldset>
+        <!-- The sidebar in the pictures works too (.hot). Pointer only: the control above is the one for keyboards and screen readers. -->
+        <div class="view view-all">
+          <div class="view-copy"><h3>{{f4Title}}</h3><p>{{f4Body}}</p></div>
+          <div class="window"><div class="address"><span>localhost:8787</span></div>
+            <div class="shot"><img src="{{root}}assets/cards-{{lang}}.jpg" alt="{{altAll}}" loading="lazy" width="1600" height="1025">{{hotSidebar}}{{hotCard}}</div></div>
+        </div>
+        <div class="view view-card">
+          <div class="view-copy"><h3>{{f5Title}}</h3><p>{{f5Body}}</p></div>
+          <div class="window"><div class="address"><span>localhost:8787</span></div>
+            <div class="shot"><img src="{{root}}assets/card-modal-{{lang}}.jpg" alt="{{altCard}}" loading="lazy" width="1600" height="1025">{{hotClose}}</div></div>
+        </div>
+        <div class="view view-map">
+          <div class="view-copy"><h3>{{f2Title}}</h3><p>{{f2Body}}</p></div>
+          <div class="window"><div class="address"><span>localhost:8787</span></div>
+            <div class="shot"><img src="{{root}}assets/map-{{lang}}.jpg" alt="{{altMap}}" loading="lazy" width="1600" height="1025">{{hotSidebar}}</div></div>
+        </div>
+        <div class="view view-split">
+          <div class="view-copy"><h3>{{f6Title}}</h3><p>{{f6Body}}</p></div>
+          <div class="window"><div class="address"><span>localhost:8787</span></div>
+            <div class="shot"><img src="{{root}}assets/split-{{lang}}.jpg" alt="{{altSplit}}" loading="lazy" width="1600" height="1025">{{hotSidebar}}</div></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="yours">
-    <div class="wrap grid">
-      <h2 class="reveal" data-i18n="yoursTitle">Runs on your computer. Stays yours.</h2>
-      <dl class="facts reveal">
-        <div><dt data-i18n="y1t">No account</dt><dd data-i18n="y1d">One command starts it. Nothing to sign up for.</dd></div>
-        <div><dt data-i18n="y2t">Your pick of AI, or none</dt><dd data-i18n="y2d">A free model on your computer (Ollama), a subscription you already have (Claude or Gemini CLI), or a paid API key (pennies). With none, links are still saved but wait unsorted, for you or an AI agent to sort.</dd></div>
-        <div><dt data-i18n="y3t">One file to keep</dt><dd data-i18n="y3d">Everything sits in a single file on your computer (SQLite), with one-click backups.</dd></div>
-        <div><dt data-i18n="y4t">Open source</dt><dd data-i18n="y4d">MIT licensed. Read every line it runs.</dd></div>
+  <section class="grey band">
+    <div class="wrap split middle">
+      <div>
+        <h2>{{f3Title}}</h2>
+        <p class="lede">{{f3Body}}</p>
+        <div class="do">
+          <p>{{f3Code}}</p>
+          <div class="command"><code>npx driftnet init</code><button class="copy" type="button" data-copy="npx driftnet init" aria-label="{{copyLabel}}: npx driftnet init">{{copy}}</button></div>
+        </div>
+      </div>
+      <div class="agent">
+        <p class="bubble">{{askQuestion}}</p>
+        <p class="call">{{iconCheck}}<code>driftnet_search_items</code><span>{{askQuery}}</span></p>
+        <div class="found">
+          <span class="tile">{{iconLink}}</span>
+          <div><p><b>Paperclip</b></p><p>github.com/paperclipai/paperclip</p><p>{{cardLine}}</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap split">
+      <h2>{{yoursTitle}}</h2>
+      <dl class="settings">
+        <div><dt>{{y1t}}</dt><dd>{{y1d}}</dd></div>
+        <div><dt>{{y2t}}</dt><dd>{{y2d}}</dd></div>
+        <div><dt>{{y3t}}</dt><dd>{{y3d}}</dd></div>
+        <div><dt>{{y4t}}</dt><dd>{{y4d}}</dd></div>
       </dl>
     </div>
   </section>
 
-  <section class="final">
+  <section class="grey band" id="start">
     <div class="wrap">
-      <div class="box reveal">
+      <div class="split">
+        <h2>{{startTitle}}</h2>
+        <p class="big">{{finalSub}}</p>
+      </div>
+      <ol class="steps">
+        <li class="panel">
+          <h3><span class="num">1</span>{{s1t}}</h3>
+          <p>{{s1d}}</p>
+          <div class="command"><code>npx driftnet</code><button class="copy" type="button" data-copy="npx driftnet" aria-label="{{copyLabel}}: npx driftnet">{{copy}}</button></div>
+          <p class="note"><strong>{{s1keep}}</strong> {{s1login}}</p>
+          <div class="command"><code>npx driftnet service install</code><button class="copy" type="button" data-copy="npx driftnet service install" aria-label="{{copyLabel}}: npx driftnet service install">{{copy}}</button></div>
+          <p class="note"><a href="{{docs}}install-beginners.md">{{s1new}}</a></p>
+        </li>
+        <li class="panel">
+          <h3><span class="num">2</span>{{s2t}}</h3>
+          <p>{{s2d}}</p>
+          <a class="btn tinted" href="{{chromeStore}}">{{s2link}}</a>
+          <div class="popup"><img src="{{root}}assets/extension-{{lang}}.jpg" alt="{{altExtension}}" loading="lazy" width="1600" height="902"></div>
+        </li>
+      </ol>
+      <div class="extras">
         <div>
-          <h2 data-i18n="finalTitle">Start catching.</h2>
-          <p data-i18n="finalSub">The quickest start: driftnet's page on your computer plus the Chrome extension. Free, and it needs Node.js 22.13 or newer.</p>
+          <h3>{{s3t}}</h3>
+          <p>{{s3d}}</p>
+          <p><a href="{{docs}}ways-in.md">{{s3link}}</a></p>
         </div>
-        <div class="ctas">
-          <a class="btn btn-primary" href="demo/" data-i18n="tryDemo">Try the demo</a>
+        <div>
+          <h3>{{askTitle}}</h3>
+          <p>{{askLead}}</p>
+          <div class="command long"><code>Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-install.txt and set up driftnet for me.</code><button class="copy" type="button" data-copy="Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-install.txt and set up driftnet for me." aria-label="{{copyLabel}}">{{copy}}</button></div>
         </div>
-        <ol class="steps">
-          <li>
-            <h3><span class="n">1</span><span data-i18n="s1t">Start it on your computer</span></h3>
-            <p data-i18n="s1d">Paste this into a terminal. Your browser opens driftnet's page at localhost:8787.</p>
-            <button class="btn copy" type="button" data-copy="npx driftnet">npx driftnet <span class="hint" data-i18n="copy">copy</span></button>
-            <p class="note"><strong data-i18n="s1keep">Keep that terminal window open while you use driftnet.</strong> <span data-i18n="s1login">Or run “npx driftnet service install” once and it starts at login in the background.</span></p>
-            <p class="note"><a class="more" href="https://github.com/KevinChu1110/driftnet/blob/main/docs/install-beginners.md" data-href-zh="https://github.com/KevinChu1110/driftnet/blob/main/docs/zh-TW/install-beginners.md" data-i18n="s1new">Never used a terminal? Step by step →</a></p>
-          </li>
-          <li>
-            <h3><span class="n">2</span><span data-i18n="s2t">Add the Chrome extension</span></h3>
-            <p data-i18n="s2d">One click saves the page you are on, Threads and Instagram posts included. The card shows up on your driftnet page.</p>
-            <a class="more" href="https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm" data-i18n="s2link">Get it from the Chrome Web Store →</a>
-          </li>
-          <li>
-            <h3><span class="n">+</span><span data-i18n="s3t">Optional: a group chat</span></h3>
-            <p data-i18n="s3d">Drop links into LINE, Discord, Telegram or Slack. Connecting a chat is an extra setup step (a bot of your own), so do it once the basics work.</p>
-            <a class="more" href="https://github.com/KevinChu1110/driftnet/blob/main/docs/ways-in.md" data-href-zh="https://github.com/KevinChu1110/driftnet/blob/main/docs/zh-TW/ways-in.md" data-i18n="s3link">How to connect a chat →</a>
-          </li>
-          <li class="ask">
-            <p data-i18n="askLead">Or let your AI agent do it: paste this sentence into Claude Code, Cursor, Codex or any agent that can run commands on your computer.</p>
-            <button class="say" type="button" data-copy="Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-install.txt and set up driftnet for me.">Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-install.txt and set up driftnet for me.<span class="hint" data-i18n="copy">copy</span></button>
-          </li>
-        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="lockup">
+        <img src="{{root}}assets/logo.svg" alt="" width="92" height="92">
+        <div>
+          <h2>{{appTitle}}</h2>
+          <p>{{appBody}}</p>
+        </div>
+        <a class="btn tinted" href="{{appUrl}}">{{appLink}}</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="sea end">
+    <div class="scene" aria-hidden="true">{{waves}}</div>
+    <div class="wrap">
+      <h2>{{finalTitle}}</h2>
+      <div class="cta">
+        <a class="btn white" href="{{root}}demo/">{{tryDemo}}</a>
+        <div class="command"><code>npx driftnet</code><button class="copy" type="button" data-copy="npx driftnet" aria-label="{{copyLabel}}: npx driftnet">{{copy}}</button></div>
       </div>
     </div>
   </section>
 </main>
-
-<footer>
-  <div class="wrap">
-    <span data-i18n="footer">MIT licensed. Built by Kevin Chu.</span>
-    <span><a href="privacy.html" data-i18n="footerPrivacy">Privacy</a> · <a href="terms.html" data-i18n="footerTerms">Terms</a> · <a href="https://github.com/KevinChu1110/driftnet" data-href-zh="https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md">GitHub</a> · <a href="https://github.com/KevinChu1110/driftnet/issues" data-i18n="footerContact">Contact via GitHub</a></span>
-  </div>
-</footer>
-
+<p class="sr" role="status" id="copied"></p>
 <script>
-const T = {
-  zh: {
-    navDemo: "試玩", tryDemo: "線上試玩", copy: "複製", copied: "已複製",
-    heroTitle: "連結漂走之前，先撈起來。",
-    heroSub: "丟進群組的連結，driftnet 會追到真正的專案、寫好說明，一年後還找得到。",
-    currentTitle: "動態消息是一條水流。",
-    currentSub: "好東西只漂過一次。你貼到某個地方說「之後再看」，然後就沒有然後了。driftnet 是你放進水裡的那張網。",
-    whatTitle: "它幫你把貼文讀完。",
-    f1Title: "從短影音追到原始出處", f1Body: "貼文沒附連結？driftnet 會讀說明、留言，連影片裡講的話都會聽，然後找到它介紹的東西。",
-    f2Title: "照你的資料夾放", f2Body: "每張卡片都放進你自己的資料夾。你手動移過的，它就不會再動。",
-    f3Title: "你的 AI 助手也查得到", f3Body: "Claude Code、Cursor、Codex 這類會寫程式的 AI 助手，挑工具之前會先查你存下來的這份清單。",
-    f3Code: "# 把這台電腦上的 AI 助手接上 driftnet",
-    f4Title: "一年後還找得到", f4Body: "打關鍵字就能搜，中文也行；裝了本機模型，還能照意思找，不必記得原本的字。每張卡片都用你的語言說明它是什麼。",
-    sourcesSub: "從你本來就在用的聊天室、瀏覽器和 AI 助手收連結。",
-    yoursTitle: "跑在你的電腦上，資料是你的。",
-    y1t: "不用註冊", y1d: "一行指令就啟動，沒有帳號要申請。",
-    y2t: "AI 自己選，或先不接", y2d: "可以用 Ollama 在自己電腦上跑免費模型、用你已經有的訂閱（Claude 或 Gemini CLI），或付費 API 金鑰（花費很低）。都不接也能存連結，只是會先放著不分類，等你或 AI 助手來整理。",
-    y3t: "只有一個檔案", y3d: "所有資料都存在你電腦上的一個檔案裡，備份一鍵完成。",
-    y4t: "開放原始碼", y4d: "MIT 授權，跑的每一行程式你都看得到。",
-    finalTitle: "開始撈吧。", finalSub: "最快的開始方式：在自己電腦上開 driftnet 的網頁，再裝 Chrome 擴充功能。免費，需要 Node.js 22.13 以上。",
-    s1t: "在你的電腦上啟動", s1d: "把這行貼到終端機執行，瀏覽器會打開 driftnet 的網頁（localhost:8787）。",
-    s1keep: "使用 driftnet 的時候，終端機視窗要一直開著。", s1login: "或執行一次「npx driftnet service install」，之後開機就會在背景自動啟動。",
-    s1new: "沒用過終端機？一步一步教你 →",
-    s2t: "裝 Chrome 擴充功能", s2d: "點一下就把正在看的網頁存起來，Threads、Instagram 貼文也行。卡片會出現在你的 driftnet 網頁上。",
-    s2link: "到 Chrome 線上應用程式商店安裝 →",
-    s3t: "選用：接上聊天群組", s3d: "把連結丟進 LINE、Discord、Telegram 或 Slack。接聊天室要多做一些設定（建立你自己的機器人），建議先把基本的用順了再接。",
-    s3link: "怎麼接聊天室 →",
-    askLead: "或者交給你的 AI 助手：把下面這句話貼給 Claude Code、Cursor、Codex，或任何能在你電腦上執行指令的 AI 助手。",
-    skip: "跳到主要內容",
-    footer: "MIT 授權。Kevin Chu 製作。", footerPrivacy: "隱私權政策", footerTerms: "使用條款", footerContact: "透過 GitHub 聯絡", lang: "EN"
-  }
-};
-const EN = {};
-document.querySelectorAll("[data-i18n]").forEach((el) => { EN[el.dataset.i18n] = el.textContent; });
-Object.assign(EN, { copied: "copied", lang: "中文" });
-const imgs = [...document.querySelectorAll("img[data-src-zh]")].map((img) => ({ img, en: img.getAttribute("src"), zh: img.dataset.srcZh }));
-// GitHub links go to the Chinese README and docs on the zh page.
-const links = [...document.querySelectorAll("a[data-href-zh]")].map((a) => ({ a, en: a.getAttribute("href"), zh: a.dataset.hrefZh }));
-let lang;
-try { lang = localStorage.getItem("driftnet-site-lang") || ""; } catch { lang = ""; }
-if (lang !== "en" && lang !== "zh") lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
-function apply(next) {
-  lang = next;
-  const dict = lang === "zh" ? T.zh : EN;
-  document.documentElement.lang = lang === "zh" ? "zh-Hant-TW" : "en";
-  document.querySelectorAll("[data-i18n]").forEach((el) => { const v = dict[el.dataset.i18n]; if (v) el.textContent = v; });
-  imgs.forEach(({ img, en, zh }) => { img.src = lang === "zh" ? zh : en; });
-  links.forEach(({ a, en, zh }) => { a.href = lang === "zh" ? zh : en; });
-  document.getElementById("lang").textContent = dict.lang;
-  try { localStorage.setItem("driftnet-site-lang", lang); } catch {}
-}
-if (lang === "zh") apply("zh");
-document.getElementById("lang").addEventListener("click", () => apply(lang === "zh" ? "en" : "zh"));
-
-document.querySelectorAll("[data-copy]").forEach((btn) => btn.addEventListener("click", async () => {
-  const hint = btn.querySelector(".hint");
-  try { await navigator.clipboard.writeText(btn.dataset.copy); } catch { return; }
-  const dict = lang === "zh" ? T.zh : EN;
-  hint.textContent = dict.copied;
-  setTimeout(() => { hint.textContent = dict.copy; }, 1600);
-}));
-
-if ("IntersectionObserver" in window) {
-  const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
-  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
-} else {
-  document.querySelectorAll(".reveal").forEach((el) => el.classList.add("in"));
-}
+document.querySelectorAll("[data-copy]").forEach((btn) => {
+  const label = btn.textContent;
+  btn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(btn.dataset.copy); } catch { return; }
+    btn.textContent = document.getElementById("copied").textContent = "{{copied}}";
+    setTimeout(() => { btn.textContent = label; document.getElementById("copied").textContent = ""; }, 1600);
+  });
+});
 </script>
-</body>
-</html>
