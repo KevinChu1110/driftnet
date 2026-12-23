@@ -7,7 +7,7 @@
 
 [English](README.md) · **繁體中文**
 
-**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/zh-TW/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
+**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/zh-TW/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone App](#-iphone-app)** · **[文件](#-文件)**
 
 🆕 **2.1 版新功能：** 不用開終端機的[桌面版](docs/zh-TW/desktop.md)、在卡片上看到 GitHub 專案的新版本、搜尋打錯字時會提示「你要找的是不是…」，以及分享前先檢查連結有沒有可疑跡象。[更新內容](CHANGELOG.md)（英文） · **從 1.x 升級？** 部分 MCP 工具改了名字，請看[升級對照表](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/zh-TW/stability.md)
 
@@ -184,6 +184,20 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 - 🤖 **agent 也能用。** MCP、`/openapi.json`、`/llms.txt`、`/feed.xml` 和對外 Webhook；也可以讓它們自己來讀（見 [Agent](docs/zh-TW/agents.md)）。
 - 🧩 **模型任選或不接，資料屬於你。** 用 Ollama 跑免費的本機模型、你已經有的 Claude 或 Gemini 訂閱、付費 API 金鑰例如 Grok（xAI，花費很低），或完全不接（連結照樣存下來，先放在「其他」等待整理）。資料存在本機 SQLite；介面與機器人回覆支援 6 種語言（**English、繁體中文、简体中文、日本語、한국어、Español**）。
 
+## 📱 iPhone App
+
+**即將在 App Store 推出。** [driftnet iPhone App](https://driftnetapp.com/) 讓你在其他 App 按分享就能存連結，之後想得起一個詞就找得到。
+
+| 收藏 | 搜尋 | 提問 |
+|---|---|---|
+| <img src="assets/iphone-collection-zh-TW.webp" alt="iPhone App 的收藏分頁：存下的連結，附一句話摘要和標籤" width="240"> | <img src="assets/iphone-search-zh-TW.webp" alt="搜尋分頁：輸入一個詞，找到兩筆存過的連結" width="240"> | <img src="assets/iphone-ask-zh-TW.webp" alt="提問分頁：針對收藏提問，回答附上編號來源" width="240"> |
+
+- **在一支 iPhone 上免費：** 存連結、搜尋、加標籤、分享前檢查連結有沒有可疑跡象，每月 10 次 AI 摘要。需要帳號，用 Apple、Google 或 Facebook 登入。
+- **付費方案**負責需要伺服器的功能：裝置之間的端對端加密同步、讓 Claude 或 ChatGPT 這類 AI 助理搜尋收藏，以及對收藏提問（Plus、Pro）。見[定價](https://driftnetapp.com/pricing/)。
+
+這個 App 是另一個產品，有自己的收藏。電腦上的 driftnet 不需要它就能用，兩邊的收藏也不會同步。
+想用手機打開電腦上的那一份，請看[放上網路](docs/zh-TW/online.md)。
+
 ## 📚 文件
 
 | | |
@@ -220,7 +234,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 
 ## 生態系
 
-以下外掛把 AI 工具接上 [driftnet iPhone App](https://driftnetapp.com)。它是另一個產品，有自己的收藏，不會讀取你電腦上的這份清單；
+以下外掛把 AI 工具接上 [iPhone App](#-iphone-app) 裡的收藏，不會讀取你電腦上的這份清單；
 要把 AI 工具接上這份清單，請執行 `npx driftnet init`。
 
 | | |

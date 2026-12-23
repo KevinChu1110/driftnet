@@ -7,7 +7,7 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-**[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[Docs](#-docs)**
+**[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone app](#-iphone-app)** · **[Docs](#-docs)**
 
 🆕 **New in 2.1:** a [desktop app](docs/desktop.md) that needs no terminal, new releases of a GitHub repository on its card, "did you mean" in search, and a check for warning signs before you share a link. [What changed](CHANGELOG.md) · **Upgrading from 1.x?** Some MCP tool names changed: see the [upgrade table](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
@@ -188,6 +188,20 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 🤖 **Agents use it too.** MCP, `/openapi.json`, `/llms.txt`, `/feed.xml` and an outgoing webhook; or let them do the reading ([Agents](docs/agents.md)).
 - 🧩 **Any model or none, and it stays yours.** A free local model through Ollama, a Claude or Gemini subscription you already have, a paid API key such as Grok (xAI), for pennies, or no model (links are then saved and wait unsorted under "Other"). Local SQLite; UI and bot replies in 6 languages (**English, 繁體中文, 简体中文, 日本語, 한국어, Español**).
 
+## 📱 iPhone app
+
+**Coming soon to the App Store.** [driftnet for iPhone](https://driftnetapp.com/en/) saves links from the share sheet of other apps, and finds them again by any word you remember.
+
+| Collection | Search | Ask |
+|---|---|---|
+| <img src="assets/iphone-collection-en.webp" alt="The iPhone app's Collection tab: saved links with a one-line summary and tags" width="240"> | <img src="assets/iphone-search-en.webp" alt="The Search tab: one word finds two saved links" width="240"> | <img src="assets/iphone-ask-en.webp" alt="The Ask tab: a question about saved links, answered with numbered sources" width="240"> |
+
+- **Free on one iPhone:** save, search and tag links, check a link for warning signs before you share it, and get 10 AI summaries a month. It needs an account: sign in with Apple, Google or Facebook.
+- **Paid plans** cover what needs a server: end-to-end encrypted sync between your devices, access for AI assistants such as Claude or ChatGPT, and questions across your collection (Plus and Pro). See [Pricing](https://driftnetapp.com/en/pricing/).
+
+The app is a separate product with its own collection. The driftnet on your computer works without it, and the two do not
+sync. To open the one on your computer from your phone, see [Online](docs/online.md).
+
 ## 📚 Docs
 
 | | |
@@ -226,8 +240,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 
 ## Ecosystem
 
-These plugins connect AI tools to the [driftnet iPhone app](https://driftnetapp.com), a separate product with its own
-collection. They do not read the catalogue on your computer: to connect your AI tools to that, run `npx driftnet init`.
+These plugins connect AI tools to the collection in the [iPhone app](#-iphone-app). They do not read the catalogue on your computer: to connect your AI tools to that, run `npx driftnet init`.
 
 | | |
 |---|---|
