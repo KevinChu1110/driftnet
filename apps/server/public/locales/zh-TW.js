@@ -692,7 +692,7 @@ export default {
         "claude-cli": "Claude 訂閱（Claude Code CLI）",
         "gemini-cli": "Google 帳號（Gemini CLI）",
       },
-      DRIFTNET_LLM_EFFORT: { "": "預設", low: "低", medium: "中", high: "高", xhigh: "極高" },
+      DRIFTNET_LLM_EFFORT: { "": "預設", none: "關閉（不先思考，直接回答）", low: "低", medium: "中", high: "高", xhigh: "極高" },
       DRIFTNET_JUDGE: { "": "有 Jev 金鑰就用 Jev", jev: "Jev", rules: "規則（免費，不用模型）", llm: "交給模型", heuristic: "不用判斷器：沒分類的連結放到「其他」", off: "不用判斷器" },
       DRIFTNET_SUMMARY_DEPTH: { "": "標準（預設）", brief: "簡短：一句話、2 個重點、看得到什麼", standard: "標準", detailed: "詳細：更多重點、使用情境、怎麼試用" },
       DRIFTNET_LOCALE: { "": "跟摘要一樣", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },

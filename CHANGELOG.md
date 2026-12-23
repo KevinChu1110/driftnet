@@ -11,8 +11,9 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Fixed
 
+- Ollama models that think before they answer (such as `qwen3.5`) work: the detected Ollama button in ⚙ Settings → AI turns that off (new choice **Reasoning effort: Off**), where the connection test used to say "empty reply". A model on your own computer also gets 5 minutes for a summary instead of 30 seconds.
 - `driftnet init` writes a custom `DRIFTNET_HOME` / `DRIFTNET_DB` into each agent's MCP entry, so agents open the same catalogue as your shell instead of a new, empty `~/.driftnet`. If Claude Code already has a driftnet entry, init tells you how to replace it.
-- Running `driftnet init` again keeps environment variables you added to the driftnet entry yourself (JSON clients and Codex), and its closing message names the data location actually in use.
+- Running `driftnet init` again keeps environment variables you added to the driftnet entry yourself (JSON clients and Codex), and its closing message names the data location actually in use. `DRIFTNET_HOME` and `DRIFTNET_DB` always follow the shell you run it from: set there, they are written; not set, they are removed.
 - MCP: `driftnet_search_items` with a `view` (inbox, favorites, trash, needs_review) lists cards of every rating unless `min_worth` is given, so low-rated cards can be found and restored or deleted. Plain searches still start at `normal`.
 - Settings: the help gives the real webhook signature (`X-Driftnet-Timestamp`, a dot, then the body), the real 12-character password minimum, and a rules-file example that works with the default folders; the rules-file error no longer asks for JSON.
 - Settings: the password strength hint says when a password won't be saved, instead of calling it OK and then refusing it.

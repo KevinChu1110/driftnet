@@ -579,7 +579,7 @@ export default {
         "claude-cli": "Suscripción Claude (Claude Code CLI)",
         "gemini-cli": "Cuenta Google (Gemini CLI)",
       },
-      DRIFTNET_LLM_EFFORT: { "": "Predeterminado", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto" },
+      DRIFTNET_LLM_EFFORT: { "": "Predeterminado", none: "Desactivado (responde sin pensar antes)", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto" },
       DRIFTNET_LOCALE: { "": "Igual que los resúmenes", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "Desactivado (predeterminado)", off: "Desactivado", daily: "Cada día", weekly: "Cada semana" },
       DRIFTNET_DIGEST_DAY: { "": "Lunes (predeterminado)", mon: "Lunes", tue: "Martes", wed: "Miércoles", thu: "Jueves", fri: "Viernes", sat: "Sábado", sun: "Domingo" },

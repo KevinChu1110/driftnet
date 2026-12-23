@@ -5,6 +5,7 @@ import { request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDriftnet, type LlmProvider } from "@driftnet/core";
+import { SETTINGS } from "../src/settings.ts";
 import { detectLocalAi, testAiConnection } from "../src/ai-probe.ts";
 import { createApp } from "../src/app.ts";
 
@@ -82,8 +83,10 @@ test("detectLocalAi: detects CLIs, Ollama and LM Studio models, filtering embed 
       DRIFTNET_LLM_PROVIDER: "openai",
       DRIFTNET_LLM_MODEL: "llama3.2:latest",
       DRIFTNET_LLM_BASE_URL: "http://127.0.0.1:11434/v1",
+      DRIFTNET_LLM_EFFORT: "none",
     },
   });
+  assert.ok(SETTINGS.find((x) => x.key === "DRIFTNET_LLM_EFFORT")?.choices?.includes("none"), "the page can show and save it");
 
   const lm = detected.filter((d) => d.id.startsWith("lmstudio:"));
   assert.deepEqual(

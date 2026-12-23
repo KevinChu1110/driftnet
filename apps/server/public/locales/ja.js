@@ -574,7 +574,7 @@ export default {
         "claude-cli": "Claude サブスクリプション（Claude Code CLI）",
         "gemini-cli": "Google アカウント（Gemini CLI）",
       },
-      DRIFTNET_LLM_EFFORT: { "": "デフォルト", low: "低", medium: "中", high: "高", xhigh: "最高" },
+      DRIFTNET_LLM_EFFORT: { "": "デフォルト", none: "オフ（先に考えずに答える）", low: "低", medium: "中", high: "高", xhigh: "最高" },
       DRIFTNET_LOCALE: { "": "要約と同じ", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "オフ（デフォルト）", off: "オフ", daily: "毎日", weekly: "毎週" },
       DRIFTNET_DIGEST_DAY: { "": "月曜（デフォルト）", mon: "月曜", tue: "火曜", wed: "水曜", thu: "木曜", fri: "金曜", sat: "土曜", sun: "日曜" },

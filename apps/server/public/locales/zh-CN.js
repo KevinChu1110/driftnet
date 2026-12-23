@@ -588,7 +588,7 @@ export default {
         "claude-cli": "Claude 订阅（Claude Code CLI）",
         "gemini-cli": "Google 账号（Gemini CLI）",
       },
-      DRIFTNET_LLM_EFFORT: { "": "默认", low: "低", medium: "中", high: "高", xhigh: "极高" },
+      DRIFTNET_LLM_EFFORT: { "": "默认", none: "关闭（不先思考，直接回答）", low: "低", medium: "中", high: "高", xhigh: "极高" },
       DRIFTNET_LOCALE: { "": "与摘要相同", en: "English", "zh-TW": "繁體中文", "zh-CN": "简体中文", ja: "日本語", ko: "한국어", es: "Español" },
       DRIFTNET_DIGEST: { "": "关闭（默认）", off: "关闭", daily: "每天", weekly: "每周" },
       DRIFTNET_DIGEST_DAY: { "": "周一（默认）", mon: "周一", tue: "周二", wed: "周三", thu: "周四", fri: "周五", sat: "周六", sun: "周日" },

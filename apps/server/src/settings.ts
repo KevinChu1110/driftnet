@@ -40,7 +40,7 @@ export const SETTINGS: readonly Setting[] = [
   // The model endpoints go through the SSRF guard: this machine is always allowed, another private host only with this.
   { key: "DRIFTNET_LLM_ALLOW_LOCAL", group: "model", choices: ["", "1"] },
   { key: "DRIFTNET_LLM_API_KEY", group: "model", secret: true },
-  { key: "DRIFTNET_LLM_EFFORT", group: "model", choices: ["", "low", "medium", "high", "xhigh"] },
+  { key: "DRIFTNET_LLM_EFFORT", group: "model", choices: ["", "none", "low", "medium", "high", "xhigh"] },
   { key: "TYPESAFE_API_KEY", group: "model", secret: true },
   { key: "DRIFTNET_JUDGE", group: "model", choices: ["", "jev", "rules", "llm", "heuristic", "off"] },
   { key: "GITHUB_TOKEN", group: "model", secret: true },

@@ -51,6 +51,8 @@ async function probeOllama(fetchFn: typeof fetch): Promise<DetectedAi[]> {
         DRIFTNET_LLM_PROVIDER: "openai",
         DRIFTNET_LLM_MODEL: name,
         DRIFTNET_LLM_BASE_URL: "http://127.0.0.1:11434/v1",
+        // Many small models think first, and that uses up the reply (and the time) before the answer. Ignored by the rest.
+        DRIFTNET_LLM_EFFORT: "none",
       },
     }));
   } catch {
