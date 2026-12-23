@@ -84,26 +84,29 @@ link. Summaries and sorting then happen on your machine (unless you also set a J
    ollama pull qwen3.5:4b
    ```
 
-3. **driftnet 2.1.3 and older only:** add this line to `~/.driftnet/.env` (create the file if it is not
-   there), then quit driftnet and start it again. Later versions do this for you in the next step.
+3. On the driftnet page, open **⚙ Settings → AI** and click **Ollama — qwen3.5:4b** under "Detected on this
+   computer". Not there? Check that Ollama is running, then click **Re-scan local AI**.
+4. Click **Test connection**. It should say "✓ Connected". On driftnet 2.1.3 and older it says "✕ empty reply"
+   with this model: carry on, step 6 takes care of it.
+5. Under **⚙ Settings → General**, set **Summary language** to the English name of your language, for example
+   `Traditional Chinese (Taiwan)`. Written as `繁體中文`, one of our test cards came out in English.
+   Click **Save**.
+6. **driftnet 2.1.3 and older only:** quit driftnet, add this line at the end of `~/.driftnet/.env`, and start
+   driftnet again:
 
    ```bash
    DRIFTNET_LLM_EFFORT=none
    ```
 
-4. On the driftnet page, open **⚙ Settings → AI** and click **Ollama — qwen3.5:4b** under "Detected on this
-   computer". Not there? Check that Ollama is running, then click **Re-scan local AI**.
-5. Click **Test connection**. When it says "✓ Connected", click **Save**.
-6. Under **⚙ Settings → General**, set **Summary language** to the English name of your language, for example
-   `Traditional Chinese (Taiwan)`. Written as `繁體中文`, one of our test cards came out in English.
-   Click **Save**.
+   Do this last: on these versions, **Save** in Settings removes the line, so add it back whenever you change a
+   setting. The connection test keeps saying "✕ empty reply", but summaries work.
 
 Save a link to try it. In our test a card took from half a minute to a little over a minute; it depends on your
 computer and what else it is doing.
 
 | What you see | What to do |
 |---|---|
-| "✕ empty reply" | The model used up its answer on thinking. Do step 3, or in later versions set **Reasoning effort** to **Off** |
+| "✕ empty reply" | The model used up its answer on thinking. Up to 2.1.3: do step 6 and ignore the test. Later versions: set **Reasoning effort** to **Off** |
 | Cards stay without a summary, or a timeout | Up to 2.1.3 a summary has 30 seconds; later versions give a local model 5 minutes. Save one link at a time, close heavy programs, or pick a smaller model |
 | The model is not listed | Embedding models such as `nomic-embed-text` cannot write summaries, so they are not offered |
 | Summaries in the wrong language, or with made-up details | Expect this now and then from a small model. Try a larger one if your computer has the memory |
