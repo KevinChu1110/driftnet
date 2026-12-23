@@ -5,6 +5,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-23
+
 ### Added
 
 - The web page checks a link for family-safety signals before you share it. It looks at the address and,
@@ -13,7 +15,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Settings › Chats says when a chat bot answers anyone who finds it, and which setting narrows it.
 - `DRIFTNET_LOCAL_TRUST=off` asks for credentials from this computer too. It needs an admin password.
 - driftnet cloud can snapshot every account's data on a schedule (`DRIFTNET_CLOUD_BACKUP_DIR`), and has
-  an operator guide and a container image definition. See [Running driftnet cloud](docs/cloud.md).
+  an operator guide and a container image definition. See [Running driftnet cloud](https://github.com/KevinChu1110/driftnet/blob/main/docs/cloud.md).
 - Desktop: the build signs and notarizes the macOS app once the maintainer adds signing credentials.
 
 ### Changed
@@ -30,6 +32,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Fixed
 
+- The HTTP library that fetches your links (undici) is updated to 8.14.1, which fixes several security
+  problems, including ones that could crash the program or use up its memory.
 - Privacy wording for the local app and the web demo now matches what they do.
 
 ## [2.1.0] - 2026-12-21
@@ -73,6 +77,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Agents can read notes back and rewrite them.
 - Grok (xAI) as a model provider.
 
-[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/KevinChu1110/driftnet/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/KevinChu1110/driftnet/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0

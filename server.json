@@ -5,12 +5,12 @@
   "description": "A local catalogue of the links your chats share: search, save and file them. Any model, or none.",
   "repository": { "url": "https://github.com/KevinChu1110/driftnet", "source": "github" },
   "websiteUrl": "https://driftnetapp.com",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "driftnet",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "positional", "value": "mcp" }],
       "environmentVariables": [
