@@ -9,7 +9,7 @@
 
 **[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/zh-TW/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[文件](#-文件)**
 
-🆕 **2.0 版：**MCP 工具職責清楚並回傳結構化結果；agent 可以把筆記讀回來並改寫，模型供應商新增 Grok（xAI）。**從 1.x 升級？**部分工具改了名字，請先看升級對照表。[更新內容與升級方式](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
+🆕 **2.1 版新功能：** 不用開終端機的[桌面版](docs/zh-TW/desktop.md)、在卡片上看到 GitHub 專案的新版本、搜尋打錯字時會提示「你要找的是不是…」，以及分享前先檢查連結有沒有可疑跡象。[更新內容](CHANGELOG.md)（英文） · **從 1.x 升級？** 部分 MCP 工具改了名字，請看[升級對照表](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
@@ -41,6 +41,8 @@
 **[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** — 直接在瀏覽器裡跑真正的 driftnet 網頁。
 
 ### 2. 在自己的電腦跑（一行指令）
+
+不想裝 Node.js、也不想開終端機？改用 **[桌面版](docs/zh-TW/desktop.md)**，支援 macOS（Apple 晶片）、Windows 和 Linux。
 
 需要 [Node.js](https://nodejs.org) 22.19 以上。沒用過終端機？[Mac 和 Windows 一步一步教你](docs/zh-TW/install-beginners.md)。
 
@@ -167,7 +169,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 - 🖼️ **一眼看懂的卡片。** 圖片、一句話的答案、你會看到什麼、為什麼會在這裡。
 - 🗂️ **資料夾就是分類。** AI 照每個資料夾的路徑和說明分新連結，建議放在收件匣等你確認。
 - 🧠 **樹狀圖和並排檢視。** 把卡片拖到資料夾；✨ AI 整理建議會提一份方案，你套用之前什麼都不會動（見[網頁](docs/zh-TW/web-page.md)）。
-- 📱 **桌面 App、手機 PWA，還能匯出靜態展示站。** 提供桌面應用程式（macOS／Windows／Linux）與可安裝的行動版網頁；內建筆記、復原和垃圾桶、鍵盤快捷鍵、唯讀分享連結，以及靜態網站匯出（`driftnet export --format site -o ./docs`）。
+- 📱 **桌面版、手機 PWA，還能匯出靜態展示站。** [桌面版](docs/zh-TW/desktop.md)（macOS／Windows／Linux）待在選單列或系統匣，手機可以安裝網頁版；內建筆記、復原和垃圾桶、鍵盤快捷鍵、唯讀分享連結，以及靜態網站匯出（`driftnet export --format site -o ./docs`）。
 - 🚫 **不是稍後閱讀 App。** Pocket、Raindrop 存的是你給它的那個連結；driftnet 會順著貼文追到它在講的工具，只留一份簡短大綱而不是整頁內容，你的 agent 還能透過 MCP 讀寫同一份清單。
 
 ### 便宜、安全、資料是你的
@@ -184,6 +186,7 @@ bot ▸ 📌 本週 AI 大事彙整（3/11）｜新聞動態 ＋ Paperclip、Rea
 | | |
 |---|---|
 | [新手安裝](docs/zh-TW/install-beginners.md) | 沒用過終端機：Mac 和 Windows 一步一步來 |
+| [桌面版](docs/zh-TW/desktop.md) | 下載、第一次打開、更新 |
 | [從 Pocket、Omnivore、Raindrop 搬家](docs/zh-TW/migrate.md) | 從舊服務匯出、匯入這裡、哪些資料帶得過來 |
 | [driftnet 怎麼處理一個連結](docs/zh-TW/how-it-works.md) | 八個步驟、短影音、連結健康檢查、以語意搜尋 |
 | [接法](docs/zh-TW/ways-in.md) | Chrome、Discord、Telegram、Slack、LINE、投票、每週摘要 |

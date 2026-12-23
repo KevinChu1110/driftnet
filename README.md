@@ -9,7 +9,7 @@
 
 **[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[Docs](#-docs)**
 
-🆕 **2.0 is out:** the MCP tool set has clear jobs and structured results; agents can read notes back and rewrite them, and Grok (xAI) joins the model providers. **Upgrading from 1.x?** Some tool names changed, so check the upgrade table. [What's new and how to upgrade](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
+🆕 **New in 2.1:** a [desktop app](docs/desktop.md) that needs no terminal, new releases of a GitHub repository on its card, "did you mean" in search, and a check for warning signs before you share a link. [What changed](CHANGELOG.md) · **Upgrading from 1.x?** Some MCP tool names changed: see the [upgrade table](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
 [![npm](https://img.shields.io/npm/v/driftnet?logo=npm&color=CB3837)](https://www.npmjs.com/package/driftnet)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)
@@ -44,6 +44,8 @@ Everything runs on your own computer — no server to rent, no account required.
 **[▶ Try the live demo](https://kevinchu1110.github.io/driftnet/demo/)** — runs the real driftnet web page directly in your browser.
 
 ### 2. Run on your computer (1 command)
+
+No Node.js and no terminal? Get the **[desktop app](docs/desktop.md)** for macOS (Apple chip), Windows or Linux.
 
 Requires [Node.js](https://nodejs.org) 22.19 or newer. Never used a terminal? [Step by step for Mac and Windows](docs/install-beginners.md).
 
@@ -170,7 +172,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 - 🖼️ **Cards you can read at a glance.** Pictures, a one-line answer, what you'll see, why it's here.
 - 🗂️ **Your folders are the categories.** The AI files new links by each folder's path and description; its suggestions wait in the Inbox.
 - 🧠 **Mind map and split view.** Drag cards onto folders; ✨ AI tidy-up proposes a plan that changes nothing until you apply it ([the web page](docs/web-page.md)).
-- 📱 **Desktop app, mobile PWA, or static showcase.** Run as a native desktop app (macOS / Windows / Linux) or in any browser; includes notes, undo and trash, keyboard shortcuts, read-only share links, and static site export (`driftnet export --format site -o ./docs`).
+- 📱 **Desktop app, mobile PWA, or static showcase.** Run it from the menu bar or system tray with the [desktop app](docs/desktop.md) (macOS / Windows / Linux), or in any browser; includes notes, undo and trash, keyboard shortcuts, read-only share links, and static site export (`driftnet export --format site -o ./docs`).
 - 🚫 **Not a read-later app.** Pocket and Raindrop keep the link you gave them. driftnet follows the post to the tool it is about, keeps a short outline instead of the whole page, and lets your agents read and write the same catalogue over MCP.
 
 ### Cheap, safe and yours
@@ -187,6 +189,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | | |
 |---|---|
 | [Install for beginners](docs/install-beginners.md) | Never used a terminal: Mac and Windows, step by step |
+| [Desktop app](docs/desktop.md) | Download, opening it the first time, updating |
 | [Moving from Pocket, Omnivore or Raindrop](docs/migrate.md) | Export from the old app, import here, what comes across |
 | [How driftnet handles a link](docs/how-it-works.md) | The eight steps, reels and shorts, link health, search by meaning |
 | [Ways in](docs/ways-in.md) | Chrome, Discord, Telegram, Slack, LINE, votes, the weekly digest |
