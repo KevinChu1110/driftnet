@@ -1,0 +1,91 @@
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { migrate } from "../migrations.ts";
+import { VectorIndex } from "../vectors.ts";
+import { ItemError, HISTORY_DAYS } from "./types.ts";
+
+/** The open database, transactions, and a small key/value memory: what every part of the store stands on. */
+export class StoreBase {
+  protected readonly db: DatabaseSync;
+  /** Item embeddings for semantic search (empty and unused unless an embedder is configured). */
+  readonly vectors: VectorIndex;
+  /** Called after an item's searchable text changed; semantic search queues the item for embedding. */
+  onIndexed?: (id: number) => void;
+  /** Called (never awaited) after an item went to the trash or came back. */
+  onTrash?: (id: number, trashed: boolean) => void;
+
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec("PRAGMA journal_mode = WAL");
+    if (path !== ":memory:") {
+      chmodSync(path, 0o600);
+      for (const sidecar of [`${path}-wal`, `${path}-shm`]) {
+        if (existsSync(sidecar)) chmodSync(sidecar, 0o600);
+      }
+    }
+    this.db.exec("PRAGMA trusted_schema = OFF"); // a trigger or view in a foreign file may not call risky functions
+    migrate(this.db, { path });
+    // Once per start: forget what is older than the retention (per-card pruning keeps the rest short).
+    this.db.prepare("DELETE FROM item_history WHERE at < ?").run(new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString());
+    this.vectors = new VectorIndex(this.db);
+  }
+
+  /** Close the file. Only for a host that opens many catalogues (the cloud server) and lets idle ones go. */
+  close(): void {
+    if (this.db.isOpen) this.db.close();
+  }
+
+  protected txDepth = 0;
+
+  /** Run `fn` all or nothing; calls inside it (moveItems, …) join the same transaction through savepoints. */
+  transaction<T>(fn: () => T): T {
+    const name = `sp${this.txDepth}`;
+    this.db.exec(this.txDepth === 0 ? "BEGIN" : `SAVEPOINT ${name}`);
+    this.txDepth++;
+    try {
+      const out = fn();
+      this.txDepth--;
+      this.db.exec(this.txDepth === 0 ? "COMMIT" : `RELEASE ${name}`);
+      return out;
+    } catch (err) {
+      this.txDepth--;
+      this.db.exec(this.txDepth === 0 ? "ROLLBACK" : `ROLLBACK TO ${name}; RELEASE ${name}`);
+      throw err;
+    }
+  }
+
+  /** Run `fn` for every id in one transaction; an unknown id rolls the whole batch back. `cols` are read first and passed in. */
+  protected inTransaction<T>(ids: number[], cols: string, fn: (id: number, before: Record<string, unknown>) => T): T[] {
+    const read = this.db.prepare(`SELECT ${cols} FROM items WHERE id = ?`);
+    return this.transaction(() =>
+      ids.map((id) => {
+        const before = read.get(id) as Record<string, unknown> | undefined;
+        if (!before) throw new ItemError(`no item ${id}`);
+        return fn(id, before);
+      }),
+    );
+  }
+
+  /** Small key/value memory for adapters, e.g. the last message seen per channel. */
+  getState(key: string): string | undefined {
+    return (this.db.prepare("SELECT value FROM state WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+  }
+
+  stateWithPrefix(prefix: string): { key: string; value: string }[] {
+    return this.db.prepare("SELECT key, value FROM state WHERE key LIKE ? ESCAPE '\\'").all(prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + "%") as { key: string; value: string }[];
+  }
+
+  setState(key: string, value: string): void {
+    this.db.prepare("INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  }
+
+  deleteState(key: string): void {
+    this.db.prepare("DELETE FROM state WHERE key = ?").run(key);
+  }
+
+  protected folderExists(id: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM folders WHERE id = ?").get(id));
+  }
+}
