@@ -1416,13 +1416,14 @@ try {
     const more = (n) => (LANG === "zh-TW" ? `再顯示 ${n} 張` : `Show more (${n} left)`);
     await viewport(1280, 820, false);
     await open();
-    await evaluate(s, `document.querySelector('[data-field="view"][data-value="all"]').click()`);
+    // open() already shows 60 cards: mark one, so the wait below sees the list this click brings, not the old one.
+    await evaluate(s, `document.querySelector(".swipe").dataset.mark = "old"; document.querySelector('[data-field="view"][data-value="all"]').click()`);
     const tok = await evaluate(s, `localStorage.getItem("driftnet-token") || localStorage.getItem("driftnet-key") || ""`);
     const head = await fetch(`http://127.0.0.1:${port}/api/items?limit=1`, { headers: tok ? { authorization: `Bearer ${tok}` } : {} });
     const total = Number(head.headers.get("x-total-count"));
     assert.ok(total > 60 + 1, "more cards than one page");
     assert.equal((await head.json()).length, 1, "the body stays a plain array");
-    await waitFor(s, `document.querySelectorAll(".swipe").length === 60`, "the first page is 60 cards");
+    await waitFor(s, `document.querySelectorAll(".swipe").length === 60 && !document.querySelector('.swipe[data-mark="old"]')`, "the first page is 60 cards");
     assert.equal(await evaluate(s, `document.querySelector("#page-more [data-page-more]").textContent`), more(total - 60), "the button counts what is left");
     // Mark the first card: appending a page must not rebuild it.
     await evaluate(s, `document.querySelector(".swipe").dataset.mark = "kept"`);
