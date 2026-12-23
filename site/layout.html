@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{htmlLang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{url}}">
+<link rel="alternate" hreflang="en" href="{{urlEn}}">
+<link rel="alternate" hreflang="zh-Hant-TW" href="{{urlZh}}">
+<link rel="alternate" hreflang="x-default" href="{{urlEn}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="driftnet">
+<meta property="og:locale" content="{{ogLocale}}">
+<meta property="og:locale:alternate" content="{{ogLocaleOther}}">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{ogImage}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ogAlt}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{title}}">
+<meta name="twitter:description" content="{{description}}">
+<meta name="twitter:image" content="{{ogImage}}">
+<meta name="twitter:image:alt" content="{{ogAlt}}">
+<link rel="icon" href="{{root}}assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}site.css?v={{cssHash}}">
+<script>document.documentElement.classList.add("js")</script>
+{{head}}</head>
+<body class="{{bodyClass}}">
+<a class="skip" href="#main">{{skip}}</a>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="./">driftnet</a>
+    <nav class="links" aria-label="{{navLabel}}">
+      <a href="{{root}}demo/">{{navDemo}}</a>
+      <a class="wide" href="./#start">{{navStart}}</a>
+      <a class="wide" href="{{appUrl}}">{{navApp}}</a>
+      <a href="{{github}}">GitHub</a>
+      <a href="{{otherPage}}" hreflang="{{otherLang}}" lang="{{otherLang}}">{{otherName}}</a>
+    </nav>
+  </div>
+</header>
+
+{{body}}
+<footer class="site">
+  <div class="wrap">
+    <nav aria-label="{{footLabel}}">
+      <a href="{{root}}demo/">{{navDemo}}</a>
+      <a href="{{github}}">GitHub</a>
+      <a href="{{appUrl}}">{{navApp}}</a>
+      <a href="privacy.html">{{footPrivacy}}</a>
+      <a href="terms.html">{{footTerms}}</a>
+      <a href="https://github.com/KevinChu1110/driftnet/issues">{{footContact}}</a>
+    </nav>
+    <p>{{footer}}</p>
+  </div>
+</footer>
+</body>
+</html>

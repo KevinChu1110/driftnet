@@ -15,7 +15,7 @@ driftnet
 
 ## 詳細說明
 
-需要在你的電腦上執行 driftnet（免費、開放原始碼）：https://kevinchu1110.github.io/driftnet/
+需要在你的電腦上執行 driftnet（免費、開放原始碼）：https://kevinchu1110.github.io/driftnet/zh-TW/
 
 請先安裝：裝好 Node.js 22.13 以上，在終端機執行 `npx driftnet`，使用期間讓那個視窗一直開著。
 一步一步的說明：https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用
