@@ -318,3 +318,61 @@ test("batch deletion requires confirmation and deletes only an entire valid batc
   assert.ok(dn.store.get(active.id));
   await client.close();
 });
+
+test("a view lists every rating unless min_worth is given; a plain search keeps the normal floor", async () => {
+  const client = await connect();
+  const low = dn.store.upsert({ url: "https://mcp.test/lowrated", aliases: [], title: "lowratedgadget", judgement: { ...judgement, worth: "low" }, summary: null, flags: [], source: "s" });
+  const finds = async (args: Record<string, unknown>) => {
+    const r = await client.callTool({ name: "driftnet_search_items", arguments: { query: "lowratedgadget", ...args } });
+    return (r.structuredContent as { items: { id: number }[] }).items.some((i) => i.id === low.id);
+  };
+  dn.store.setFavorite(low.id, true);
+  assert.equal(await finds({}), false, "plain search");
+  assert.equal(await finds({ view: "all" }), false, "view=all is a plain search");
+  assert.equal(await finds({ min_worth: "low" }), true, "the floor, not the query, hid it");
+  assert.equal(await finds({ view: "favorites" }), true);
+  assert.equal(await finds({ view: "inbox" }), true);
+  assert.equal(await finds({ view: "favorites", min_worth: "normal" }), false, "an explicit floor wins");
+  dn.store.setHealth(low.id, { health: "dead" });
+  assert.equal(await finds({ view: "needs_review" }), true);
+  dn.store.setTrashed(low.id, true);
+  assert.equal(await finds({ view: "trash" }), true);
+  assert.equal(await finds({ view: "trash", min_worth: "normal" }), false, "an explicit floor wins");
+  await client.close();
+});
+
+test("a saved card that waits for a summary says so, and can be enriched without a lease", async () => {
+  const client = await connect();
+  const add = (name: string, worth: "normal" | "skip") =>
+    dn.store.upsert({ url: `https://mcp.test/${name}`, aliases: [], title: name, judgement: { ...judgement, worth }, summary: null, flags: [], source: "s" });
+  const save = async (url: string) => {
+    const r = await client.callTool({ name: "driftnet_save_link", arguments: { url } });
+    return { text: text(r), item: (r.structuredContent as { items: { id: number; pending: boolean; one_liner: string | null }[] }).items[0]! };
+  };
+  const waiting = add("waiting", "normal");
+  const skipped = add("skipped", "skip");
+
+  process.env.DRIFTNET_LANGUAGE = "Japanese";
+  process.env.DRIFTNET_SUMMARY_DEPTH = "detailed";
+  try {
+    const first = await save(waiting.url);
+    assert.deepEqual([first.item.id, first.item.pending], [waiting.id, true]);
+    assert.match(first.text, new RegExp(`No summary yet.*read the page yourself.*driftnet_enrich_item and id ${waiting.id} \\(in Japanese, detailed depth`));
+  } finally {
+    delete process.env.DRIFTNET_LANGUAGE;
+    delete process.env.DRIFTNET_SUMMARY_DEPTH;
+  }
+  // No summary either, but it is not in the queue: pending is the stored state, not a missing one_liner.
+  const other = await save(skipped.url);
+  assert.deepEqual([other.item.id, other.item.one_liner, other.item.pending], [skipped.id, null, false]);
+  assert.doesNotMatch(other.text, /No summary yet/);
+
+  const wrote = await client.callTool({ name: "driftnet_enrich_item", arguments: { id: waiting.id, name: "Waiting", one_liner: "A tool that waits.", highlights: ["waits"] } });
+  assert.equal(wrote.isError, undefined, text(wrote));
+  const after = await save(waiting.url);
+  assert.deepEqual([after.item.pending, after.item.one_liner], [false, "A tool that waits."]);
+  assert.doesNotMatch(after.text, /No summary yet/);
+  const got = await client.callTool({ name: "driftnet_get_item", arguments: { id: skipped.id } });
+  assert.equal((got.structuredContent as { item: { pending: boolean } }).item.pending, false);
+  await client.close();
+});
