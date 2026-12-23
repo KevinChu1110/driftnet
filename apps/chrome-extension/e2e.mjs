@@ -341,7 +341,7 @@ try {
   api.close();
   page.close();
   fixtures.close();
-  await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  // Chrome may still be writing for a moment: retry, or the run fails after every check has passed.
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   process.exit(failed ? 1 : 0);
 }
