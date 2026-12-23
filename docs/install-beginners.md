@@ -47,8 +47,13 @@ To have driftnet start by itself every time you log in, with no window to keep o
 npx driftnet service install
 ```
 
-It works on macOS, Windows and Linux and needs no administrator password. driftnet is now running in the
-background: open **http://localhost:8787** whenever you want it, and you can close the terminal.
+It needs no administrator password. driftnet is now running in the background: open **http://localhost:8787**
+whenever you want it, and you can close the terminal.
+
+**On Windows this is experimental:** it has not been tried on a real Windows computer yet. Run
+`npx driftnet service status` before you close the terminal. If it does not say driftnet is running, keep using
+`npx driftnet` in an open window, and please [tell us](https://github.com/KevinChu1110/driftnet/issues).
+
 `npx driftnet service status` checks on it; `npx driftnet service uninstall` undoes it. More in
 [Command line](cli.md#start-at-login).
 

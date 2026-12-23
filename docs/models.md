@@ -133,11 +133,14 @@ The rules file is `DRIFTNET_JUDGE_RULES`, one rule per line, first match wins:
 
 ```text
 # pattern                -> folder (an id or the folder's name)
-github.com/*             -> coding        # host + path, * matches anything
-youtube.com              -> videos        # a bare host also covers its subdomains
-kind:repo                -> coding        # repo, product, video, article, post or other
-contains:sourdough       -> cooking       # a word in the title or text
+github.com/*             -> coding-agent  # host + path, * matches anything
+youtube.com              -> learning      # a bare host also covers its subdomains
+kind:repo                -> coding-agent  # repo, product, video, article, post or other
+contains:tutorial        -> learning      # a word in the title or text
 ```
+
+The folder has to exist already, by id or by name: a rule that points at a folder you don't have is skipped
+without a warning. The folders above come with the default `ai` template.
 
 ## Plugins
 

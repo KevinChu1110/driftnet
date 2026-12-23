@@ -17,8 +17,11 @@ driftnet
 
 需要在你的電腦上執行 driftnet（免費、開放原始碼）：https://kevinchu1110.github.io/driftnet/zh-TW/
 
-請先安裝：裝好 Node.js 22.19 以上，在終端機執行 `npx driftnet`，使用期間讓那個視窗一直開著。
-一步一步的說明：https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用
+請先安裝，兩種方式選一種：
+- 桌面版（Apple 晶片的 Mac、Windows、Linux），不用開終端機：
+  https://github.com/KevinChu1110/driftnet/blob/main/docs/zh-TW/desktop.md
+- 裝好 Node.js 22.19 以上，在終端機執行 `npx driftnet`，使用期間讓那個視窗一直開著。
+  一步一步的說明：https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用
 
 driftnet 會接住你滑到的連結，整理成你和你的 AI 助手都能搜尋的清單，資料在你自己手上。
 這個擴充功能就是瀏覽器裡的「送出」按鈕。

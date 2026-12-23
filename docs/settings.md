@@ -42,7 +42,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_TIMEZONE` | server's local time | Time zone for the digest, like `Asia/Taipei`. When empty, the `TZ` variable is respected |
 | `DRIFTNET_DIGEST_DAY` | `mon` | Day of the week for `weekly`: `mon`…`sun` |
 | `DRIFTNET_DIGEST_TO` | — | Where it goes, comma separated: `telegram:<chat id>`, `discord:<channel id>`, `slack:<channel id>`, `line:<user, group or room id>`; uses the bot tokens already set |
-| `DRIFTNET_WEBHOOK_URL` | — | POST each card change here as JSON (`item.added` / `item.updated` / `item.trashed` / `item.restored`, plus `digest.sent`), 5 s timeout, one retry after 1 s, redirects not followed |
+| `DRIFTNET_WEBHOOK_URL` | — | POST JSON here when a card is saved (`item.added`), gets a summary or is fetched again (`item.updated`), is trashed or restored (`item.trashed` / `item.restored`), and when a digest goes out (`digest.sent`). Moving a card, or changing its star, note, tags or votes, sends nothing. 5 s timeout, one retry after 1 s, redirects not followed |
 | `DRIFTNET_WEBHOOK_SECRET` | — | Signs each delivery: `X-Driftnet-Signature: sha256=<hmac of "<X-Driftnet-Timestamp>.<body>">`. Reject old timestamps to stop replays; `X-Driftnet-Delivery` stays the same on the retry |
 | `DRIFTNET_WEBHOOK_ALLOW_LOCAL` | — | `1` allows a webhook on a private address (n8n on your LAN), for that exact host only |
 | `DRIFTNET_CATEGORIES` | built-in | JSON file of starting folders, `{ "id": "description" }`, used once on a new database; after that, edit folders on the page |
@@ -71,7 +71,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_DB` | `~/.driftnet/driftnet.db` | SQLite file |
 | `DRIFTNET_HOST` / `PORT` | `127.0.0.1` / `8787` | Listen address. Without `DRIFTNET_TOKEN`, only local requests and allowed local extensions can change the catalogue; remote visitors can read only in public mode. Set `DRIFTNET_ACCESS=private` to require a key for reads too |
 | `DRIFTNET_ALLOWED_HOSTS` | — | driftnet only answers requests addressed to this machine, `DRIFTNET_PUBLIC_URL`, the tunnel, or a host listed here (comma-separated), which stops web pages from reaching it through DNS tricks. Requests that carry the password, a key or a token, and signed chat webhooks, pass under any name |
-| `DRIFTNET_OPEN` | `1` | `0` stops `npx driftnet` from opening the page in your browser |
+| `DRIFTNET_OPEN` | `1` | `npx driftnet` opens the page in your browser until you save a setting (while there is no `~/.driftnet/.env`); after that, open it yourself. `0` never opens it |
 | `DRIFTNET_MEDIA_CACHE_MB` | `300` | Disk space for cached card pictures |
 | `DRIFTNET_ALLOW_PRIVATE_URLS` | — | `1` lets links to private or local addresses be fetched (intranet pages). Off by default: a shared link could otherwise read services on your machine or network |
 | `DRIFTNET_AGENT` | `local` | Agent name recorded by the stdio MCP server |

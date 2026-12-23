@@ -10,19 +10,21 @@ if a step fails; do not guess.
    (nodejs.org or `nvm install 22`) and stop.
 2. Start driftnet in the background: `npx -y driftnet@latest`. (Or ask the human to run it in a
    terminal.) Wait until http://127.0.0.1:8787 answers, up to ~60 seconds on first run.
-3. Connect this agent: `npx -y driftnet init --yes`. It detects Claude Code, Claude Desktop, Cursor,
-   Windsurf, Codex, Gemini CLI and VS Code, adds the driftnet MCP server to each one found, and
-   installs the skill for Claude Code. Use `--client <name>` for one client, `--dry-run` to preview. Existing config is
-   merged and backed up first (`<file>.bak-driftnet-<time>`); running it twice changes nothing.
-4. Tell the human to restart this agent (the MCP server only loads on start).
-5. Verify after the restart: call `driftnet_search_items` with any query, or run
-   `npx -y driftnet search <word>`. An empty result is fine; an error is not.
-6. Pick a model so new links get summarised: tell the human to open http://127.0.0.1:8787 and use
+3. Pick a model so new links get summarised: tell the human to open http://127.0.0.1:8787 and use
    Settings, or to edit ~/.driftnet/.env themselves: DRIFTNET_LLM_PROVIDER (anthropic, openai for any
    OpenAI-compatible API, grok for xAI at api.x.ai, gemini, bedrock, vertex; or claude-cli / gemini-cli for a
    logged-in CLI, no key), DRIFTNET_LLM_MODEL,
    DRIFTNET_LLM_API_KEY, DRIFTNET_LLM_BASE_URL. See .env.example. Without a model, links are saved
-   but not sorted or summarised.
+   but not sorted or summarised; the human may skip this step.
+4. Connect this agent: `npx -y driftnet init --yes`. It detects Claude Code, Claude Desktop, Cursor,
+   Windsurf, Codex, Gemini CLI and VS Code, adds the driftnet MCP server to each one found, and
+   installs the skill for Claude Code. Use `--client <name>` for one client, `--dry-run` to preview. Existing config is
+   merged and backed up first (`<file>.bak-driftnet-<time>`); running it twice changes nothing.
+5. Tell the human to restart this agent (the MCP server only loads on start).
+6. Verify after the restart: call `driftnet_search_items` with any query, or run
+   `npx -y driftnet search <word>`. An empty result is fine; an error is not.
+7. If the model or another setting changes later, this agent keeps the old one until it is restarted. Links it
+   saved without a model stay without a summary: call `driftnet_refresh_item` on them after the restart.
 
 ## Rules
 

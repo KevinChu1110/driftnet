@@ -97,6 +97,7 @@ const waitFor = async (expression, what, ms = 8000) => {
     await sleep(100);
   }
 };
+const pickLanguage = (code) => evaluate(`{ const el = document.getElementById("lang"); el.value = "${code}"; el.dispatchEvent(new Event("change", { bubbles: true })); }`);
 const cards = () => evaluate(`[...document.querySelectorAll(".swipe")].map((e) => Number(e.dataset.id))`);
 
 let failed = false;
@@ -170,9 +171,9 @@ try {
   await waitFor(`/Adding your own links/.test(document.getElementById("toast-text").textContent)`, "demo toast on adding a link");
   console.log("ok  demo toast for actions that need a server");
 
-  // Language toggle.
-  await evaluate(`document.getElementById("lang").click()`);
-  await waitFor(`document.documentElement.lang === "zh-TW" && /展示/.test(document.getElementById("demo-banner").textContent)`, "zh-TW banner");
+  // Language picker.
+  await pickLanguage("zh-TW");
+  await waitFor(`document.documentElement.lang === "zh-Hant" && /展示/.test(document.getElementById("demo-banner").textContent)`, "zh-TW banner");
   await waitFor(`/[\\u4e00-\\u9fff]/.test(document.querySelector(".swipe")?.textContent ?? "")`, "cards in zh-TW");
   assert.equal(await evaluate(`${star}.getAttribute("aria-pressed")`), "true", "the star is still on in the other language");
   assert.deepEqual(
@@ -181,9 +182,9 @@ try {
     "the same cards (same ids) in both languages",
   );
   assert.match(await evaluate(`document.querySelector("#demo-banner a").href`), /README\.zh-TW\.md#-/, "zh-TW install link goes to the Chinese README");
-  await evaluate(`document.getElementById("lang").click()`);
+  await pickLanguage("en");
   await waitFor(`document.documentElement.lang === "en"`, "back to English");
-  console.log("ok  language toggle (cards, banner, state kept)");
+  console.log("ok  language picker (cards, banner, state kept)");
 
   assert.deepEqual(pageErrors, [], "no uncaught page errors");
   console.log("demo site e2e passed");
