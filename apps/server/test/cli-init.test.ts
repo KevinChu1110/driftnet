@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HANDLERS, type Ctx } from "../src/cli/commands.ts";
 import { remoteUrl, type InitCtx, type RunResult } from "../src/cli/init.ts";
@@ -328,6 +328,154 @@ test("init: VS Code local and remote config uses top-level servers, backup, idem
   const win = setup({ platform: "win32" });
   assert.equal(await win.run("--yes", "--client", "vscode"), 0);
   assert.ok(existsSync(join(win.home, "AppData", "Roaming", "Code", "User", "mcp.json")));
+});
+
+const cursorFile = (home: string) => join(home, ".cursor", "mcp.json");
+const codexFile = (home: string) => join(home, ".codex", "config.toml");
+/** The entry's env, for any JSON client. */
+const envIn = (file: string, root = "mcpServers") => JSON.parse(readFileSync(file, "utf8"))[root].driftnet.env as Record<string, string>;
+
+test("init: a custom DRIFTNET_HOME / DRIFTNET_DB goes into every client's entry as an absolute path", async () => {
+  const data = mkdtempSync(join(tmpdir(), "driftnet init data-"));
+  const db = join(data, "other", "links.db");
+  const t = setup({ claude: "fresh", env: { DRIFTNET_HOME: relative(process.cwd(), data), DRIFTNET_DB: relative(process.cwd(), db) } });
+  const clients = {
+    "claude-desktop": [desktopFile(t.home)],
+    cursor: [cursorFile(t.home)],
+    windsurf: [join(t.home, ".codeium", "windsurf", "mcp_config.json")],
+    "gemini-cli": [geminiFile(t.home)],
+    vscode: [vscodeFile(t.home), "servers"],
+  } as Record<string, [string, string?]>;
+  for (const [file] of [...Object.values(clients), [codexFile(t.home)]]) mkdirSync(dirname(file!), { recursive: true });
+
+  assert.equal(await t.run("--yes"), 0);
+  for (const [client, [file, root]] of Object.entries(clients)) assert.deepEqual(envIn(file, root), { DRIFTNET_AGENT: client, DRIFTNET_HOME: data, DRIFTNET_DB: db }, client);
+  assert.ok(
+    readFileSync(codexFile(t.home), "utf8").endsWith(
+      `[mcp_servers.driftnet.env]\nDRIFTNET_AGENT = "codex"\nDRIFTNET_HOME = ${JSON.stringify(data)}\nDRIFTNET_DB = ${JSON.stringify(db)}\n# <<< driftnet\n`,
+    ),
+  );
+  const add = t.calls.find((c) => c[2] === "add")!;
+  const envArgs = ["--env", "DRIFTNET_AGENT=claude-code", "--env", `DRIFTNET_HOME=${data}`, "--env", `DRIFTNET_DB=${db}`];
+  assert.deepEqual(add, ["claude", "mcp", "add", "driftnet", "--scope", "user", ...envArgs, "--", "npx", "-y", "driftnet", "mcp"]);
+  assert.ok(t.text().includes(`The local MCP server opens ${data} (database ${db}) directly`), "names the folder in use");
+  assert.doesNotMatch(t.text(), /~\/\.driftnet/);
+
+  const dbOnly = setup({ env: { DRIFTNET_DB: db } });
+  assert.equal(await dbOnly.run("--yes", "--client", "cursor"), 0);
+  assert.deepEqual(envIn(cursorFile(dbOnly.home)), { DRIFTNET_AGENT: "cursor", DRIFTNET_DB: db });
+  assert.ok(dbOnly.text().includes(`opens ${db} directly`));
+
+  // Running it again writes nothing.
+  const before = [...Object.values(clients).map(([f]) => f), codexFile(t.home)].map((f) => readFileSync(f, "utf8"));
+  t.out.length = 0;
+  assert.equal(await t.run("--yes"), 0);
+  assert.deepEqual(
+    [...Object.values(clients).map(([f]) => f), codexFile(t.home)].map((f) => readFileSync(f, "utf8")),
+    before,
+  );
+  assert.equal(baks(dirname(codexFile(t.home))).length, 0);
+  assert.equal(t.text().match(/already set: .*(json|toml)/g)!.length, 6);
+});
+
+test("init: the default folder, an empty value, :memory: and .env are not written into the entry", async () => {
+  for (const env of [{ DRIFTNET_HOME: "" }, { DRIFTNET_DB: "" }, { DRIFTNET_DB: ":memory:" }] as Record<string, string>[]) {
+    const t = setup({ env });
+    assert.equal(await t.run("--yes", "--client", "cursor"), 0);
+    assert.deepEqual(envIn(cursorFile(t.home)), { DRIFTNET_AGENT: "cursor" }, JSON.stringify(env));
+    assert.match(t.text(), /opens ~\/\.driftnet directly/);
+  }
+  const t = setup();
+  t.ctx.env.DRIFTNET_HOME = join(t.home, "x", "..", ".driftnet") + "/";
+  mkdirSync(join(t.home, ".driftnet"));
+  writeFileSync(join(t.home, ".driftnet", ".env"), "DRIFTNET_DB=/elsewhere/driftnet.db\n"); // the server reads this itself
+  assert.equal(await t.run("--yes", "--client", "cursor"), 0);
+  assert.deepEqual(envIn(cursorFile(t.home)), { DRIFTNET_AGENT: "cursor" });
+});
+
+test("init: a re-run keeps env variables the user added, and the location follows the current one", async () => {
+  const one = mkdtempSync(join(tmpdir(), "driftnet-init-one-"));
+  const two = mkdtempSync(join(tmpdir(), "driftnet-init-two-"));
+  const t = setup({ env: { DRIFTNET_HOME: one, DRIFTNET_DB: join(one, "a.db") } });
+  const both = async () => {
+    t.out.length = 0;
+    for (const c of ["cursor", "codex"]) assert.equal(await t.run("--yes", "--client", c), 0);
+  };
+  await both();
+  const doc = JSON.parse(readFileSync(cursorFile(t.home), "utf8"));
+  doc.mcpServers.driftnet.env = { HTTPS_PROXY: "http://proxy:3128", ...doc.mcpServers.driftnet.env, DRIFTNET_LOCALE: "ja" };
+  writeFileSync(cursorFile(t.home), JSON.stringify(doc, null, 2) + "\n");
+  writeFileSync(
+    codexFile(t.home),
+    readFileSync(codexFile(t.home), "utf8").replace("# <<< driftnet", '\n# our proxy\nHTTPS_PROXY = "http://proxy:3128"\n# <<< driftnet') + '\n[other]\nDRIFTNET_HOME = "not ours"\n',
+  );
+
+  const edited = [cursorFile(t.home), codexFile(t.home)].map((f) => readFileSync(f, "utf8"));
+  const backups = () => baks(join(t.home, ".cursor")).length + baks(join(t.home, ".codex")).length;
+  const n = backups();
+  await both();
+  assert.deepEqual(
+    [cursorFile(t.home), codexFile(t.home)].map((f) => readFileSync(f, "utf8")),
+    edited,
+    "nothing to change",
+  );
+  assert.equal(backups(), n);
+
+  // The data moved: the old DRIFTNET_HOME follows, the old DRIFTNET_DB goes away (it would win over the new home).
+  t.ctx.env.DRIFTNET_HOME = two;
+  delete t.ctx.env.DRIFTNET_DB;
+  await both();
+  assert.deepEqual(envIn(cursorFile(t.home)), { HTTPS_PROXY: "http://proxy:3128", DRIFTNET_AGENT: "cursor", DRIFTNET_HOME: two, DRIFTNET_LOCALE: "ja" });
+  const toml = readFileSync(codexFile(t.home), "utf8");
+  assert.ok(
+    toml.includes(`DRIFTNET_AGENT = "codex"\nDRIFTNET_HOME = ${JSON.stringify(two)}\n\n# our proxy\nHTTPS_PROXY = "http://proxy:3128"\n# <<< driftnet\n\n[other]\nDRIFTNET_HOME = "not ours"\n`),
+    toml,
+  );
+  assert.ok(!toml.includes(one));
+  assert.equal(t.text().match(/old DRIFTNET_DB dropped/g)!.length, 2, "says so");
+  assert.ok(t.text().includes(`opens ${two} directly`));
+
+  // Back on the default folder.
+  delete t.ctx.env.DRIFTNET_HOME;
+  await both();
+  assert.deepEqual(envIn(cursorFile(t.home)), { HTTPS_PROXY: "http://proxy:3128", DRIFTNET_AGENT: "cursor", DRIFTNET_LOCALE: "ja" });
+  assert.ok(!readFileSync(codexFile(t.home), "utf8").includes(two));
+  assert.match(readFileSync(codexFile(t.home), "utf8"), /HTTPS_PROXY/);
+});
+
+test("init: --remote never writes the local location; going back to local drops the token", async () => {
+  const data = mkdtempSync(join(tmpdir(), "driftnet-init-data-"));
+  const t = setup({ claude: "fresh", env: { DRIFTNET_HOME: data, DRIFTNET_DB: join(data, "x.db") } });
+  for (const f of [desktopFile(t.home), cursorFile(t.home), codexFile(t.home)]) mkdirSync(dirname(f), { recursive: true });
+  assert.equal(await t.run("--yes", "--remote", "https://dn.example.com", "--token", TOKEN), 0);
+  for (const f of [desktopFile(t.home), cursorFile(t.home), codexFile(t.home)]) assert.ok(!readFileSync(f, "utf8").includes(data), f);
+  assert.ok(!t.calls.flat().join(" ").includes(data));
+  assert.ok(!t.text().includes(data));
+  assert.equal(await t.run("--yes"), 0);
+  assert.deepEqual(envIn(desktopFile(t.home)), { DRIFTNET_AGENT: "claude-desktop", DRIFTNET_HOME: data, DRIFTNET_DB: join(data, "x.db") });
+});
+
+test("init: an existing Claude Code entry is left alone; with a custom location it says how to change it", async () => {
+  const data = mkdtempSync(join(tmpdir(), "driftnet-init-data-"));
+  const hint = /`claude mcp remove driftnet`, then run init again/;
+  const t = setup({ claude: "exists", env: { DRIFTNET_HOME: data } });
+  assert.equal(await t.run("--yes", "--client", "claude-code"), 0);
+  assert.ok(!t.calls.some((c) => c[2] === "add" || c[2] === "remove"));
+  assert.match(t.text(), /Claude Code\s+already set/);
+  assert.match(t.text(), hint);
+  assert.ok(t.text().includes(data));
+
+  // No nagging when the entry already has it, on the default folder, or with --remote.
+  t.out.length = 0;
+  t.ctx.run = async (_cmd, args) => ({ code: 0, stdout: args[1] === "get" ? `driftnet:\n  Environment:\n    DRIFTNET_AGENT=claude-code\n    DRIFTNET_HOME=${data}\n` : "", stderr: "" });
+  assert.equal(await t.run("--yes", "--client", "claude-code"), 0);
+  assert.doesNotMatch(t.text(), hint);
+  const d = setup({ claude: "exists" });
+  assert.equal(await d.run("--yes", "--client", "claude-code"), 0);
+  assert.doesNotMatch(d.text(), hint);
+  const r = setup({ claude: "exists", env: { DRIFTNET_HOME: data } });
+  assert.equal(await r.run("--yes", "--client", "claude-code", "--remote", "https://dn.example.com", "--token", TOKEN), 0);
+  assert.doesNotMatch(r.text(), hint);
 });
 
 test("install doc: copies agree and name every MCP tool", () => {
