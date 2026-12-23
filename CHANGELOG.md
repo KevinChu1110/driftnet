@@ -5,6 +5,12 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop on macOS: the app had an incomplete signature, so macOS could call a downloaded copy damaged and offer
+  no way to open it. It is now fully signed, though not by an identified developer: the first time, allow it under
+  System Settings → Privacy & Security → *Open Anyway*.
+
 ## [2.1.1] - 2026-12-23
 
 ### Added
