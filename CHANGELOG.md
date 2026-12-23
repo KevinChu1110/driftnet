@@ -5,6 +5,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-23
+
 ### Changed
 
 - The Docker examples set an admin password. Since 2.1.1 the page in a container is read-only without one.
@@ -91,7 +93,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Agents can read notes back and rewrite them.
 - Grok (xAI) as a model provider.
 
-[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/KevinChu1110/driftnet/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/KevinChu1110/driftnet/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/KevinChu1110/driftnet/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/KevinChu1110/driftnet/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0
