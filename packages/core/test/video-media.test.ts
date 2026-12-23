@@ -169,19 +169,19 @@ function rig(opts: { media?: MediaSupport; env?: Record<string, string>; tools?:
     video: { tools: opts.tools ?? TOOLS, spawn, tmpRoot: mkdtempSync(join(tmpdir(), "dn-media-")), resolveHost: async () => ["93.184.216.34"], env: opts.env ?? {} },
   });
   // The model answers primary_url with the page's own address: kept as seen, so no GitHub lookup is made.
-  const ingest = async (url: string) => {
+  const ingest = async (url: string, note?: string) => {
     llm.complete = (
       (orig) => async (r: StructuredRequest<z.ZodType>) =>
         ({ ...((await orig(r)) as object), primary_url: url }) as never
     )(llm.complete);
-    return pipeline.ingest(url, { platform: "t", chatId: "c" });
+    return pipeline.ingest(url, { platform: "t", chatId: "c", ...(note ? { note } : {}) });
   };
   const bins = () =>
     spawned.map(
       (s) =>
         `${s.bin.split("/").pop()}${s.args.includes("--load-info-json") ? ":subs" : s.args.includes("--skip-download") ? ":captions" : s.args.some((a) => a.endsWith("v%03d.jpg")) ? ":vision" : s.args.some((a) => a.endsWith("f%03d.png")) ? ":ocr-frames" : ""}`,
     );
-  return { ingest, seen, spawned, bins, store, pipeline };
+  return { ingest, seen, spawned, bins, store };
 }
 
 const GEMINI_LIKE: MediaSupport = GEMINI_MEDIA;
@@ -317,7 +317,7 @@ test("a login-walled post with nothing to read stays pending with needs-page: no
   assert.notEqual(res.item.worth, "skip");
   // What a person wrote next to the link is something to go on.
   const noted = rig({ tools: { ytdlp: "/t/yt-dlp" }, script: { ytdlpFails: true } });
-  const withNote = await noted.pipeline.ingest(PHOTO, { platform: "t", chatId: "c", note: "the awesome-short-drama-skills list" });
+  const withNote = await noted.ingest(PHOTO, "the awesome-short-drama-skills list");
   assert.ok(!withNote.item.flags.includes("needs-page"));
   assert.equal(noted.seen.length, 1);
   // An ordinary page that says nothing is summarised from its title, as before.

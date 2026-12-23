@@ -22,6 +22,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Agents that start driftnet themselves (`driftnet mcp`, the setup `driftnet init` writes) now search by meaning too, with the vectors your running driftnet keeps; only the web page and agents connected over HTTP did before. Cards those agents save or change get their vector within a minute while driftnet is running, and a change to the search settings reaches them without a restart.
 - Search by meaning: a card changed while the embedding provider was down, or just before a restart, no longer keeps its old vector for good.
 - Two driftnet processes writing at the same moment (the web page and an agent, for example) wait for each other instead of failing with "database is locked".
+- Phone: holding a card to select it works when the list refreshes under your finger. The card used to be deselected again as you let go.
 
 ## [2.1.3] - 2026-12-23
 

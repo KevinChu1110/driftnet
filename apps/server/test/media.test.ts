@@ -107,7 +107,13 @@ const ADMIN = "admin-pass-123456";
 
 before(async () => {
   home = tmp();
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  // A port the system says is free: a random one can belong to another test file running right now.
+  const port = await new Promise<number>((ok) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => ok(p));
+    });
+  });
   api = `http://127.0.0.1:${port}`;
   proc = spawn("node", ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
     env: {

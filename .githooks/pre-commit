@@ -1,0 +1,23 @@
+#!/bin/sh
+# Refuses a commit that CI's `pnpm format:check` would fail. Turn it on once per clone:
+#   git config core.hooksPath .githooks
+# It checks everything as it would be committed, not the files on disk: a fix that was not staged does not count,
+# and a change to Prettier's own settings is checked against every file, as in CI.
+
+prettier="$(git rev-parse --show-toplevel)/node_modules/.bin/prettier"
+if [ ! -x "$prettier" ] || ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: Prettier or node not found, formatting not checked (run pnpm install)" >&2
+  exit 0
+fi
+
+staged=$(mktemp -d) || exit 1
+trap 'rm -rf "$staged"' EXIT
+trap 'exit 1' HUP INT QUIT PIPE TERM
+
+mkdir "$staged/.git" # Prettier stops looking for settings in the folders above here
+git -c core.autocrlf=false checkout-index -a --prefix="$staged/" || exit 1
+
+if ! (cd "$staged" && "$prettier" --check --ignore-unknown --log-level warn .) >&2; then
+  echo "pre-commit: CI would refuse this. Run pnpm format, stage the result and commit again." >&2
+  exit 1
+fi

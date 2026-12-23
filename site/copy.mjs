@@ -45,7 +45,8 @@ export const home = {
     title: "driftnet: open-source link saver for group chats, on your computer",
     description: "Useful links get buried in chats and feeds. driftnet turns them into explained, searchable cards on your computer.",
     h1: words("Catch the links", "before they", "drift away."),
-    heroSub: "Useful links get buried in chats and feeds, so they're hard to find later. Send them to driftnet; it turns each into a short, searchable card with a clear explanation, saved on your computer.",
+    heroSub:
+      "Useful links get buried in chats and feeds, so they're hard to find later. Send them to driftnet; it turns each into a short, searchable card with a clear explanation, saved on your computer.",
     tryDemo: "Try the demo",
     copy: "Copy",
     copied: "Copied",
