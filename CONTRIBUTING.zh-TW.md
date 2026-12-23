@@ -11,7 +11,9 @@ assets · scripts       logo、主視覺、服務安裝
 ```
 
 ```bash
-pnpm typecheck && pnpm test
+git config core.hooksPath .githooks             # 每份 clone 設一次：CI 格式檢查不會過的提交，會先在這裡擋下
+pnpm format                                     # 修正格式
+pnpm typecheck && pnpm lint && pnpm test
 CHROME=/path/to/chromium pnpm e2e:extension   # 在真的瀏覽器裡測擴充（Chrome for Testing 或 Chromium）
 CHROME=/path/to/chrome pnpm e2e:web             # 用手機尺寸和真的觸控滑動測網頁
 pnpm build:npm                                  # 打包 npm 套件到 dist/npm（試用：cd dist/npm && npm pack）

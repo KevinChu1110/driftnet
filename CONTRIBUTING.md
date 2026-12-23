@@ -11,7 +11,9 @@ assets · scripts       logo, banners, service installer
 ```
 
 ```bash
-pnpm typecheck && pnpm test
+git config core.hooksPath .githooks             # once per clone: a commit CI's format check would refuse stops here
+pnpm format                                     # fixes the formatting
+pnpm typecheck && pnpm lint && pnpm test
 CHROME=/path/to/chromium pnpm e2e:extension   # the extension in a real browser (Chrome for Testing or Chromium)
 CHROME=/path/to/chrome pnpm e2e:web             # the web page on a phone-sized screen, with real touch swipes
 pnpm build:npm                                  # the npm package in dist/npm (try: cd dist/npm && npm pack)
