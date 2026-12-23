@@ -528,7 +528,7 @@ export const routes: Route[] = [
       const items = dn.store.claimPending(agent, Number(body.limit ?? 5), 30, actorOf(req, env, dn.store));
       return send(200, {
         pending: dn.store.pendingCount(),
-        brief: agentBrief(dn, items.length),
+        brief: agentBrief(dn, items.length, env),
         language: env.DRIFTNET_LANGUAGE || "English",
         categories: Object.keys(dn.categories),
         folders: dn.categories,

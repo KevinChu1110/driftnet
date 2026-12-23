@@ -289,6 +289,241 @@ fn start_server(app: &AppHandle, preferred_port: u16) {
     });
 }
 
+/// The PATH the server needs. An app opened from Finder, the Dock or at login only gets the system's own folders, so
+/// the server would not find claude, gemini, yt-dlp, ffmpeg or cloudflared. Windows apps already get the user's PATH.
+#[cfg(unix)]
+mod user_path {
+    use std::ffi::{OsStr, OsString};
+    use std::io::{BufRead, BufReader, IsTerminal};
+    use std::os::unix::process::CommandExt;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    const SHELL_TIMEOUT: Duration = Duration::from_secs(3);
+    const COMMON_DIRS: &str = "/opt/homebrew/bin:/usr/local/bin";
+    /// /bin/sh prints it, so that zsh, bash and fish all give the same form. printf puts the marks together: a start-up
+    /// file that echoes its commands never shows a whole one.
+    const PRINT_PATH: &str =
+        r#"/bin/sh -c 'printf "\n<%s>%s</%s>\n" driftnet-path "$PATH" driftnet-path'"#;
+    const SIGKILL: i32 = 9;
+
+    extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+
+    /// The login shell's PATH, then the app's own, then the usual places. Takes up to SHELL_TIMEOUT: not for the UI thread.
+    pub fn resolve() -> Option<OsString> {
+        // Started from a terminal the app has the user's PATH already, and an interactive shell would fight over that terminal.
+        let from_shell = if std::io::stdin().is_terminal() {
+            None
+        } else {
+            std::env::var_os("SHELL").and_then(|shell| ask_shell(&shell, SHELL_TIMEOUT))
+        };
+        let own = std::env::var_os("PATH");
+        let local_bin =
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin").into());
+        merge(
+            [from_shell, own, local_bin, Some(COMMON_DIRS.into())]
+                .into_iter()
+                .flatten(),
+        )
+    }
+
+    fn merge(lists: impl IntoIterator<Item = OsString>) -> Option<OsString> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        for list in lists {
+            for dir in std::env::split_paths(&list) {
+                if !dir.as_os_str().is_empty() && !dirs.contains(&dir) {
+                    dirs.push(dir);
+                }
+            }
+        }
+        std::env::join_paths(dirs).ok()
+    }
+
+    fn marked(line: &[u8]) -> Option<&str> {
+        let (_, rest) = std::str::from_utf8(line)
+            .ok()?
+            .split_once("<driftnet-path>")?;
+        let (path, _) = rest.split_once("</driftnet-path>")?;
+        Some(path).filter(|p| !p.is_empty())
+    }
+
+    /// None when the shell cannot start, says nothing useful or takes too long. What it printed is never logged.
+    fn ask_shell(shell: &OsStr, timeout: Duration) -> Option<OsString> {
+        let deadline = Instant::now() + timeout;
+        let mut child = Command::new(shell)
+            .args(["-l", "-i", "-c", PRINT_PATH])
+            // oh-my-zsh must not start an update that the timeout would cut off half-way.
+            .env("DISABLE_AUTO_UPDATE", "true")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .ok()?;
+        let stdout = child.stdout.take()?;
+        let (tx, rx) = mpsc::channel();
+        // Answers at the mark instead of the end of the output: a program the start-up files leave running keeps the pipe open.
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
+                if let Some(path) = marked(&line) {
+                    let _ = tx.send(OsString::from(path));
+                }
+            }
+        });
+        let path = rx.recv_timeout(timeout).ok();
+        // With the answer in hand the shell may still be saving its history, so it has until the deadline to end by itself.
+        std::thread::spawn(move || {
+            while let Ok(None) = child.try_wait() {
+                if Instant::now() >= deadline {
+                    // The whole group: a start-up file usually hangs in a program it runs, not in the shell.
+                    unsafe { kill(-(child.id() as i32), SIGKILL) };
+                    let _ = child.wait();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        path
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        /// Stands in for the user's shell: a script that gets -l -i -c and the command, as a real one does.
+        fn fake_shell(name: &str, script: &str) -> PathBuf {
+            let file = std::env::temp_dir().join(format!("driftnet-{}-{name}", std::process::id()));
+            fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            file
+        }
+
+        fn ask(shell: &PathBuf, timeout_ms: u64) -> (Option<String>, Duration) {
+            let start = Instant::now();
+            let path = ask_shell(shell.as_os_str(), Duration::from_millis(timeout_ms));
+            (path.map(|p| p.into_string().unwrap()), start.elapsed())
+        }
+
+        /// True once nothing is left of the process group the fake shell wrote its id of.
+        fn group_ends(pid_file: &PathBuf, within: Duration) -> bool {
+            let pid: i32 = fs::read_to_string(pid_file)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let start = Instant::now();
+            while start.elapsed() < within {
+                if unsafe { kill(-pid, 0) } != 0 {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        }
+
+        #[test]
+        fn merges_paths_in_order_without_repeats() {
+            let merged = |lists: &[&str]| merge(lists.iter().map(OsString::from)).unwrap();
+            assert_eq!(
+                merged(&[
+                    "/opt/homebrew/bin:/usr/bin",
+                    "/usr/bin:/bin",
+                    "/me/.local/bin",
+                    "/opt/homebrew/bin:/usr/local/bin"
+                ]),
+                "/opt/homebrew/bin:/usr/bin:/bin:/me/.local/bin:/usr/local/bin"
+            );
+            assert_eq!(merged(&["", ":/a b::/c:", "/c/"]), "/a b:/c");
+        }
+
+        #[test]
+        fn reads_only_a_whole_mark() {
+            assert_eq!(
+                marked(b"<driftnet-path>/a:/b c</driftnet-path>"),
+                Some("/a:/b c")
+            );
+            assert_eq!(
+                marked(b"\x1b]0;hi\x07<driftnet-path>/a</driftnet-path>\r"),
+                Some("/a")
+            );
+            assert_eq!(marked(b"/usr/bin:/bin"), None);
+            assert_eq!(marked(b"<driftnet-path>/a"), None);
+            assert_eq!(marked(b"<driftnet-path></driftnet-path>"), None);
+            assert_eq!(marked(b"\xff<driftnet-path>/a</driftnet-path>"), None);
+            // The command itself, echoed by a shell set to do so.
+            assert_eq!(marked(PRINT_PATH.as_bytes()), None);
+        }
+
+        #[test]
+        fn finds_the_path_between_start_up_noise() {
+            // The program left running holds the output open: waiting for its end would take the whole timeout.
+            let shell = fake_shell(
+                "noisy",
+                r#"echo "Welcome back"; sleep 8 & echo "$4"; printf 'no line end'; export PATH="/from shell/bin:$PATH"; eval "$4"; echo bye"#,
+            );
+            let (path, took) = ask(&shell, 6000);
+            assert!(path.unwrap().starts_with("/from shell/bin:"));
+            assert!(took < Duration::from_secs(4), "took {took:?}");
+            let _ = fs::remove_file(shell);
+        }
+
+        #[test]
+        fn gives_up_on_a_shell_that_hangs() {
+            let pid_file =
+                std::env::temp_dir().join(format!("driftnet-{}-hang-pid", std::process::id()));
+            let shell = fake_shell(
+                "hang",
+                &format!("echo $$ > '{}'; sleep 60; eval \"$4\"", pid_file.display()),
+            );
+            let (path, took) = ask(&shell, 700);
+            assert_eq!(path, None);
+            assert!(took < Duration::from_secs(3), "took {took:?}");
+            assert!(
+                group_ends(&pid_file, Duration::from_secs(3)),
+                "the shell or its sleep is still running"
+            );
+            let _ = fs::remove_file(shell);
+            let _ = fs::remove_file(pid_file);
+        }
+
+        #[test]
+        fn keeps_the_answer_of_a_shell_that_hangs_afterwards() {
+            let pid_file =
+                std::env::temp_dir().join(format!("driftnet-{}-late-pid", std::process::id()));
+            let shell = fake_shell(
+                "late",
+                &format!("echo $$ > '{}'; eval \"$4\"; sleep 60", pid_file.display()),
+            );
+            let (path, took) = ask(&shell, 2000);
+            assert!(path.is_some());
+            assert!(took < Duration::from_millis(1800), "took {took:?}");
+            assert!(
+                group_ends(&pid_file, Duration::from_secs(4)),
+                "the shell or its sleep is still running"
+            );
+            let _ = fs::remove_file(shell);
+            let _ = fs::remove_file(pid_file);
+        }
+
+        #[test]
+        fn skips_a_shell_that_cannot_answer() {
+            let silent = fake_shell("silent", "exit 1");
+            let (path, took) = ask(&silent, 6000);
+            assert_eq!(path, None);
+            assert!(took < Duration::from_secs(4), "took {took:?}");
+            assert_eq!(ask(&PathBuf::from("/nonexistent/shell"), 6000).0, None);
+            assert_eq!(ask(&PathBuf::new(), 6000).0, None);
+            let _ = fs::remove_file(silent);
+        }
+    }
+}
+
 fn spawn_sidecar(app: &AppHandle, port: u16) {
     let public_dir = app
         .path()
@@ -309,6 +544,10 @@ fn spawn_sidecar(app: &AppHandle, port: u16) {
         .args(["start"])
         .env("DRIFTNET_OPEN", "0")
         .env("PORT", port.to_string());
+    #[cfg(unix)]
+    if let Some(path) = user_path::resolve() {
+        cmd = cmd.env("PATH", path);
+    }
     if let Some(dir) = public_dir {
         if dir.exists() {
             cmd = cmd.env("DRIFTNET_PUBLIC_DIR", dir.to_string_lossy().to_string());

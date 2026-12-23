@@ -40,7 +40,7 @@ export const SETTINGS: readonly Setting[] = [
   // The model endpoints go through the SSRF guard: this machine is always allowed, another private host only with this.
   { key: "DRIFTNET_LLM_ALLOW_LOCAL", group: "model", choices: ["", "1"] },
   { key: "DRIFTNET_LLM_API_KEY", group: "model", secret: true },
-  { key: "DRIFTNET_LLM_EFFORT", group: "model", choices: ["", "low", "medium", "high", "xhigh"] },
+  { key: "DRIFTNET_LLM_EFFORT", group: "model", choices: ["", "none", "low", "medium", "high", "xhigh"] },
   { key: "TYPESAFE_API_KEY", group: "model", secret: true },
   { key: "DRIFTNET_JUDGE", group: "model", choices: ["", "jev", "rules", "llm", "heuristic", "off"] },
   { key: "GITHUB_TOKEN", group: "model", secret: true },
@@ -100,7 +100,7 @@ export const SETTINGS: readonly Setting[] = [
   { key: "AWS_BEARER_TOKEN_BEDROCK", group: "model", secret: true, max: 4000 },
   { key: "GOOGLE_CLOUD_PROJECT", group: "model", max: 100 },
   { key: "DRIFTNET_VERTEX_CREDENTIALS", group: "model", max: 500, pattern: ABS_FILE_PATH, shape: "is the full path of a service-account JSON file" },
-  { key: "DRIFTNET_JUDGE_RULES", group: "rules", max: 500, pattern: ABS_FILE_PATH, shape: "is the full path of a rules JSON file" },
+  { key: "DRIFTNET_JUDGE_RULES", group: "rules", max: 500, pattern: ABS_FILE_PATH, shape: "is the full path of a plain text rules file, one rule per line" },
   // Search by meaning (optional embeddings). Off unless a local Ollama has the model or a provider is named.
   { key: "DRIFTNET_EMBED", group: "model", choices: ["", "auto", "off"] },
   { key: "DRIFTNET_EMBED_PROVIDER", group: "model", choices: ["", "ollama", "openai", "gemini"] },

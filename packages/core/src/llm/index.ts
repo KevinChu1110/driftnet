@@ -4,6 +4,7 @@ import { BedrockProvider } from "./bedrock.ts";
 import { CliProvider } from "./cli.ts";
 import { GeminiProvider } from "./gemini.ts";
 import { GrokProvider } from "./grok.ts";
+import { isLocalUrl } from "./embed.ts";
 import { OpenAICompatibleProvider } from "./openai.ts";
 import { providerFactory, registeredProviders } from "./registry.ts";
 import { parseServiceAccount, VertexProvider } from "./vertex.ts";
@@ -45,7 +46,8 @@ export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined 
     return new CliProvider({
       kind: provider === "claude-cli" ? "claude" : "gemini",
       ...(model ? { model } : {}),
-      ...(env.DRIFTNET_LLM_EFFORT ? { effort: env.DRIFTNET_LLM_EFFORT } : {}),
+      // "none" is for the API providers (left over after switching from one); `claude --effort` has no such level.
+      ...(env.DRIFTNET_LLM_EFFORT && env.DRIFTNET_LLM_EFFORT !== "none" ? { effort: env.DRIFTNET_LLM_EFFORT } : {}),
       ...(env.DRIFTNET_CLI_PATH ? { bin: env.DRIFTNET_CLI_PATH } : {}),
       ...(env.DRIFTNET_CLI_CONCURRENCY ? { concurrency: Math.max(1, Number(env.DRIFTNET_CLI_CONCURRENCY)) } : {}),
     });
@@ -120,6 +122,8 @@ export function createProvider(env: NodeJS.ProcessEnv): LlmProvider | undefined 
         // Local servers (Ollama, LM Studio) need no key.
         ...(apiKey ? { apiKey } : {}),
         ...(env.DRIFTNET_LLM_EFFORT ? { reasoningEffort: env.DRIFTNET_LLM_EFFORT } : {}),
+        // A model on this computer may take minutes: loading it, then a few words a second on a modest machine.
+        ...(isLocalUrl(env.DRIFTNET_LLM_BASE_URL ?? "") ? { timeoutMs: 300_000 } : {}),
       });
     default:
       throw new Error(

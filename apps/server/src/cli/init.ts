@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, UsageError } from "./args.ts";
 import type { Ctx } from "./commands.ts";
@@ -55,6 +55,8 @@ interface Step {
   client: Client;
   state: State;
   detail: string;
+  /** The skill file, not an MCP entry. */
+  skill?: true;
   apply?: () => Promise<string | void>;
 }
 interface Remote {
@@ -80,14 +82,40 @@ export function remoteUrl(raw: string): string {
   return u.toString();
 }
 
-const stdioEntry = (client: Client) => ({ command: "npx", args: STDIO_ARGS, env: { DRIFTNET_AGENT: client } });
+type Vars = Record<string, string>;
+/** The env variables init writes itself; anything else in an entry's env belongs to the user. */
+const OWN_ENV = ["DRIFTNET_AGENT", "DRIFTNET_HOME", "DRIFTNET_DB", "DRIFTNET_AUTH"];
 
-function jsonEntry(client: Client, remote?: Remote): Record<string, unknown> {
+/**
+ * The custom data location, as absolute paths; empty for the default ~/.driftnet. Agents start the server without the
+ * shell's variables, so it has to be in the entry. ctx.env is the real environment: `.env` is not merged into it, and
+ * does not need to be, because the server reads that file itself.
+ */
+function locationVars(ctx: Ctx): Vars {
+  const { DRIFTNET_HOME: dir, DRIFTNET_DB: db } = ctx.env;
+  const vars: Vars = {};
+  if (dir && resolve(dir) !== resolve(home(ctx), ".driftnet")) vars.DRIFTNET_HOME = resolve(dir);
+  if (db && db !== ":memory:") vars.DRIFTNET_DB = resolve(db);
+  return vars;
+}
+/** Where the links are, for people to read. */
+const dataAt = ({ DRIFTNET_HOME: dir, DRIFTNET_DB: db }: Vars) => (dir && db ? `${dir} (database ${db})` : (db ?? dir ?? "~/.driftnet"));
+
+/** The "(local, …)" part of a plan line; `old` is the entry being replaced. */
+function localVia(location: Vars, old = ""): string {
+  const set = Object.entries(location).map(([k, v]) => `, ${k}=${v}`);
+  const dropped = ["DRIFTNET_HOME", "DRIFTNET_DB"].filter((k) => !(k in location) && old.includes(k)).map((k) => `, old ${k} dropped`);
+  return ["local, npx -y driftnet mcp", ...set, ...dropped].join("");
+}
+
+const stdioEntry = (client: Client, location: Vars) => ({ command: "npx", args: STDIO_ARGS, env: { DRIFTNET_AGENT: client, ...location } });
+
+function jsonEntry(client: Client, location: Vars, remote?: Remote): Record<string, unknown> {
   if (client === "vscode") {
-    if (!remote) return { type: "stdio", ...stdioEntry(client) };
+    if (!remote) return { type: "stdio", ...stdioEntry(client, location) };
     return { type: "http", url: remote.url, headers: { Authorization: `Bearer ${remote.token}`, "X-Driftnet-Agent": client } };
   }
-  if (!remote) return stdioEntry(client);
+  if (!remote) return stdioEntry(client, location);
   const headers = { Authorization: `Bearer ${remote.token}`, "X-Driftnet-Agent": client };
   if (client === "cursor") return { url: remote.url, headers };
   if (client === "windsurf") return { serverUrl: remote.url, headers };
@@ -130,7 +158,14 @@ function backup(file: string): string | undefined {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function planJson(ctx: InitCtx, client: Client, force: boolean, remote?: Remote): Step {
+/** `env` plus what the user added to the old entry's env, in the order they have it. */
+function withUserEnv(old: unknown, env: Vars): Record<string, unknown> {
+  const was = (old as { env?: unknown } | null | undefined)?.env;
+  const kept = was && typeof was === "object" && !Array.isArray(was) ? Object.entries(was).filter(([k]) => k in env || !OWN_ENV.includes(k)) : [];
+  return { ...Object.fromEntries(kept), ...env };
+}
+
+function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, remote?: Remote): Step {
   const file = jsonPath(ctx, client);
   const dirFound = existsSync(dirname(file));
   if (!dirFound && !force) return { client, state: "skip", detail: "not installed" };
@@ -148,10 +183,11 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, remote?: Remote)
   const rootKey = client === "vscode" ? "servers" : "mcpServers";
   const rawServers = doc[rootKey];
   const servers = (rawServers && typeof rawServers === "object" && !Array.isArray(rawServers) ? rawServers : {}) as Record<string, unknown>;
-  const entry = jsonEntry(client, remote);
+  const entry = jsonEntry(client, location, remote);
+  if (entry.env) entry.env = withUserEnv(servers.driftnet, entry.env as Vars);
   if (same(servers.driftnet, entry)) return { client, state: "same", detail: file };
   const state: State = servers.driftnet === undefined ? "add" : "update";
-  const via = remote ? (client === "claude-desktop" ? "remote via mcp-remote bridge" : `remote ${remote.url}`) : "local, npx -y driftnet mcp";
+  const via = remote ? (client === "claude-desktop" ? "remote via mcp-remote bridge" : `remote ${remote.url}`) : localVia(location, JSON.stringify(servers.driftnet));
   return {
     client,
     state,
@@ -166,28 +202,41 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, remote?: Remote)
 }
 
 const tomlStr = (s: string) => JSON.stringify(s);
-function codexBlock(remote?: Remote): string {
+const CODEX_ENV = "[mcp_servers.driftnet.env]";
+/** The lines the user added to the env table of our old block, as they are. */
+function codexUserEnv(old: string): string[] {
+  const lines = old.split(/\r?\n/);
+  const from = lines.findIndex((l) => l.replace(/#.*$/, "").trim() === CODEX_ENV) + 1;
+  if (!from) return [];
+  const to = lines.findIndex((l, i) => i >= from && (l.trim().startsWith("[") || l.trim() === END));
+  const own = new RegExp(`^\\s*["']?(${OWN_ENV.join("|")})["']?\\s*=`);
+  return lines.slice(from, to).filter((l) => !own.test(l));
+}
+function codexBlock(location: Vars, old = "", remote?: Remote): string {
   const lines = [START, "[mcp_servers.driftnet]"];
   if (remote) {
     lines.push(`url = ${tomlStr(remote.url)}`, `http_headers = { "Authorization" = ${tomlStr(`Bearer ${remote.token}`)}, "X-Driftnet-Agent" = "codex" }`);
   } else {
-    lines.push(`command = "npx"`, `args = [${STDIO_ARGS.map(tomlStr).join(", ")}]`, "", "[mcp_servers.driftnet.env]", `DRIFTNET_AGENT = "codex"`);
+    lines.push(`command = "npx"`, `args = [${STDIO_ARGS.map(tomlStr).join(", ")}]`, "", CODEX_ENV, `DRIFTNET_AGENT = "codex"`);
+    lines.push(...Object.entries(location).map(([k, v]) => `${k} = ${tomlStr(v)}`), ...codexUserEnv(old));
   }
   lines.push(END);
   return lines.join("\n");
 }
 
-function planCodex(ctx: InitCtx, force: boolean, remote?: Remote): Step {
+function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote): Step {
   const file = join(home(ctx), ".codex", "config.toml");
   if (!existsSync(dirname(file)) && !force) return { client: "codex", state: "skip", detail: "not installed" };
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const block = codexBlock(remote);
   const managed = new RegExp(`${START.replace(/[.*+?^${}()|[\]\\`]/g, "\\$&")}[\\s\\S]*?${END}`);
   const m = text.match(managed);
+  const block = codexBlock(location, m?.[0], remote);
   let next: string;
   let state: State;
   if (m) {
     if (m[0] === block) return { client: "codex", state: "same", detail: file };
+    // The user's variables are copied line by line, which would cut a multi-line string in half.
+    if (!remote && /"""|'''/.test(m[0])) return { client: "codex", state: "fail", detail: `${file} has a multi-line value in the driftnet entry; put it on one line, nothing was changed` };
     next = text.replace(managed, () => block);
     state = "update";
   } else if (/^\s*\[mcp_servers\.driftnet(\.[^\]]*)?\]/m.test(text)) {
@@ -199,7 +248,7 @@ function planCodex(ctx: InitCtx, force: boolean, remote?: Remote): Step {
   return {
     client: "codex",
     state,
-    detail: `${file} (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
+    detail: `${file} (${remote ? `remote ${remote.url}` : localVia(location, m?.[0])})`,
     apply: async () => {
       const b = backup(file);
       mkdirSync(dirname(file), { recursive: true });
@@ -209,22 +258,30 @@ function planCodex(ctx: InitCtx, force: boolean, remote?: Remote): Step {
   };
 }
 
-async function planClaudeCode(ctx: InitCtx, run: NonNullable<InitCtx["run"]>, remote?: Remote): Promise<Step[]> {
+async function planClaudeCode(ctx: InitCtx, run: NonNullable<InitCtx["run"]>, location: Vars, remote?: Remote): Promise<Step[]> {
   const bin = (ctx.platform ?? process.platform) === "win32" ? "claude.cmd" : "claude";
   const has = await run(bin, ["--version"]);
   if (has.code !== 0) return [{ client: "claude-code", state: "skip", detail: "not installed (`claude` is not on PATH)" }];
   const steps: Step[] = [];
   const existing = await run(bin, ["mcp", "get", "driftnet"]);
   if (existing.code === 0) {
-    steps.push({ client: "claude-code", state: "same", detail: "an MCP entry named driftnet already exists (remove it with `claude mcp remove driftnet` to change it)" });
+    // `claude mcp get` lists the entry's env as KEY=value lines.
+    const lines = existing.stdout.split(/\r?\n/).map((l) => l.trim());
+    // An old location left in the entry counts too: DRIFTNET_DB in particular wins over the right DRIFTNET_HOME.
+    const stale = lines.some((l) => /^DRIFTNET_(HOME|DB)=/.test(l) && !Object.entries(location).some(([k, v]) => l === `${k}=${v}`));
+    const wrong = !remote && (stale || Object.entries(location).some(([k, v]) => !lines.includes(`${k}=${v}`)));
+    const hint = wrong
+      ? `; it is left as is and may not open ${dataAt(location)}: run \`claude mcp remove driftnet\`, then run init again`
+      : " (remove it with `claude mcp remove driftnet` to change it)";
+    steps.push({ client: "claude-code", state: "same", detail: `an MCP entry named driftnet already exists${hint}` });
   } else {
     const args = remote
       ? ["mcp", "add", "--transport", "http", "driftnet", remote.url, "--scope", "user", "--header", `Authorization: Bearer ${remote.token}`, "--header", "X-Driftnet-Agent: claude-code"]
-      : ["mcp", "add", "driftnet", "--scope", "user", "--env", "DRIFTNET_AGENT=claude-code", "--", "npx", ...STDIO_ARGS];
+      : ["mcp", "add", "driftnet", "--scope", "user", ...Object.entries({ DRIFTNET_AGENT: "claude-code", ...location }).flatMap(([k, v]) => ["--env", `${k}=${v}`]), "--", "npx", ...STDIO_ARGS];
     steps.push({
       client: "claude-code",
       state: "add",
-      detail: `claude mcp add driftnet --scope user (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
+      detail: `claude mcp add driftnet --scope user (${remote ? `remote ${remote.url}` : localVia(location)})`,
       apply: async () => {
         const r = await run(bin, args);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0] || `claude exited ${r.code}`);
@@ -254,6 +311,7 @@ function planSkill(ctx: InitCtx): Step | undefined {
     client: "claude-code",
     state: existsSync(dest) ? "update" : "add",
     detail: `skill ${dest}`,
+    skill: true,
     apply: async () => {
       const b = backup(dest);
       mkdirSync(dirname(dest), { recursive: true });
@@ -291,19 +349,20 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
   }
   const scrub = (s: string) => (remote ? s.split(remote.token).join("***") : s);
   const run = ctx.run ?? realRun;
+  const location = locationVars(ctx);
   const wanted = (explicit ? [clientFlag] : [...CLIENTS]) as Client[];
 
   const steps: Step[] = [];
   for (const c of wanted) {
     if (c === "claude-code") {
-      const cc = await planClaudeCode(ctx, run, remote);
+      const cc = await planClaudeCode(ctx, run, location, remote);
       steps.push(...cc);
       if (cc[0]?.state !== "skip") {
         const s = planSkill(ctx);
         if (s) steps.push(s);
       }
-    } else if (c === "codex") steps.push(planCodex(ctx, explicit, remote));
-    else steps.push(planJson(ctx, c, explicit, remote));
+    } else if (c === "codex") steps.push(planCodex(ctx, explicit, location, remote));
+    else steps.push(planJson(ctx, c, explicit, location, remote));
   }
 
   const show = (verb: Record<State, string>) => {
@@ -335,6 +394,7 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
   }
 
   const changed = new Set<Client>();
+  let entries = 0; // MCP entries written; a skill file alone does not change where the server looks
   let failed = steps.some((s) => s.state === "fail");
   ctx.out("driftnet init:");
   for (const s of steps) {
@@ -347,12 +407,13 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
       const note = await s.apply();
       ctx.out(`  ${name} ${WORD[s.state]}: ${scrub(s.detail)}${note ? ` [${scrub(note)}]` : ""}`);
       changed.add(s.client);
+      if (!s.skill) entries++;
     } catch (e) {
       failed = true;
       ctx.out(`  ${name} failed: ${scrub((e as Error).message)}`);
     }
   }
   for (const c of changed) ctx.out(`Restart ${LABEL[c]} to load driftnet.`);
-  if (changed.size && !remote) ctx.out("The local MCP server opens ~/.driftnet directly; run `npx driftnet` too for the web page and chat bots.");
+  if (entries && !remote) ctx.out(`The local MCP server opens ${dataAt(location)} directly; run \`npx driftnet\` too for the web page and chat bots.`);
   return failed ? 1 : 0;
 }

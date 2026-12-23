@@ -478,3 +478,27 @@ test("existing providers are unchanged", () => {
   assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "anthropic", DRIFTNET_LLM_MODEL: "m" }), /DRIFTNET_LLM_API_KEY is required/);
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "claude-cli" })?.label.startsWith("claude"), true);
 });
+
+test("openai-compatible: a model on this computer gets minutes, any other address 30 s", async () => {
+  const real = AbortSignal.timeout;
+  const waits: number[] = [];
+  AbortSignal.timeout = (ms) => {
+    waits.push(ms);
+    return AbortSignal.abort(); // no request goes out
+  };
+  try {
+    for (const base of ["http://127.0.0.1:11434/v1", "https://api.openai.com/v1", ""]) {
+      const p = createProvider({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "m", DRIFTNET_LLM_API_KEY: "k", ...(base ? { DRIFTNET_LLM_BASE_URL: base } : {}) })!;
+      await assert.rejects(p.complete({ system: "s", user: "u", schemaName: "x", schema: z.object({ ok: z.boolean() }), maxTokens: 10 }));
+    }
+  } finally {
+    AbortSignal.timeout = real;
+  }
+  assert.deepEqual(waits, [300_000, 30_000, 30_000]);
+});
+
+test("claude-cli: reasoning effort `none`, left over from another provider, is not passed on", () => {
+  const effort = (v: string) => (createProvider({ DRIFTNET_LLM_PROVIDER: "claude-cli", DRIFTNET_LLM_EFFORT: v }) as unknown as { opts: { effort?: string } }).opts.effort;
+  assert.equal(effort("none"), undefined);
+  assert.equal(effort("high"), "high");
+});

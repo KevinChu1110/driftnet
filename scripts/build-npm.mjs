@@ -47,15 +47,14 @@ await import("./driftnet.mjs");
 );
 cpSync(join(root, "apps/server/public"), join(out, "public"), { recursive: true });
 for (const f of ["LICENSE", "NOTICE", ".env.example"]) cpSync(join(root, f), join(out, f));
-// npmjs.com can't see the repo's assets/ folder: point images and links at GitHub.
-for (const f of ["README.md", "README.zh-TW.md"]) {
-  writeFileSync(
-    join(out, f),
-    readFileSync(join(root, f), "utf8")
-      .replace(/(src|href)="(assets\/[^"]+)"/g, '$1="https://raw.githubusercontent.com/KevinChu1110/driftnet/main/$2"')
-      .replace(/\]\((?!https?:|#)([^)]+)\)/g, "](https://github.com/KevinChu1110/driftnet/blob/main/$1)"),
-  );
-}
+// npmjs.com can't see the repo's assets/ folder: point images and links at GitHub. Only one README goes in: with
+// README.zh-TW.md also in the package, npm showed that one on the package page.
+writeFileSync(
+  join(out, "README.md"),
+  readFileSync(join(root, "README.md"), "utf8")
+    .replace(/(src|srcset|href)="(assets\/[^"]+)"/g, '$1="https://raw.githubusercontent.com/KevinChu1110/driftnet/main/$2"')
+    .replace(/\]\((?!https?:|#)([^)]+)\)/g, "](https://github.com/KevinChu1110/driftnet/blob/main/$1)"),
+);
 cpSync(join(root, "examples"), join(out, "examples"), { recursive: true });
 // `driftnet init` copies this into ~/.claude/skills/.
 cpSync(join(root, "skills/driftnet"), join(out, "skills/driftnet"), { recursive: true });
@@ -71,7 +70,7 @@ writeFileSync(
       license: rootPkg.license,
       type: "module",
       bin: { driftnet: "dist/cli.mjs" },
-      files: ["dist", "public", "examples", "skills", "LICENSE", "NOTICE", ".env.example", "README.zh-TW.md"],
+      files: ["dist", "public", "examples", "skills", "LICENSE", "NOTICE", ".env.example"],
       engines: rootPkg.engines,
       repository: { type: "git", url: "git+https://github.com/KevinChu1110/driftnet.git" },
       homepage: "https://github.com/KevinChu1110/driftnet#readme",

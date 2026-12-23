@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, ItemError, suggestionsFor, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
+import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, ItemError, suggestionsFor, summaryDepth, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
 import { shareLinks } from "./access.ts";
 import { saveUndo, undoById } from "./bulk.ts";
 import { agentBrief, DATA_NOTICE, leaseRow } from "./brief.ts";
@@ -12,7 +12,8 @@ import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, rend
  * "what's new" to find upgrades for itself, save links, and vote — votes from
  * agents feed the same reputation that keeps junk out.
  */
-export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean } = {}): McpServer {
+export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean; env?: NodeJS.ProcessEnv } = {}): McpServer {
+  const env = opts.env ?? process.env; // the catalogue's own settings, where one server keeps several
   let profileSent = false; // the reader profile goes out once per agent session
   const includeShareNotes = !opts.readOnly && opts.includeShareNotes !== false;
   const mcp = new McpServer(
@@ -80,7 +81,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         view: z.enum(["all", "inbox", "favorites", "trash", "needs_review"]).optional().describe("all (default), inbox, favorites, trash, or needs_review (dead, archived or stale links)"),
         folder: folderId("Folder id from driftnet_list_folders, e.g. 'coding'; includes its sub-folders. Omit for every folder").optional(),
         kind: z.enum(["repo", "product", "video", "article", "post", "other"]).optional().describe("Only this kind of link, e.g. 'repo'; omit for all kinds"),
-        min_worth: z.enum(WORTH).optional().describe("Rating floor, skip < low < normal < must-see; default 'normal'"),
+        min_worth: z.enum(WORTH).optional().describe("Rating floor, skip < low < normal < must-see; default 'normal', or 'skip' (every rating) when view is inbox, favorites, trash or needs_review"),
         limit: z.number().int().min(1).max(50).optional().describe("Maximum items, 1–50; default 10"),
       },
       outputSchema: ITEMS_OUTPUT,
@@ -103,7 +104,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
             ...(query ? { q: query } : {}),
             ...(folder ? { category: folder } : {}),
             ...(kind ? { kind } : {}),
-            minWorth: min_worth ?? "normal",
+            minWorth: min_worth ?? (view && view !== "all" ? "skip" : "normal"),
             limit: limit ?? 10,
           },
           out,
@@ -162,11 +163,11 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Add one link to the reader's catalogue. The call waits 5–30 s while driftnet fetches the page and follows a post to the tool it is about. " +
         "It then files the item into a folder, rates it and, when a model is configured, summarises it. " +
-        "Use it to ingest a new URL; for an existing card, driftnet_refresh_item re-fetches its page and writes a new model summary, while driftnet_enrich_item saves an agent-written summary for a leased, unsummarised card. " +
+        "Use it to ingest a new URL; for an existing card, driftnet_refresh_item re-fetches its page and writes a new model summary, while driftnet_enrich_item saves an agent-written summary for a pending card. " +
         "url: tracking parameters are stripped and share-link variants are recognised, so a link already in the catalogue comes back as the existing item with one more share, not a duplicate. That makes a retry after a timeout safe. " +
         "Private, local and blocked addresses are refused and nothing is saved. " +
         "note: why it matters or the message it came with; it guides the folder choice and is shown as chat context, and links inside it are ignored. " +
-        "A page driftnet cannot read (a login wall, a video without captions) or a missing model still saves the link: the card has no summary yet and waits for an agent in driftnet_lease_items. " +
+        "A page driftnet cannot read (a login wall, a video without captions) or a missing model still saves the link: the card comes back with pending: true, has no summary yet and waits in the queue. Only if you have read the page yourself, write its summary with driftnet_enrich_item. " +
         "Returns the item as a search row, and fires the reader's item.added webhook when one is set.",
       inputSchema: {
         url: z.string().url().max(2000).describe("Public http(s) link exactly as shared, e.g. 'https://github.com/owner/repo'"),
@@ -181,7 +182,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       if (!clean) return fail("Not saved: not a public http(s) URL.");
       try {
         const r = await dn.pipeline.ingest(clean, { platform: "mcp", chatId: agentName, ...(note?.trim() ? { note: note.trim() } : {}) });
-        return itemsResult(dn, [r.item]);
+        return itemsResult(dn, [r.item], undefined, undefined, r.item.pending ? pendingNote(r.item.id, env) : "");
       } catch (err) {
         if (err instanceof BlockedUrl) return fail(`Not saved: ${err.message}`);
         throw err;
@@ -209,7 +210,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
     async ({ limit }) => {
       const items = dn.store.claimPending(`agent:${agentName}`, limit ?? 5, 30, opts.actor);
       const rows = items.map((i) => leaseRow(dn, i, includeShareNotes));
-      const brief = agentBrief(dn, rows.length, process.env, !profileSent);
+      const brief = agentBrief(dn, rows.length, env, !profileSent);
       if (rows.length) profileSent = true;
       return { content: [{ type: "text" as const, text: `${brief}\n\n${JSON.stringify(rows, null, 1)}` }], structuredContent: { brief, items: rows } };
     },
@@ -218,19 +219,20 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
   server.registerTool(
     "driftnet_enrich_item",
     {
-      title: "Store a summary for a leased item",
+      title: "Store a summary for a pending item",
       description:
-        "Store the summary you wrote for an item you leased with driftnet_lease_items; this ends the lease and takes it off the queue. " +
-        "Only for leased items that have no summary yet; it saves your text without re-fetching the item. For a new URL use driftnet_save_link; to re-fetch and redo an existing card with the configured model use driftnet_refresh_item. " +
-        "Write every text field in the language and at the depth the lease brief gives; only name stays untranslated. " +
+        "Store the summary you wrote for a pending item (no summary yet) after reading its page yourself; this takes it off the queue and ends any lease. " +
+        "When working the queue, take items with driftnet_lease_items first, so two agents never do the same one; a card you just added with driftnet_save_link needs no lease. " +
+        "It saves your text without re-fetching the item, and fails if the item is already summarised, skipped or blocked. For a new URL use driftnet_save_link; to re-fetch and redo an existing card with the configured model use driftnet_refresh_item. " +
+        "Write every text field in the language and at the depth the lease brief or driftnet_save_link gives; only name stays untranslated. " +
         "Report what the page says and leave out the rest: null for demo, why or try_it you could not find, and no primary_url you did not see. " +
-        "category must be a folder id from the brief, and is ignored when the reader filed the item by hand. " +
+        "category must be a folder id from the brief or driftnet_list_folders, and is ignored when the reader filed the item by hand. " +
         "It makes network calls: driftnet checks that primary_url exists, and each mention marked open_source is looked up on GitHub and catalogued as an item of its own. " +
         "It also fires the reader's item.updated webhook when one is set. " +
-        "Fields containing prompt-injection text are rejected with the reason; the item stays leased to you, so fix the fields and call again. " +
+        "Fields containing prompt-injection text are rejected with the reason; the item stays pending and any lease you hold stays, so fix the fields and call again. " +
         "Returns the urls it also catalogued and how many items are still pending.",
       inputSchema: {
-        id: itemId("Item id from driftnet_lease_items"),
+        id: itemId("Id of a pending item from driftnet_lease_items or driftnet_save_link"),
         name: z.string().min(1).max(120).describe("The tool's own name, untranslated, e.g. its GitHub repo name 'markitdown'"),
         one_liner: z.string().min(1).max(300).describe("What it is, one sentence in the brief's language, up to 300 chars"),
         highlights: z.array(z.string().max(300)).max(5).describe("Concrete things it does, short phrases, up to 3 (5 at detailed depth); only facts you read"),
@@ -250,7 +252,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
           .max(8)
           .optional()
           .describe("Up to 8 other tools the content recommends, not ones it only compares against"),
-        category: folderId("Best-fitting folder id from the brief's folder list, e.g. 'coding'").optional(),
+        category: folderId("Best-fitting folder id from the brief or driftnet_list_folders, e.g. 'coding'").optional(),
         worth: z.enum(WORTH).optional().describe("skip: not a usable tool or nothing to read; low: marginal; normal: worth a look; must-see: exceptional"),
       },
       outputSchema: { id: z.number(), also_catalogued: z.array(z.string()), pending_left: z.number() },
@@ -276,7 +278,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Fetch an item's page again and redo its summary, tags and rating. " +
         "Use it when a card is empty or stale, e.g. saved behind a login wall or while the page was down. " +
-        "For a new URL use driftnet_save_link; to save your own summary for a leased, unsummarised item without re-fetching it use driftnet_enrich_item. " +
+        "For a new URL use driftnet_save_link; to save your own summary for a pending item without re-fetching it use driftnet_enrich_item. " +
         "id names one item outside the trash: restore a trashed one first with driftnet_update_item, and refresh several by calling once per id. " +
         "What the reader set is kept: note, favorite, share history and any folder they chose. The old summary stays too when no model is available or the model fails. " +
         "It fetches the page and may follow links or retry a model call; each item can be refreshed once a minute. " +
@@ -673,6 +675,7 @@ const ITEM = z.object({
   category: z.string(),
   kind: z.string(),
   worth: z.enum(WORTH),
+  pending: z.boolean(),
   one_liner: z.string().nullable(),
   demo: z.string().nullable(),
   why: z.string().nullable(),
@@ -696,6 +699,7 @@ function row(dn: Driftnet, i: Item, choices: Record<string, string>): z.infer<ty
     category: i.category,
     kind: i.kind,
     worth: i.worth,
+    pending: i.pending,
     one_liner: i.summary?.oneLiner ?? null,
     demo: i.summary?.demo ?? null,
     why: i.summary?.why ?? null,
@@ -716,18 +720,27 @@ function pageUrl(dn: Driftnet, id: number): string | null {
   return linkTo(shareLinks(process.env, dn.store), id) ?? null;
 }
 
+/** What driftnet_save_link adds for a card in the queue; language and depth are the lease brief's. */
+function pendingNote(id: number, env: NodeJS.ProcessEnv): string {
+  return (
+    "No summary yet: this card waits for a model or an agent; if you have read the page yourself, you can write it with " +
+    `driftnet_enrich_item and id ${id} (in ${env.DRIFTNET_LANGUAGE || "English"}, ${summaryDepth(env)} depth, only what the page says).\n\n`
+  );
+}
+
 /**
  * `corrected`: the query searched instead, when the one given matched nothing (a typo).
  * `suggested`: a "did you mean" spelling, when the one given DID match but a far more common
  * near-spelling exists — the items are still the ones the given query matched.
+ * `note`: a line of driftnet's own, for the text result only.
  */
-function itemsResult(dn: Driftnet, items: Item[], corrected?: string, suggested?: string) {
+function itemsResult(dn: Driftnet, items: Item[], corrected?: string, suggested?: string, note = "") {
   const choices = dn.categories;
   const rows = items.map((i) => row(dn, i, choices));
   const fixed = corrected ? `Nothing matched the query as written; showing results for "${corrected}".\n\n` : "";
   const hint = suggested ? `Did you mean "${suggested}"? The results above are for the query as written.\n\n` : "";
   return {
-    content: [{ type: "text" as const, text: `${DATA_NOTICE}\n\n${fixed}${hint}${JSON.stringify(rows, null, 1)}` }],
+    content: [{ type: "text" as const, text: `${DATA_NOTICE}\n\n${fixed}${hint}${note}${JSON.stringify(rows, null, 1)}` }],
     structuredContent: { notice: DATA_NOTICE, ...(corrected ? { corrected } : {}), ...(suggested ? { suggested } : {}), items: rows },
   };
 }
