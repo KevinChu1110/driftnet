@@ -79,6 +79,14 @@ server.listen(PORT, HOST, () => {
     (line) => console.log(line),
     (e) => console.warn(`semantic search: off (${e instanceof Error ? e.message : "error"})`),
   );
+  // Agents over stdio (`driftnet mcp`) save cards from their own process: embed those too.
+  setInterval(() => {
+    try {
+      dn.semantic.sweep();
+    } catch (e) {
+      console.warn(`semantic: ${e instanceof Error ? e.message : "error"}`); // a file that can't be read now must not stop the server
+    }
+  }, 60_000).unref();
   healthFor(dn.store).start(env); // does nothing unless DRIFTNET_HEALTH=weekly (read live)
   void suggestLocalModel();
   // At most once a day (the time of the last try is in the database), 3 s timeout, never blocks start.

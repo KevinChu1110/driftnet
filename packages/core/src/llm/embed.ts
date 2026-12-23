@@ -52,6 +52,13 @@ export function normalize(v: ArrayLike<number>): Float32Array {
   return out;
 }
 
+/** A base URL without the slashes at its end (a loop: a regular expression is slow on a very long run of them). */
+function trimSlashes(url: string): string {
+  let end = url.length;
+  while (url[end - 1] === "/") end--;
+  return url.slice(0, end);
+}
+
 /** Exactly this machine: localhost, ::1, or a dotted 127.x.y.z (so 127.0.0.1.evil.com is not local). */
 export function isLocalUrl(url: string): boolean {
   try {
@@ -104,7 +111,7 @@ const asVectors = (rows: unknown, want: number): Float32Array[] => {
 };
 
 export function openaiEmbedder(o: { baseUrl: string; model: string; apiKey?: string | undefined; fetch?: FetchLike }): Embedder {
-  const base = o.baseUrl.replace(/\/+$/, "");
+  const base = trimSlashes(o.baseUrl);
   const f = o.fetch ?? fetch;
   return {
     label: `openai:${o.model} @ ${new URL(base).host}`,
@@ -127,7 +134,7 @@ export function openaiEmbedder(o: { baseUrl: string; model: string; apiKey?: str
 }
 
 export function ollamaEmbedder(o: { baseUrl: string; model: string; fetch?: FetchLike }): Embedder {
-  const base = o.baseUrl.replace(/\/+$/, "");
+  const base = trimSlashes(o.baseUrl);
   const f = o.fetch ?? fetch;
   return {
     label: `ollama:${o.model}`,
@@ -177,8 +184,26 @@ export class EmbedConfigError extends Error {}
 
 /** Where a local Ollama would be: the LLM base URL when that is loopback (minus /v1), else the default port. */
 function localCandidates(env: NodeJS.ProcessEnv): string[] {
-  const llm = env.DRIFTNET_LLM_BASE_URL?.trim().replace(/\/+(v1)?\/*$/, "");
+  const llm = trimSlashes(trimSlashes(env.DRIFTNET_LLM_BASE_URL?.trim() ?? "").replace(/\/v1$/, ""));
   return [...new Set([...(llm && isLocalUrl(llm) ? [llm] : []), OLLAMA_URL])];
+}
+
+/**
+ * The settings that decide where text goes to be embedded, as one value to compare. The server keeps it next to the
+ * vectors, so an agent's stdio server notices a change made after it started. Hashed (a URL can be private); no key in it.
+ */
+export function embedChoice(env: NodeJS.ProcessEnv): string {
+  const v = (key: string) => env[key]?.trim() ?? "";
+  if (v("DRIFTNET_EMBED").toLowerCase() === "off") return "off";
+  const named = v("DRIFTNET_EMBED_PROVIDER").toLowerCase();
+  const model = v("DRIFTNET_EMBED_MODEL") || DEFAULT_MODELS[named as keyof typeof DEFAULT_MODELS] || DEFAULT_MODELS.ollama;
+  const llm = v("DRIFTNET_LLM_PROVIDER").toLowerCase() === "openai" ? v("DRIFTNET_LLM_BASE_URL") : "";
+  // Auto only ever asks this machine and Gemini has one address, so there the URL does not matter.
+  const base = named === "openai" || named === "ollama" ? v("DRIFTNET_EMBED_BASE_URL") || (named === "openai" ? llm : "") : "";
+  return createHash("sha256")
+    .update([named || "auto", model, trimSlashes(base)].join("\n"))
+    .digest("hex")
+    .slice(0, 24);
 }
 
 /**
@@ -220,7 +245,7 @@ export async function createEmbedder(env: NodeJS.ProcessEnv, opts: { fetch?: Fet
 
   // auto: only a local endpoint that already has the model switches it on.
   const want = model(DEFAULT_MODELS.ollama);
-  for (const base of env.DRIFTNET_EMBED_BASE_URL && isLocalUrl(env.DRIFTNET_EMBED_BASE_URL) ? [env.DRIFTNET_EMBED_BASE_URL.replace(/\/+$/, "")] : localCandidates(env)) {
+  for (const base of env.DRIFTNET_EMBED_BASE_URL && isLocalUrl(env.DRIFTNET_EMBED_BASE_URL) ? [trimSlashes(env.DRIFTNET_EMBED_BASE_URL)] : localCandidates(env)) {
     try {
       const f = fetchFor(base);
       const res = await f(`${base}/api/tags`, { method: "GET", signal: AbortSignal.timeout(1000) });
