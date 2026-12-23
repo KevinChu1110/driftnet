@@ -5,12 +5,21 @@ import type { Route } from "../route.ts";
 /** The reader's folder tree. Order matters: the specific POSTs come before the catch-all. */
 export const routes: Route[] = [
   {
-    method: "GET", pattern: "/api/folders", access: "read",
-    handler: ({ send, app: { dn } }) => send(200, dn.store.folders().map((f) => ({ ...f, label: Object.fromEntries(LOCALES.map((l) => [l, dn.folderLabel(f.id, l)])) }))),
+    method: "GET",
+    pattern: "/api/folders",
+    access: "read",
+    handler: ({ send, app: { dn } }) =>
+      send(
+        200,
+        dn.store.folders().map((f) => ({ ...f, label: Object.fromEntries(LOCALES.map((l) => [l, dn.folderLabel(f.id, l)])) })),
+      ),
   },
   // An AI plan to tidy the tree: proposed for review (costs a model call), applied only for what the reader ticked.
   {
-    method: "POST", pattern: /^\/api\/folders\/suggest(\/apply)?$/, example: "/api/folders/suggest", access: "write",
+    method: "POST",
+    pattern: /^\/api\/folders\/suggest(\/apply)?$/,
+    example: "/api/folders/suggest",
+    access: "write",
     handler: async ({ m, send, json, app: { dn, env } }) => {
       const out = !m[1] ? await suggestFolders(dn, env.DRIFTNET_LANGUAGE || "English") : applySuggested(dn, await json<unknown>());
       return send(out.status, out.body);
@@ -18,7 +27,9 @@ export const routes: Route[] = [
   },
   // First run: swap the untouched starter folders for another template. 409 once the reader has put anything in.
   {
-    method: "POST", pattern: "/api/folders/template", access: "write",
+    method: "POST",
+    pattern: "/api/folders/template",
+    access: "write",
     handler: async ({ send, json, app: { dn } }) => {
       try {
         return send(200, { template: applyFolderTemplate(dn.store, String((await json<{ template?: string }>()).template ?? "")) });
@@ -29,7 +40,10 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "NON_GET", pattern: /^\/api\/folders(?:\/([^/]+))?$/, example: "/api/folders", access: "write",
+    method: "NON_GET",
+    pattern: /^\/api\/folders(?:\/([^/]+))?$/,
+    example: "/api/folders",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn } }) => {
       const id = m[1] ? decodeURIComponent(m[1]) : null;
       try {

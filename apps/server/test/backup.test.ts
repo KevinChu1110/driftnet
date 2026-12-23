@@ -14,19 +14,22 @@ import { agentBrief } from "../src/brief.ts";
 
 const PASSWORD = "backup-test-password-1A!";
 const READ_KEY = "backup-test-read-key-1234";
-const SECRET_ENV = [
-  "DRIFTNET_LANGUAGE=Japanese",
-  "DRIFTNET_PROFILE=`Backend engineer\nnot interested in crypto`",
-  "DRIFTNET_LLM_API_KEY=sk-super-secret",
-  "TELEGRAM_BOT_TOKEN=tg-super-secret",
-  `DRIFTNET_READ_KEY=${READ_KEY}`,
-  "DRIFTNET_WEBHOOK_URL=https://hooks.test/abc-secret",
-  "SLACK_SIGNING_SECRET=slack-super-secret",
-].join("\n") + "\n";
+const SECRET_ENV =
+  [
+    "DRIFTNET_LANGUAGE=Japanese",
+    "DRIFTNET_PROFILE=`Backend engineer\nnot interested in crypto`",
+    "DRIFTNET_LLM_API_KEY=sk-super-secret",
+    "TELEGRAM_BOT_TOKEN=tg-super-secret",
+    `DRIFTNET_READ_KEY=${READ_KEY}`,
+    "DRIFTNET_WEBHOOK_URL=https://hooks.test/abc-secret",
+    "SLACK_SIGNING_SECRET=slack-super-secret",
+  ].join("\n") + "\n";
 const SECRET_WORDS = ["sk-super-secret", "tg-super-secret", READ_KEY, "abc-secret", "slack-super-secret"];
 
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 const judgement = { isAiTool: 1, category: "coding-agent", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 
@@ -106,7 +109,10 @@ test("backup: a zip with a manifest, a database snapshot that opens and has the 
   for (const w of SECRET_WORDS) assert.ok(!c.settings.includes(w), `${w} leaked into settings.env`);
   // the temp snapshot never outlives the request
   await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(readdirSync(b.home).filter((n) => n.startsWith(".backup-") || n.startsWith(".restore-")), []);
+  assert.deepEqual(
+    readdirSync(b.home).filter((n) => n.startsWith(".backup-") || n.startsWith(".restore-")),
+    [],
+  );
   // standard tools open it
   try {
     const f = join(mkdtempSync(join(tmpdir(), "driftnet-z-")), "b.zip");
@@ -135,9 +141,18 @@ test("backup access: admin password only; no credentials, the read key and agent
   const b = await boot();
   const write = b.dn.store.createAgentToken({ name: "Hermes", scope: "write" });
   const read = b.dn.store.createAgentToken({ name: "Dash", scope: "read" });
-  for (const [method, path] of [["GET", "/api/backup"], ["POST", "/api/backup/restore"]] as const) {
+  for (const [method, path] of [
+    ["GET", "/api/backup"],
+    ["POST", "/api/backup/restore"],
+  ] as const) {
     const h = method === "POST" ? zipHeaders() : {};
-    for (const who of [{} as Record<string, string>, { authorization: `Bearer ${READ_KEY}` }, { authorization: `Bearer ${write.token}` }, { authorization: `Bearer ${read.token}` }, { authorization: "Bearer nope" }]) {
+    for (const who of [
+      {} as Record<string, string>,
+      { authorization: `Bearer ${READ_KEY}` },
+      { authorization: `Bearer ${write.token}` },
+      { authorization: `Bearer ${read.token}` },
+      { authorization: "Bearer nope" },
+    ]) {
       const r = await b.call(method, path, { ...h, ...who }, method === "POST" ? Buffer.from("x") : undefined);
       assert.ok(r.status === 401 || r.status === 403, `${method} ${path} with ${JSON.stringify(who)} answered ${r.status}`);
     }
@@ -156,17 +171,60 @@ test("restore: bad input is refused and nothing is staged", async () => {
     assert.ok(!existsSync(pendingPath(b.db)), "nothing may be staged");
   };
   await refused(Buffer.from("this is not a zip at all, just some text that is long enough"), /not a zip/);
-  await refused(await build([{ name: "../driftnet.db", data: g.db }, { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }]), /unsafe path/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "driftnet.db", data: g.db }, { name: "extra.sh", data: Buffer.from("echo hi") }]), /unexpected file/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "sub/driftnet.db", data: g.db }]), /unexpected file/);
+  await refused(
+    await build([
+      { name: "../driftnet.db", data: g.db },
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+    ]),
+    /unsafe path/,
+  );
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "driftnet.db", data: g.db },
+      { name: "extra.sh", data: Buffer.from("echo hi") },
+    ]),
+    /unexpected file/,
+  );
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "sub/driftnet.db", data: g.db },
+    ]),
+    /unexpected file/,
+  );
   await refused(await build([{ name: "driftnet.db", data: g.db }]), /manifest/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from("{}") }, { name: "driftnet.db", data: g.db }]), /not a driftnet backup/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.alloc(300 * 1024, 32) }, { name: "driftnet.db", data: g.db }]), /larger than/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "driftnet.db", data: Buffer.from("not sqlite, just text") }]), /not a SQLite/);
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from("{}") },
+      { name: "driftnet.db", data: g.db },
+    ]),
+    /not a driftnet backup/,
+  );
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.alloc(300 * 1024, 32) },
+      { name: "driftnet.db", data: g.db },
+    ]),
+    /larger than/,
+  );
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "driftnet.db", data: Buffer.from("not sqlite, just text") },
+    ]),
+    /not a SQLite/,
+  );
   // corrupted pages
   const bad = Buffer.from(g.db);
   for (let i = 4096; i < Math.min(bad.length, 4096 * 6); i++) bad[i] = (i * 7) & 0xff;
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "driftnet.db", data: bad }]), /damaged|could not be/);
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "driftnet.db", data: bad },
+    ]),
+    /damaged|could not be/,
+  );
   // a newer schema, in the manifest and in the database itself
   const newer = join(mkdtempSync(join(tmpdir(), "driftnet-newer-")), "n.db");
   writeFileSync(newer, g.db);
@@ -175,8 +233,20 @@ test("restore: bad input is refused and nothing is staged", async () => {
   nd.exec(`PRAGMA user_version = ${SCHEMA_LATEST + 1}`);
   nd.close();
   const newerBytes = readFileSync(newer);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify({ ...g.manifest, schema: SCHEMA_LATEST + 1 })) }, { name: "driftnet.db", data: newerBytes }]), /newer driftnet/);
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "driftnet.db", data: newerBytes }]), /newer driftnet/);
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify({ ...g.manifest, schema: SCHEMA_LATEST + 1 })) },
+      { name: "driftnet.db", data: newerBytes },
+    ]),
+    /newer driftnet/,
+  );
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "driftnet.db", data: newerBytes },
+    ]),
+    /newer driftnet/,
+  );
   // code smuggled into the database
   const evil = join(mkdtempSync(join(tmpdir(), "driftnet-evil-")), "e.db");
   writeFileSync(evil, g.db);
@@ -184,12 +254,21 @@ test("restore: bad input is refused and nothing is staged", async () => {
   ed.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   ed.exec("CREATE TRIGGER sneaky AFTER INSERT ON items BEGIN UPDATE items SET title = 'x'; END");
   ed.close();
-  await refused(await build([{ name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) }, { name: "driftnet.db", data: readFileSync(evil) }]), /code driftnet did not create/);
+  await refused(
+    await build([
+      { name: "manifest.json", data: Buffer.from(JSON.stringify(g.manifest)) },
+      { name: "driftnet.db", data: readFileSync(evil) },
+    ]),
+    /code driftnet did not create/,
+  );
   // the request itself: wrong content type, another site, too big
   assert.equal((await b.call("POST", "/api/backup/restore", { ...b.auth, "content-type": "application/json" }, g.zip)).status, 403);
   assert.equal((await post(g.zip, { origin: "https://evil.example" })).status, 403);
   assert.equal((await b.call("POST", "/api/backup/restore", { ...b.auth, ...zipHeaders(), "content-length": String(201 * 1024 * 1024) })).status, 413);
-  assert.deepEqual(readdirSync(b.home).filter((n) => n.startsWith(".")  && n !== ".env"), []);
+  assert.deepEqual(
+    readdirSync(b.home).filter((n) => n.startsWith(".") && n !== ".env"),
+    [],
+  );
 });
 
 test("restore: a valid backup is staged, nothing live changes, the settings are shown but not applied, and the swap happens at the next start", async () => {
@@ -258,12 +337,19 @@ test("settingsForBackup: allow-list plus secret filter", () => {
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
 function cliCtx(home: string, extraEnv: Record<string, string> = {}) {
-  const out: string[] = [], err: string[] = [];
+  const out: string[] = [],
+    err: string[] = [];
   // port 1: nothing listens, so "the server is down"
   const ctx: Ctx = {
     env: { DRIFTNET_HOME: home, DRIFTNET_URL: "http://127.0.0.1:1", ...extraEnv },
-    out: (s) => out.push(s), err: (s) => err.push(s), writeBytes: () => {},
-    fetch, isTTY: false, confirm: async () => true, open: () => {}, sleep: async () => {},
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    writeBytes: () => {},
+    fetch,
+    isTTY: false,
+    confirm: async () => true,
+    open: () => {},
+    sleep: async () => {},
   };
   return { ctx, out, err };
 }
@@ -281,7 +367,10 @@ test("cli backup with the server down: reads the database directly, no secrets b
   const withSecrets = join(mkdtempSync(join(tmpdir(), "driftnet-cli-out-")), "s.zip");
   assert.equal(await HANDLERS.backup!(cliCtx(b.home).ctx, ["-o", withSecrets, "--secrets"]), 0);
   assert.ok((await unzipTo(readFileSync(withSecrets))).settings.includes("sk-super-secret"));
-  assert.deepEqual(readdirSync(b.home).filter((n) => n.startsWith(".backup-")), []);
+  assert.deepEqual(
+    readdirSync(b.home).filter((n) => n.startsWith(".backup-")),
+    [],
+  );
   // no database at all: a clear message, exit 1
   const empty = cliCtx(mkdtempSync(join(tmpdir(), "driftnet-empty-")));
   assert.equal(await HANDLERS.backup!(empty.ctx, ["-o", join(tmpdir(), "nope.zip")]), 1);
@@ -318,7 +407,10 @@ test("cli restore: refuses while a server runs; with it stopped it restores, kee
   writeFileSync(zipFile, g.zip);
   b.dn.store.upsert({ url: "https://backup.test/9", aliases: [], title: "item 9", judgement, summary: null, flags: [], source: "s" });
   // a server answers: refused, nothing staged or changed
-  const srv: Server = createServer((_req, res) => { res.writeHead(401); res.end("{}"); });
+  const srv: Server = createServer((_req, res) => {
+    res.writeHead(401);
+    res.end("{}");
+  });
   await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
   const up = cliCtx(b.home, { DRIFTNET_URL: `http://127.0.0.1:${(srv.address() as { port: number }).port}` });
   assert.equal(await HANDLERS.restore!(up.ctx, [zipFile]), 1);
@@ -353,7 +445,11 @@ test("brief: the agent queue brief carries the reader's profile once, clipped an
 
 const stateKeys = (file: string) => {
   const d = new DatabaseSync(file, { readOnly: true });
-  try { return (d.prepare("SELECT key FROM state").all() as { key: string }[]).map((r) => r.key); } finally { d.close(); }
+  try {
+    return (d.prepare("SELECT key FROM state").all() as { key: string }[]).map((r) => r.key);
+  } finally {
+    d.close();
+  }
 };
 
 test("backup: a default backup carries no signing secrets (not even in free pages); --secrets keeps them", async () => {
@@ -410,13 +506,16 @@ test("restore check: a backup missing one of our tables or columns is refused; e
 
 test("settingsForBackup: a value that carries a credential is dropped whatever the key", () => {
   const f = join(mkdtempSync(join(tmpdir(), "driftnet-env2-")), ".env");
-  writeFileSync(f, [
-    "DRIFTNET_PUBLIC_URL=https://me.example",
-    "DRIFTNET_LLM_BASE_URL=https://user:pw123@llm.example/v1",
-    "DRIFTNET_EMBED_BASE_URL=https://emb.example/v1?api_key=zzz",
-    "DRIFTNET_PLUGINS=https://x.example/p.js?token=abc",
-    "DRIFTNET_LANGUAGE=English",
-  ].join("\n") + "\n");
+  writeFileSync(
+    f,
+    [
+      "DRIFTNET_PUBLIC_URL=https://me.example",
+      "DRIFTNET_LLM_BASE_URL=https://user:pw123@llm.example/v1",
+      "DRIFTNET_EMBED_BASE_URL=https://emb.example/v1?api_key=zzz",
+      "DRIFTNET_PLUGINS=https://x.example/p.js?token=abc",
+      "DRIFTNET_LANGUAGE=English",
+    ].join("\n") + "\n",
+  );
   const text = settingsForBackup(f, false);
   assert.match(text, /DRIFTNET_PUBLIC_URL=https:\/\/me\.example/);
   assert.match(text, /DRIFTNET_LANGUAGE=English/);

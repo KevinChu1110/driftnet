@@ -11,11 +11,20 @@ import type { Ctx } from "./commands.ts";
 export const CLIENTS = ["claude-code", "claude-desktop", "cursor", "windsurf", "codex", "gemini-cli", "vscode"] as const;
 export type Client = (typeof CLIENTS)[number];
 const LABEL: Record<Client, string> = {
-  "claude-code": "Claude Code", "claude-desktop": "Claude Desktop", cursor: "Cursor", windsurf: "Windsurf", codex: "Codex",
-  "gemini-cli": "Gemini CLI", vscode: "VS Code",
+  "claude-code": "Claude Code",
+  "claude-desktop": "Claude Desktop",
+  cursor: "Cursor",
+  windsurf: "Windsurf",
+  codex: "Codex",
+  "gemini-cli": "Gemini CLI",
+  vscode: "VS Code",
 };
 
-export interface RunResult { code: number; stdout: string; stderr: string }
+export interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
 /** Extra things init needs; tests swap them. Optional so the plain CLI context works as is. */
 export interface InitCtx extends Ctx {
   platform?: NodeJS.Platform;
@@ -27,7 +36,8 @@ export interface InitCtx extends Ctx {
 
 export function realRun(cmd: string, args: string[]): Promise<RunResult> {
   return new Promise((resolve) => {
-    let out = "", err = "";
+    let out = "",
+      err = "";
     try {
       const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       p.stdout.on("data", (d) => (out += d));
@@ -41,8 +51,16 @@ export function realRun(cmd: string, args: string[]): Promise<RunResult> {
 }
 
 type State = "add" | "update" | "same" | "skip" | "fail";
-interface Step { client: Client; state: State; detail: string; apply?: () => Promise<string | void> }
-interface Remote { url: string; token: string }
+interface Step {
+  client: Client;
+  state: State;
+  detail: string;
+  apply?: () => Promise<string | void>;
+}
+interface Remote {
+  url: string;
+  token: string;
+}
 
 const STDIO_ARGS = ["-y", "driftnet", "mcp"];
 const START = "# >>> driftnet (managed by `driftnet init`)";
@@ -50,9 +68,14 @@ const END = "# <<< driftnet";
 
 export function remoteUrl(raw: string): string {
   let u: URL;
-  try { u = new URL(raw); } catch { throw new UsageError(`--remote needs a full URL like https://host:8787 (got "${raw}")`); }
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new UsageError(`--remote needs a full URL like https://host:8787 (got "${raw}")`);
+  }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new UsageError("--remote must be an http(s) URL");
-  u.hash = ""; u.search = "";
+  u.hash = "";
+  u.search = "";
   u.pathname = u.pathname.replace(/\/+$/, "").replace(/\/mcp$/, "") + "/mcp";
   return u.toString();
 }
@@ -130,7 +153,9 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, remote?: Remote)
   const state: State = servers.driftnet === undefined ? "add" : "update";
   const via = remote ? (client === "claude-desktop" ? "remote via mcp-remote bridge" : `remote ${remote.url}`) : "local, npx -y driftnet mcp";
   return {
-    client, state, detail: `${file} (${via})`,
+    client,
+    state,
+    detail: `${file} (${via})`,
     apply: async () => {
       const b = backup(file);
       mkdirSync(dirname(file), { recursive: true });
@@ -163,14 +188,18 @@ function planCodex(ctx: InitCtx, force: boolean, remote?: Remote): Step {
   let state: State;
   if (m) {
     if (m[0] === block) return { client: "codex", state: "same", detail: file };
-    next = text.replace(managed, () => block); state = "update";
+    next = text.replace(managed, () => block);
+    state = "update";
   } else if (/^\s*\[mcp_servers\.driftnet(\.[^\]]*)?\]/m.test(text)) {
     return { client: "codex", state: "same", detail: `${file} (a driftnet entry you wrote yourself is left as is)` };
   } else {
-    next = text + (text && !text.endsWith("\n") ? "\n" : "") + (text.trim() ? "\n" : "") + block + "\n"; state = "add";
+    next = text + (text && !text.endsWith("\n") ? "\n" : "") + (text.trim() ? "\n" : "") + block + "\n";
+    state = "add";
   }
   return {
-    client: "codex", state, detail: `${file} (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
+    client: "codex",
+    state,
+    detail: `${file} (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
     apply: async () => {
       const b = backup(file);
       mkdirSync(dirname(file), { recursive: true });
@@ -190,11 +219,12 @@ async function planClaudeCode(ctx: InitCtx, run: NonNullable<InitCtx["run"]>, re
     steps.push({ client: "claude-code", state: "same", detail: "an MCP entry named driftnet already exists (remove it with `claude mcp remove driftnet` to change it)" });
   } else {
     const args = remote
-      ? ["mcp", "add", "--transport", "http", "driftnet", remote.url, "--scope", "user",
-         "--header", `Authorization: Bearer ${remote.token}`, "--header", "X-Driftnet-Agent: claude-code"]
+      ? ["mcp", "add", "--transport", "http", "driftnet", remote.url, "--scope", "user", "--header", `Authorization: Bearer ${remote.token}`, "--header", "X-Driftnet-Agent: claude-code"]
       : ["mcp", "add", "driftnet", "--scope", "user", "--env", "DRIFTNET_AGENT=claude-code", "--", "npx", ...STDIO_ARGS];
     steps.push({
-      client: "claude-code", state: "add", detail: `claude mcp add driftnet --scope user (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
+      client: "claude-code",
+      state: "add",
+      detail: `claude mcp add driftnet --scope user (${remote ? `remote ${remote.url}` : "local, npx -y driftnet mcp"})`,
       apply: async () => {
         const r = await run(bin, args);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0] || `claude exited ${r.code}`);
@@ -221,7 +251,9 @@ function planSkill(ctx: InitCtx): Step | undefined {
   const want = readFileSync(src);
   if (existsSync(dest) && readFileSync(dest).equals(want)) return { client: "claude-code", state: "same", detail: `skill ${dest}` };
   return {
-    client: "claude-code", state: existsSync(dest) ? "update" : "add", detail: `skill ${dest}`,
+    client: "claude-code",
+    state: existsSync(dest) ? "update" : "add",
+    detail: `skill ${dest}`,
     apply: async () => {
       const b = backup(dest);
       mkdirSync(dirname(dest), { recursive: true });
@@ -237,7 +269,10 @@ export async function init(ctx: Ctx, argv: string[]): Promise<number> {
   try {
     return await runInit(ctx as InitCtx, argv);
   } catch (e) {
-    if (e instanceof UsageError) { ctx.err(`driftnet: ${e.message}`); return 2; }
+    if (e instanceof UsageError) {
+      ctx.err(`driftnet: ${e.message}`);
+      return 2;
+    }
     throw e;
   }
 }
@@ -263,7 +298,10 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
     if (c === "claude-code") {
       const cc = await planClaudeCode(ctx, run, remote);
       steps.push(...cc);
-      if (cc[0]?.state !== "skip") { const s = planSkill(ctx); if (s) steps.push(s); }
+      if (cc[0]?.state !== "skip") {
+        const s = planSkill(ctx);
+        if (s) steps.push(s);
+      }
     } else if (c === "codex") steps.push(planCodex(ctx, explicit, remote));
     else steps.push(planJson(ctx, c, explicit, remote));
   }
@@ -290,7 +328,10 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
       ctx.err("driftnet: not a terminal, so not asking. Re-run with --yes to apply this plan (or --dry-run to only print it).");
       return 1;
     }
-    if (!(await ctx.confirm("Apply?"))) { ctx.out("Nothing changed."); return 0; }
+    if (!(await ctx.confirm("Apply?"))) {
+      ctx.out("Nothing changed.");
+      return 0;
+    }
   }
 
   const changed = new Set<Client>();
@@ -298,7 +339,10 @@ async function runInit(ctx: InitCtx, argv: string[]): Promise<number> {
   ctx.out("driftnet init:");
   for (const s of steps) {
     const name = LABEL[s.client].padEnd(15);
-    if (!s.apply) { ctx.out(`  ${name} ${WORD[s.state]}${s.detail ? `: ${scrub(s.detail)}` : ""}`); continue; }
+    if (!s.apply) {
+      ctx.out(`  ${name} ${WORD[s.state]}${s.detail ? `: ${scrub(s.detail)}` : ""}`);
+      continue;
+    }
     try {
       const note = await s.apply();
       ctx.out(`  ${name} ${WORD[s.state]}: ${scrub(s.detail)}${note ? ` [${scrub(note)}]` : ""}`);

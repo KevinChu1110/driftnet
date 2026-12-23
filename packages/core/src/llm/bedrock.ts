@@ -36,9 +36,7 @@ export class BedrockProvider implements LlmProvider {
   async complete<T extends z.ZodType>(req: StructuredRequest<T>): Promise<z.infer<T>> {
     const url = `https://${this.host}/model/${encodeURIComponent(this.opts.model)}/converse`;
     const body = JSON.stringify({
-      system: [
-        { text: `${req.system}\n\nReply with only one JSON object that matches this JSON Schema, with no other text and no code fence:\n${JSON.stringify(jsonSchemaOf(req.schema))}` },
-      ],
+      system: [{ text: `${req.system}\n\nReply with only one JSON object that matches this JSON Schema, with no other text and no code fence:\n${JSON.stringify(jsonSchemaOf(req.schema))}` }],
       messages: [{ role: "user", content: [{ text: req.user }] }],
       inferenceConfig: { maxTokens: req.maxTokens },
     });

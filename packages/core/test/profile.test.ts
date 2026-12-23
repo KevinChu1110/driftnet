@@ -10,7 +10,13 @@ const answer = { name: "b", one_liner: "Does a thing", highlights: ["x"], use_ca
 
 function capture() {
   const seen: { system: string; user: string }[] = [];
-  const llm: LlmProvider = { label: "t", async complete(req) { seen.push({ system: req.system, user: req.user }); return answer as any; } };
+  const llm: LlmProvider = {
+    label: "t",
+    async complete(req) {
+      seen.push({ system: req.system, user: req.user });
+      return answer as any;
+    },
+  };
   return { seen, llm };
 }
 
@@ -37,7 +43,8 @@ test("profile: goes into the system prompt once, labelled as the reader's own wo
 });
 
 test("profile: no profile, no change to the prompt; the prompt is byte-stable across calls", async () => {
-  const a = capture(), b = capture();
+  const a = capture(),
+    b = capture();
   await new Summarizer(a.llm, "English").summarize(digest, undefined);
   await new Summarizer(b.llm, "English", "", "standard", "").summarize(digest, undefined);
   assert.equal(a.seen[0]!.system, b.seen[0]!.system);

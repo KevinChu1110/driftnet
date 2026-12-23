@@ -9,7 +9,12 @@ import { exportCmd, type Ctx } from "../src/cli/commands.ts";
 import { ShowcaseError, toShowcase, toShowcaseFromApi } from "../src/showcase.ts";
 
 const judge = (category: string, worth: Judgement["worth"] = "normal"): Judgement => ({
-  kind: "repo", category, worth, isAiTool: 1, confidence: 0.9, engine: "heuristic",
+  kind: "repo",
+  category,
+  worth,
+  isAiTool: 1,
+  confidence: 0.9,
+  engine: "heuristic",
 });
 
 function seed() {
@@ -111,7 +116,7 @@ test("toShowcase builds searchable static files, excludes private/flagged/trashe
   const html = byPath.get("index.html")!;
   const json = byPath.get("data.json")!;
 
-  assert.ok(html.includes("Built with <a href=\"https://github.com/KevinChu1110/driftnet\""));
+  assert.ok(html.includes('Built with <a href="https://github.com/KevinChu1110/driftnet"'));
   assert.ok(!html.includes("SUPER SECRET PRIVATE NOTE"), "personal notes never leak");
   assert.ok(!html.includes("PRIVATE CHAT MESSAGE"), "chat messages never leak");
   assert.ok(!json.includes("Trashed secret"));
@@ -165,12 +170,21 @@ test("local and API showcases share filtering, folder paths and localized labels
 
 test("API showcase includes deeply nested folders even when children come first", () => {
   const folders = Array.from({ length: 60 }, (_, i) => ({
-    id: `f${i}`, name: `Folder ${i}`, parent: i ? `f${i - 1}` : null,
+    id: `f${i}`,
+    name: `Folder ${i}`,
+    parent: i ? `f${i - 1}` : null,
   })).reverse();
-  const items = [{
-    id: 1, url: "https://example.com", title: "Deep", kind: "other", category: "f59",
-    worth: "normal", createdAt: "2026-01-01",
-  }];
+  const items = [
+    {
+      id: 1,
+      url: "https://example.com",
+      title: "Deep",
+      kind: "other",
+      category: "f59",
+      worth: "normal",
+      createdAt: "2026-01-01",
+    },
+  ];
   const { data } = toShowcaseFromApi(items, folders, { folder: "f0" });
   assert.equal(data.items.length, 1);
   assert.equal(data.folders[0]?.id, "f59");
@@ -182,15 +196,29 @@ test("showcase search, sorting and filters retain their behavior", () => {
   const html = files.find((f) => f.path === "index.html")!.data;
   const script = html.match(/<script>([\s\S]*?)<\/script>/)![1]!;
   type Listener = (event: { target: { value?: string; dataset?: Record<string, string>; closest?: (selector: string) => unknown }; stopPropagation?: () => void }) => void;
-  const elements = new Map<string, {
-    innerHTML: string; textContent: string; placeholder: string;
-    listeners: Map<string, Listener>; addEventListener: (event: string, listener: Listener) => void;
-  }>();
+  const elements = new Map<
+    string,
+    {
+      innerHTML: string;
+      textContent: string;
+      placeholder: string;
+      listeners: Map<string, Listener>;
+      addEventListener: (event: string, listener: Listener) => void;
+    }
+  >();
   const element = (id: string) => {
     let el = elements.get(id);
     if (!el) {
       const listeners = new Map<string, Listener>();
-      el = { innerHTML: "", textContent: "", placeholder: "", listeners, addEventListener: (event, listener) => { listeners.set(event, listener); } };
+      el = {
+        innerHTML: "",
+        textContent: "",
+        placeholder: "",
+        listeners,
+        addEventListener: (event, listener) => {
+          listeners.set(event, listener);
+        },
+      };
       elements.set(id, el);
     }
     return el;
@@ -216,7 +244,7 @@ test("showcase search, sorting and filters retain their behavior", () => {
   assert.deepEqual(ids(), [2]);
   element("folders").listeners.get("click")!({ target: { closest: () => ({ dataset: { folder: "" } }) } });
   element("grid").listeners.get("click")!({
-    target: { closest: (selector) => selector === "[data-tag]" ? { dataset: { tag: "agent" } } : null },
+    target: { closest: (selector) => (selector === "[data-tag]" ? { dataset: { tag: "agent" } } : null) },
     stopPropagation: () => {},
   });
   assert.deepEqual(ids(), [2]);
@@ -267,7 +295,9 @@ test("CLI `driftnet export --format site` writes index.html, data.json and .noje
     out: (s) => out.push(s),
     err: (s) => err.push(s),
     writeBytes: () => {},
-    fetch: (async () => { throw new Error("ECONNREFUSED"); }) as typeof fetch,
+    fetch: (async () => {
+      throw new Error("ECONNREFUSED");
+    }) as typeof fetch,
     isTTY: false,
     confirm: async () => false,
     open: () => {},

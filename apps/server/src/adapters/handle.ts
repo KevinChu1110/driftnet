@@ -42,9 +42,7 @@ export async function handleChat(
   if (mode === "off" || !results.length) return null;
   const label = (folder: string) => dn.folderLabel(folder, t.locale);
   const full = mode === "full";
-  const plain = full
-    ? results.map((r) => `${renderText(r, base, t, label)}\n${t.footer(r.item.id)}`).join("\n\n")
-    : results.map((r) => renderLink(r, base, t, label)).join("\n");
+  const plain = full ? results.map((r) => `${renderText(r, base, t, label)}\n${t.footer(r.item.id)}`).join("\n\n") : results.map((r) => renderLink(r, base, t, label)).join("\n");
   const reply: ChatReply = { text: plain, ids: itemIds(results) };
   // DRIFTNET_REPLY_STYLE=text keeps today's plain replies; rich is shaped per platform by each adapter.
   if (replyStyle() === "rich") reply.rich = { items: richItems(results, { base, t, label, full }), full, t };
@@ -52,11 +50,6 @@ export async function handleChat(
 }
 
 /** The plain-text reply (the HTTP chat endpoint, tests, and every platform's fallback). */
-export async function handleChatText(
-  dn: Driftnet,
-  text: string,
-  ctx: Omit<ShareContext, "note">,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string | null> {
+export async function handleChatText(dn: Driftnet, text: string, ctx: Omit<ShareContext, "note">, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
   return (await handleChat(dn, text, ctx, env))?.text ?? null;
 }

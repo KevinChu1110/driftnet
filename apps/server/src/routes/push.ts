@@ -5,12 +5,16 @@ import type { Route } from "../route.ts";
 export const routes: Route[] = [
   {
     // The key a browser subscribes with, and the devices that have.
-    method: "GET", pattern: "/api/push", access: "password",
+    method: "GET",
+    pattern: "/api/push",
+    access: "password",
     handler: ({ send, app: { dn } }) =>
       send(200, { publicKey: vapidKeys(dn.store).publicKey, devices: subscriptions(dn.store).map((s) => ({ endpoint: s.endpoint, label: s.label, createdAt: s.createdAt })) }),
   },
   {
-    method: "POST", pattern: "/api/push", access: "password",
+    method: "POST",
+    pattern: "/api/push",
+    access: "password",
     handler: async ({ send, json, app: { dn } }) => {
       const body = await json<{ subscription?: unknown; label?: unknown }>();
       try {
@@ -22,7 +26,9 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "DELETE", pattern: "/api/push", access: "password",
+    method: "DELETE",
+    pattern: "/api/push",
+    access: "password",
     handler: async ({ send, json, app: { dn } }) => {
       const body = await json<{ endpoint?: unknown }>();
       send(removeSubscription(dn.store, String(body.endpoint ?? "")) ? 200 : 404, { ok: true });
@@ -30,7 +36,9 @@ export const routes: Route[] = [
   },
   {
     // A test notification to every device, to see it arrive.
-    method: "POST", pattern: "/api/push/test", access: "password",
+    method: "POST",
+    pattern: "/api/push/test",
+    access: "password",
     handler: async ({ send, json, app: { dn } }) => {
       const body = await json<{ title?: unknown; body?: unknown }>();
       const results = await pushToAll(dn.store, {

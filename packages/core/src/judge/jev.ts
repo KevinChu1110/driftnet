@@ -13,10 +13,7 @@ const KINDS: Record<Kind, string> = {
   other: "None of the above",
 };
 
-type JevAnswer =
-  | { type: "choice"; choice: string; confidence: number }
-  | { type: "noul"; noul: number }
-  | { type: "score"; score: number };
+type JevAnswer = { type: "choice"; choice: string; confidence: number } | { type: "noul"; noul: number } | { type: "score"; score: number };
 
 /**
  * TypeSafe Jev (https://console.typesafe.ai) — a "System One" model that only
@@ -27,7 +24,12 @@ type JevAnswer =
 export class JevJudge implements Judge {
   readonly name = "jev" as const;
   private readonly fetch: EndpointFetch;
-  constructor(private readonly apiKey: string, private readonly timeoutMs = 4000, private readonly endpoint: string = JEV_ENDPOINT, fetchImpl?: EndpointFetch) {
+  constructor(
+    private readonly apiKey: string,
+    private readonly timeoutMs = 4000,
+    private readonly endpoint: string = JEV_ENDPOINT,
+    fetchImpl?: EndpointFetch,
+  ) {
     this.fetch = fetchImpl ?? endpointFetch(endpoint);
   }
 

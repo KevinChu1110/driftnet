@@ -8,7 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
-const free = () => new Promise<number>((ok) => { const s = createServer().listen(0, () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); }); });
+const free = () =>
+  new Promise<number>((ok) => {
+    const s = createServer().listen(0, () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => ok(p));
+    });
+  });
 
 /** Raw request, so the Host header can be anything. */
 const call = (port: number, method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
@@ -35,7 +41,12 @@ test("server: host guard (421), page security headers, and feedback validation",
   try {
     await new Promise<void>((ok, fail) => {
       const t = setTimeout(() => fail(new Error("server did not start")), 20_000);
-      child.stdout!.on("data", (c) => { if (String(c).includes("driftnet on")) { clearTimeout(t); ok(); } });
+      child.stdout!.on("data", (c) => {
+        if (String(c).includes("driftnet on")) {
+          clearTimeout(t);
+          ok();
+        }
+      });
       child.on("exit", () => fail(new Error("server exited")));
     });
     const bad = await call(port, "GET", "/api/folders", { host: "evil.example.com" });
@@ -77,7 +88,10 @@ test("server: host guard (421), page security headers, and feedback validation",
     assert.ok(gzipHtml.includes(`<script nonce="${gzipNonce}">`), "gzip HTML carries the matching nonce");
 
     const h = { host: `localhost:${port}` };
-    const saved = JSON.parse((await call(port, "POST", "/api/ingest", h, { url: "https://example.com/feedback-test", page: { title: "Feedback test", text: "A page the extension already read, so nothing is fetched." } })).body) as { item?: { id: number } }[];
+    const saved = JSON.parse(
+      (await call(port, "POST", "/api/ingest", h, { url: "https://example.com/feedback-test", page: { title: "Feedback test", text: "A page the extension already read, so nothing is fetched." } }))
+        .body,
+    ) as { item?: { id: number } }[];
     const id = saved[0]?.item?.id;
     assert.ok(id, "ingest returned an item");
     {
@@ -94,13 +108,29 @@ test("server: with OAuth on, /mcp answers 401 with the discovery pointer and the
   const port = await free();
   const home = mkdtempSync(join(tmpdir(), "driftnet-oauth-srv-"));
   const child = spawn(process.execPath, ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
-    env: { PATH: process.env.PATH, PORT: String(port), DRIFTNET_HOME: home, DRIFTNET_DB: join(home, "t.db"), DRIFTNET_OPEN: "0", DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off", DRIFTNET_TOKEN: "a-long-enough-password", DRIFTNET_OAUTH: "1", DRIFTNET_ACCESS: "private" },
+    env: {
+      PATH: process.env.PATH,
+      PORT: String(port),
+      DRIFTNET_HOME: home,
+      DRIFTNET_DB: join(home, "t.db"),
+      DRIFTNET_OPEN: "0",
+      DRIFTNET_LLM_PROVIDER: "",
+      DRIFTNET_JUDGE: "off",
+      DRIFTNET_TOKEN: "a-long-enough-password",
+      DRIFTNET_OAUTH: "1",
+      DRIFTNET_ACCESS: "private",
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
     await new Promise<void>((ok, fail) => {
       const t = setTimeout(() => fail(new Error("server did not start")), 20_000);
-      child.stdout!.on("data", (c) => { if (String(c).includes("driftnet on")) { clearTimeout(t); ok(); } });
+      child.stdout!.on("data", (c) => {
+        if (String(c).includes("driftnet on")) {
+          clearTimeout(t);
+          ok();
+        }
+      });
       child.on("exit", () => fail(new Error("server exited")));
     });
     // A forwarded header makes this a remote caller, not "this machine on purpose".

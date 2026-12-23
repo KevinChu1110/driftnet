@@ -11,7 +11,10 @@ import type { Report } from "../chats.ts";
  */
 /** DRIFTNET_TELEGRAM_CHATS (comma-separated chat ids): only those chats may use the bot. Unset: all. */
 export function chatAllowlist(env: NodeJS.ProcessEnv = process.env): Set<string> | null {
-  const ids = (env.DRIFTNET_TELEGRAM_CHATS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const ids = (env.DRIFTNET_TELEGRAM_CHATS ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
   return ids.length ? new Set(ids) : null;
 }
 
@@ -32,7 +35,14 @@ export async function sendTelegramReply(api: Api, dn: Driftnet, chatId: string |
   let res: Awaited<ReturnType<Api>> | undefined;
   if (reply.rich?.items.length) {
     const r = telegramRich(reply.rich);
-    res = await api("sendMessage", { chat_id: chatId, text: r.text, parse_mode: "HTML", reply_markup: r.reply_markup, reply_parameters: base.reply_parameters, link_preview_options: base.link_preview_options }).catch(() => undefined);
+    res = await api("sendMessage", {
+      chat_id: chatId,
+      text: r.text,
+      parse_mode: "HTML",
+      reply_markup: r.reply_markup,
+      reply_parameters: base.reply_parameters,
+      link_preview_options: base.link_preview_options,
+    }).catch(() => undefined);
     if (!res?.ok) {
       warnOnce("telegram", res?.description ?? "request failed");
       res = undefined;
@@ -61,7 +71,10 @@ export function onTelegramReaction(dn: Driftnet, mr: any, allowed: Set<string> |
   if (!mr?.user || mr.user.is_bot) return [];
   if (allowed && !allowed.has(String(mr.chat?.id))) return [];
   const had = new Set((mr.old_reaction ?? []).filter((r: any) => r.type === "emoji").map((r: any) => r.emoji));
-  const added = (mr.new_reaction ?? []).filter((r: any) => r.type === "emoji" && !had.has(r.emoji)).map((r: any) => reactionVote(r.emoji)).filter(Boolean) as (1 | -1)[];
+  const added = (mr.new_reaction ?? [])
+    .filter((r: any) => r.type === "emoji" && !had.has(r.emoji))
+    .map((r: any) => reactionVote(r.emoji))
+    .filter(Boolean) as (1 | -1)[];
   const vote = added.at(-1);
   if (!vote) return [];
   return voteOnReply(dn, `telegram:${mr.chat.id}:${mr.message_id}`, `telegram:${mr.user.id}`, vote);
@@ -85,10 +98,18 @@ export function startTelegram(dn: Driftnet, token: string, report: Report = () =
   let offset = !lastBot || lastBot === bot ? Number(dn.store.getState("telegram:offset") ?? 0) : 0;
   if (lastBot !== bot) dn.store.setState("telegram:bot", bot);
   let running = true;
-  const wait = (ms: number) => new Promise<void>((r) => {
-    const t = setTimeout(r, ms);
-    abort.signal.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true });
-  });
+  const wait = (ms: number) =>
+    new Promise<void>((r) => {
+      const t = setTimeout(r, ms);
+      abort.signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(t);
+          r();
+        },
+        { once: true },
+      );
+    });
   const said = (me: { ok: boolean; result?: any }) => report("connected", me.result?.username ? `@${me.result.username}` : undefined);
   const allowed = chatAllowlist();
   const seenChats = new Set<string>();
@@ -152,7 +173,10 @@ export function startTelegram(dn: Driftnet, token: string, report: Report = () =
     }
   })();
   console.log("[telegram] polling");
-  return () => { running = false; abort.abort(); };
+  return () => {
+    running = false;
+    abort.abort();
+  };
 }
 
 /** Post a plain message to a chat (a scheduled digest); throws when Telegram refuses it. */

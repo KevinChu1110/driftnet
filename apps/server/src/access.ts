@@ -129,7 +129,11 @@ export function readOnly(req: IncomingMessage, env: NodeJS.ProcessEnv, store?: S
 
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const hostOf = (url: string | undefined): string | undefined => {
-  try { return url ? new URL(url).host.toLowerCase() : undefined; } catch { return undefined; }
+  try {
+    return url ? new URL(url).host.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /**
@@ -278,7 +282,10 @@ export class Tunnel {
   url: string | null = null;
   error: string | null = null;
 
-  constructor(private readonly port: number, private readonly bin = process.env.DRIFTNET_CLOUDFLARED || "cloudflared") {}
+  constructor(
+    private readonly port: number,
+    private readonly bin = process.env.DRIFTNET_CLOUDFLARED || "cloudflared",
+  ) {}
 
   available(): boolean {
     try {

@@ -11,18 +11,18 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write   # create the GitHub release
-  id-token: write   # OIDC for npm trusted publishing and the MCP Registry
+  contents: write # create the GitHub release
+  id-token: write # OIDC for npm trusted publishing and the MCP Registry
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24   # npm 11.5+ for trusted publishing
+          node-version: 24 # npm 11.5+ for trusted publishing
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
@@ -30,7 +30,7 @@ jobs:
         run: |
           version=$(node -p "require('./apps/server/package.json').version")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package is $version"; exit 1; }
-          grep -q "\"version\": \"$version\"" server.json || { echo "server.json is not at $version"; exit 1; }
+          node scripts/version.mjs --check
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - run: pnpm install --frozen-lockfile
@@ -71,4 +71,12 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "driftnet $VERSION" --generate-notes --latest
+        # This version's section of CHANGELOG.md leads the notes; GitHub's list of pull requests follows.
+        run: |
+          awk -v v="$VERSION" '/^## \[/ { on = index($0, "## [" v "]") == 1; next } /^\[[^]]+\]: / { on = 0 } on' CHANGELOG.md > release-notes.md
+          if grep -q '[^[:space:]]' release-notes.md; then
+            gh release create "$GITHUB_REF_NAME" --title "driftnet $VERSION" --notes-file release-notes.md --generate-notes --latest
+          else
+            echo "::warning::CHANGELOG.md has no section for $VERSION; using generated notes only"
+            gh release create "$GITHUB_REF_NAME" --title "driftnet $VERSION" --generate-notes --latest
+          fi

@@ -29,7 +29,10 @@ export class Needle {
   private from = -1;
   private at = -1;
 
-  constructor(private readonly hay: string, private readonly needle: string) {}
+  constructor(
+    private readonly hay: string,
+    private readonly needle: string,
+  ) {}
 
   /** Index of the first occurrence at or after `from`, or -1. */
   find(from: number): number {
@@ -68,7 +71,10 @@ export class Tags {
   private readonly lt: Needle;
   private readonly gt: Needle;
 
-  constructor(readonly html: string, lower?: string) {
+  constructor(
+    readonly html: string,
+    lower?: string,
+  ) {
     this.lower = lower ?? asciiLower(html);
     this.lt = new Needle(this.lower, "<");
     this.gt = new Needle(this.lower, ">");
@@ -105,7 +111,10 @@ export function attrs(raw: string): Record<string, string> {
     const s = i;
     while (i < n && !isSpace(raw[i]) && raw[i] !== "=" && raw[i] !== "/") i++;
     const name = raw.slice(s, i).toLowerCase();
-    if (!name) { i++; continue; }
+    if (!name) {
+      i++;
+      continue;
+    }
     while (i < n && isSpace(raw[i])) i++;
     let value = "";
     if (raw[i] === "=") {
@@ -114,7 +123,13 @@ export function attrs(raw: string): Record<string, string> {
       const q = raw[i];
       if (q === '"' || q === "'") {
         const j = raw.indexOf(q, i + 1);
-        if (j < 0 || j >= n) { value = raw.slice(i + 1, n); i = n; } else { value = raw.slice(i + 1, j); i = j + 1; }
+        if (j < 0 || j >= n) {
+          value = raw.slice(i + 1, n);
+          i = n;
+        } else {
+          value = raw.slice(i + 1, j);
+          i = j + 1;
+        }
       } else {
         const s2 = i;
         while (i < n && !isSpace(raw[i])) i++;
@@ -151,13 +166,22 @@ export function* blocks(lower: string, names: readonly string[], from = 0): Gene
       if (it.dead) continue;
       if (it.next < pos) {
         it.next = openerAt(lower, it.name, pos, it.open);
-        if (it.next < 0) { it.dead = true; continue; }
+        if (it.next < 0) {
+          it.dead = true;
+          continue;
+        }
       }
-      if (at < 0 || it.next < at) { at = it.next; best = it; }
+      if (at < 0 || it.next < at) {
+        at = it.next;
+        best = it;
+      }
     }
     if (!best) return;
     const j = best.close.find(at + 1 + best.name.length);
-    if (j < 0) { best.dead = true; continue; }
+    if (j < 0) {
+      best.dead = true;
+      continue;
+    }
     const end = j + best.name.length + 3;
     yield [at, end];
     pos = end;
@@ -223,10 +247,13 @@ export function stripTags(s: string, replacement = " "): string {
   const gt = new Needle(s, ">");
   const parts: string[] = [];
   let pos = 0;
-  for (let i = lt.find(0); i >= 0; ) {
+  for (let i = lt.find(0); i >= 0;) {
     const j = gt.find(i + 1);
     if (j < 0) break;
-    if (j === i + 1) { i = lt.find(i + 1); continue; }
+    if (j === i + 1) {
+      i = lt.find(i + 1);
+      continue;
+    }
     parts.push(s.slice(pos, i), replacement);
     pos = j + 1;
     i = lt.find(pos);

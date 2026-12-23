@@ -22,7 +22,11 @@ test("a plan is only proposed: creating, moving and merging happen on apply, in 
     op({ op: "merge", from: "coding", into: "news" }),
   ]);
   const plan = await proposePlan(store, llm, { choices: store.folderChoices((f) => f.name ?? f.id), language: "English" });
-  assert.deepEqual(plan.map((p) => p.op), ["create", "merge", "rename", "move"], "creates first so moves can point at them");
+  assert.deepEqual(
+    plan.map((p) => p.op),
+    ["create", "merge", "rename", "move"],
+    "creates first so moves can point at them",
+  );
   assert.equal(store.folders().length, 5, "proposing changes nothing");
   assert.equal(store.get(ids[0]!)!.category, "news");
 
@@ -31,12 +35,21 @@ test("a plan is only proposed: creating, moving and merging happen on apply, in 
   const maple = store.folders().find((f) => f.name === "MapleStory")!;
   assert.equal(store.get(ids[0]!)!.category, maple.id);
   assert.equal(store.folders().find((f) => f.id === "misc")!.name, "Odds and ends");
-  assert.equal(store.folders().some((f) => f.id === "coding"), false);
+  assert.equal(
+    store.folders().some((f) => f.id === "coding"),
+    false,
+  );
   assert.equal(maple.builtin, false);
 
   store.restoreFolders(r.previousFolders);
   store.restoreItems(r.previousItems.map(({ id, folder, user_placed }) => ({ id, category: folder, user_placed })));
-  assert.deepEqual(store.folders().map((f) => f.id).sort(), ["coding", "mine", "misc", "news", "other"]);
+  assert.deepEqual(
+    store
+      .folders()
+      .map((f) => f.id)
+      .sort(),
+    ["coding", "mine", "misc", "news", "other"],
+  );
   assert.equal(store.get(ids[0]!)!.category, "news");
   assert.equal(store.get(ids[0]!)!.placed, false);
 });
@@ -55,7 +68,10 @@ test("the hard rules: hand-filed cards stay, reader-made folders are never renam
     op({ op: "create", ref: "x", name: "news", parent: "" }), // duplicate sibling name
     op({ op: "merge", from: "other", into: "news" }),
   ]);
-  assert.deepEqual(plan.map((p) => p.op), ["move"]);
+  assert.deepEqual(
+    plan.map((p) => p.op),
+    ["move"],
+  );
   assert.deepEqual((plan[0] as { cards: number[] }).cards, [ids[1]], "the hand-filed card is not moved");
 });
 
@@ -63,18 +79,17 @@ test("a plan has at most 50 operations, and accepting only some leaves the rest 
   const { store, ids } = seed();
   const many = Array.from({ length: 80 }, (_, i) => op({ op: "create", ref: `r${i}`, name: `Folder ${i}` }));
   assert.equal(validatePlan(store, many).length, PLAN_MAX_OPS);
-  const plan = validatePlan(store, [
-    op({ op: "create", ref: "g", name: "Games" }),
-    op({ op: "move", folder: "new:g", cards: [ids[0]] }),
-    op({ op: "rename", folder: "misc", name: "Other stuff" }),
-  ]);
+  const plan = validatePlan(store, [op({ op: "create", ref: "g", name: "Games" }), op({ op: "move", folder: "new:g", cards: [ids[0]] }), op({ op: "rename", folder: "misc", name: "Other stuff" })]);
   // Rename only: the move would point at a folder nobody asked to create.
   const rename = plan.find((p) => p.op === "rename")!;
   const r = applyPlan(store, plan, new Set([rename.id, plan.find((p) => p.op === "move")!.id]));
   assert.deepEqual(r.applied, [rename.id]);
   assert.equal(r.skipped.length, 1);
   assert.equal(store.get(ids[0]!)!.category, "news");
-  assert.equal(store.folders().some((f) => f.name === "Games"), false);
+  assert.equal(
+    store.folders().some((f) => f.name === "Games"),
+    false,
+  );
 });
 
 test("a card filed by hand after the plan was made is skipped at apply time", () => {

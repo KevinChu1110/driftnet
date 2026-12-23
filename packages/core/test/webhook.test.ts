@@ -10,10 +10,13 @@ function seed() {
   store.seedFolders({ "coding-agent": "x", other: "y" });
   const sub = store.createFolder({ name: "Skills", parent: "coding-agent" });
   const item = store.upsert({
-    url: "https://example.com/a", aliases: [], title: "A",
+    url: "https://example.com/a",
+    aliases: [],
+    title: "A",
     judgement: { isAiTool: 1, category: sub.id, kind: "repo", worth: "normal", engine: "llm", confidence: 1 },
     summary: { name: "Alpha", oneLiner: "does a thing", highlights: ["h1"], useCases: [], tags: ["t"], primaryUrl: "https://alpha.dev" },
-    flags: [], source: "example.com",
+    flags: [],
+    source: "example.com",
   });
   return { store, item };
 }

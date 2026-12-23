@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 import { seedDemo } from "./demo-seed.mjs";
 
 const args = process.argv.slice(2);
-const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : fallback; };
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
 const flag = (name) => args.includes(`--${name}`);
 const LANG = opt("lang", "zh-TW") === "en" ? "en" : "zh-TW";
 const PORT = Number(opt("port", 18800));
@@ -28,9 +31,19 @@ writeFileSync(join(home, ".env"), env.join("\n") + "\n");
 await seedDemo({ dbPath: join(home, "driftnet.db"), lang: LANG, many: flag("many") });
 const server = spawn(tsx, ["src/main.ts"], { cwd: SERVER, env: { ...process.env, DRIFTNET_HOME: home, DRIFTNET_OPEN: "0" }, stdio: "inherit" });
 for (let i = 0; i < 50; i++) {
-  if (await fetch(`http://127.0.0.1:${PORT}/api/stats`).then(() => true, () => false)) break;
+  if (
+    await fetch(`http://127.0.0.1:${PORT}/api/stats`).then(
+      () => true,
+      () => false,
+    )
+  )
+    break;
   await new Promise((r) => setTimeout(r, 200));
 }
 console.log(`\ndemo ready: http://127.0.0.1:${PORT}/   (data in ${home})`);
 console.log("Seen from elsewhere (a phone, a tunnel): send the header x-forwarded-for, or map a hostname such as remote.test to 127.0.0.1.");
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { server.kill(); process.exit(0); });
+for (const sig of ["SIGINT", "SIGTERM"])
+  process.on(sig, () => {
+    server.kill();
+    process.exit(0);
+  });

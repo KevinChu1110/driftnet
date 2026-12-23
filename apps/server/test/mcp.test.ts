@@ -141,7 +141,7 @@ test("MCP hides private share notes and excludes them from searches", async () =
   dn.store.recordShare(item.id, { platform: "telegram", chatId: "private", note: "extraordinaryprivatephrase" });
   const client = await connect(false);
   const got = await client.callTool({ name: "driftnet_get_item", arguments: { id: item.id } });
-  assert.deepEqual(((got.structuredContent as { item: { shared_with: string[] } }).item).shared_with, []);
+  assert.deepEqual((got.structuredContent as { item: { shared_with: string[] } }).item.shared_with, []);
   const search = await client.callTool({ name: "driftnet_search_items", arguments: { query: "extraordinaryprivatephrase", min_worth: "skip" } });
   assert.deepEqual((search.structuredContent as { items: unknown[] }).items, []);
   await client.close();
@@ -169,7 +169,10 @@ test("agents can trash and restore, star, note, rename and delete folders", asyn
   assert.ok(dn.store.get(extra.id)!.trashedAt);
   assert.match(text(await call("driftnet_update_item", { id: extra.id, trashed: true })), /nothing to change/, "already in the trash");
   const trash = await call("driftnet_search_items", { view: "trash", min_worth: "skip" });
-  assert.ok((trash.structuredContent as { items: { id: number }[] }).items.some((i) => i.id === extra.id), "the trash view lists it");
+  assert.ok(
+    (trash.structuredContent as { items: { id: number }[] }).items.some((i) => i.id === extra.id),
+    "the trash view lists it",
+  );
   assert.match(text(await call("driftnet_get_item", { id: extra.id })), /"trashed": true/);
   assert.equal((await call("driftnet_update_item", { id: extra.id })).isError, true, "nothing to change");
   await call("driftnet_update_item", { id: extra.id, trashed: false });
@@ -204,9 +207,22 @@ test("the inbox filter and suggested folders show up for agents", async () => {
 test("driftnet_update_item records each change under the agent's name; the tool list preserves the 2.0 tools", async () => {
   const client = await connect();
   assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
-    "driftnet_delete_folder", "driftnet_delete_item", "driftnet_delete_note", "driftnet_enrich_item", "driftnet_get_item", "driftnet_lease_items",
-    "driftnet_lint_catalogue", "driftnet_list_folders", "driftnet_move_items", "driftnet_refresh_item", "driftnet_save_folder",
-    "driftnet_save_link", "driftnet_save_note", "driftnet_search_items", "driftnet_search_notes", "driftnet_update_item",
+    "driftnet_delete_folder",
+    "driftnet_delete_item",
+    "driftnet_delete_note",
+    "driftnet_enrich_item",
+    "driftnet_get_item",
+    "driftnet_lease_items",
+    "driftnet_lint_catalogue",
+    "driftnet_list_folders",
+    "driftnet_move_items",
+    "driftnet_refresh_item",
+    "driftnet_save_folder",
+    "driftnet_save_link",
+    "driftnet_save_note",
+    "driftnet_search_items",
+    "driftnet_search_notes",
+    "driftnet_update_item",
   ]);
   const it = dn.store.upsert({ url: "https://mcp.test/hist", aliases: [], title: "h", judgement, summary: null, flags: [], source: "s" });
   const r = await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, note: "one", favorite: true } });
@@ -235,7 +251,15 @@ test("driftnet_save_folder needs a name for a new folder, and move_items takes u
 
 test("driftnet_update_item tags, and driftnet_delete_item only purges trashed items and is destructive", async () => {
   const client = await connect();
-  const it = dn.store.upsert({ url: "https://mcp.test/tags", aliases: [], title: "t", judgement, summary: { name: "T", oneLiner: "x", highlights: [], useCases: [], tags: ["a"] }, flags: [], source: "s" });
+  const it = dn.store.upsert({
+    url: "https://mcp.test/tags",
+    aliases: [],
+    title: "t",
+    judgement,
+    summary: { name: "T", oneLiner: "x", highlights: [], useCases: [], tags: ["a"] },
+    flags: [],
+    source: "s",
+  });
   assert.match(text(await client.callTool({ name: "driftnet_update_item", arguments: { id: it.id, tags: ["Alpha", "beta"] } })), /tags saved/);
   assert.deepEqual(dn.store.get(it.id)!.summary!.tags, ["alpha", "beta"]);
   assert.equal((await client.callTool({ name: "driftnet_update_item", arguments: { id: item.id, tags: ["x"] } })).isError, true, "no summary yet");
@@ -263,10 +287,19 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
 
 test("batch deletion requires confirmation and deletes only an entire valid batch", async () => {
   const client = await connect();
-  const make = (name: string) => dn.store.upsert({
-    url: `https://mcp.test/delete-${name}`, aliases: [], title: name, judgement, summary: null, flags: [], source: "s",
-  });
-  const a = make("batch-a"), b = make("batch-b"), active = make("batch-active");
+  const make = (name: string) =>
+    dn.store.upsert({
+      url: `https://mcp.test/delete-${name}`,
+      aliases: [],
+      title: name,
+      judgement,
+      summary: null,
+      flags: [],
+      source: "s",
+    });
+  const a = make("batch-a"),
+    b = make("batch-b"),
+    active = make("batch-active");
   dn.store.setTrashed(a.id, true);
   dn.store.setTrashed(b.id, true);
   const call = (args: Record<string, unknown>) => client.callTool({ name: "driftnet_delete_item", arguments: args });

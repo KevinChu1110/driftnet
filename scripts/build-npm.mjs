@@ -16,9 +16,7 @@ const version = process.env.VERSION ?? server.version;
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-const dependencies = Object.fromEntries(
-  Object.entries({ ...core.dependencies, ...server.dependencies }).filter(([name]) => !name.startsWith("@driftnet/")),
-);
+const dependencies = Object.fromEntries(Object.entries({ ...core.dependencies, ...server.dependencies }).filter(([name]) => !name.startsWith("@driftnet/")));
 await build({
   entryPoints: [join(root, "apps/server/src/cli.ts")],
   outfile: join(out, "dist/driftnet.mjs"),
@@ -35,40 +33,74 @@ await build({
   logLevel: "warning",
 });
 // The bin is a plain-JS shim that checks Node before loading the bundle (which needs node:sqlite).
-writeFileSync(join(out, "dist/cli.mjs"), `#!/usr/bin/env node
+writeFileSync(
+  join(out, "dist/cli.mjs"),
+  `#!/usr/bin/env node
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 13)) {
   console.error(\`driftnet needs Node 22.13 or newer (you have \${process.versions.node}). Install it with nvm install 22 or from nodejs.org.\`);
   process.exit(1);
 }
 await import("./driftnet.mjs");
-`, { mode: 0o755 });
+`,
+  { mode: 0o755 },
+);
 cpSync(join(root, "apps/server/public"), join(out, "public"), { recursive: true });
 for (const f of ["LICENSE", "NOTICE", ".env.example"]) cpSync(join(root, f), join(out, f));
 // npmjs.com can't see the repo's assets/ folder: point images and links at GitHub.
 for (const f of ["README.md", "README.zh-TW.md"]) {
-  writeFileSync(join(out, f), readFileSync(join(root, f), "utf8")
-    .replace(/(src|href)="(assets\/[^"]+)"/g, '$1="https://raw.githubusercontent.com/KevinChu1110/driftnet/main/$2"')
-    .replace(/\]\((?!https?:|#)([^)]+)\)/g, "](https://github.com/KevinChu1110/driftnet/blob/main/$1)"));
+  writeFileSync(
+    join(out, f),
+    readFileSync(join(root, f), "utf8")
+      .replace(/(src|href)="(assets\/[^"]+)"/g, '$1="https://raw.githubusercontent.com/KevinChu1110/driftnet/main/$2"')
+      .replace(/\]\((?!https?:|#)([^)]+)\)/g, "](https://github.com/KevinChu1110/driftnet/blob/main/$1)"),
+  );
 }
 cpSync(join(root, "examples"), join(out, "examples"), { recursive: true });
 // `driftnet init` copies this into ~/.claude/skills/.
 cpSync(join(root, "skills/driftnet"), join(out, "skills/driftnet"), { recursive: true });
-writeFileSync(join(out, "package.json"), JSON.stringify({
-  name: "driftnet",
-  version,
-  // The official MCP Registry checks this against server.json.
-  mcpName: "io.github.KevinChu1110/driftnet",
-  description: rootPkg.description,
-  license: rootPkg.license,
-  type: "module",
-  bin: { driftnet: "dist/cli.mjs" },
-  files: ["dist", "public", "examples", "skills", "LICENSE", "NOTICE", ".env.example", "README.zh-TW.md"],
-  engines: rootPkg.engines,
-  repository: { type: "git", url: "git+https://github.com/KevinChu1110/driftnet.git" },
-  homepage: "https://github.com/KevinChu1110/driftnet#readme",
-  bugs: { url: "https://github.com/KevinChu1110/driftnet/issues" },
-  keywords: ["ai", "links", "bookmarks", "chatbot", "discord", "telegram", "slack", "line", "mcp", "agents", "mcp-server", "model-context-protocol", "claude", "llm", "self-hosted", "sqlite", "knowledge-base", "read-later", "chrome-extension"],
-  dependencies,
-}, null, 2) + "\n");
+writeFileSync(
+  join(out, "package.json"),
+  JSON.stringify(
+    {
+      name: "driftnet",
+      version,
+      // The official MCP Registry checks this against server.json.
+      mcpName: "io.github.KevinChu1110/driftnet",
+      description: rootPkg.description,
+      license: rootPkg.license,
+      type: "module",
+      bin: { driftnet: "dist/cli.mjs" },
+      files: ["dist", "public", "examples", "skills", "LICENSE", "NOTICE", ".env.example", "README.zh-TW.md"],
+      engines: rootPkg.engines,
+      repository: { type: "git", url: "git+https://github.com/KevinChu1110/driftnet.git" },
+      homepage: "https://github.com/KevinChu1110/driftnet#readme",
+      bugs: { url: "https://github.com/KevinChu1110/driftnet/issues" },
+      keywords: [
+        "ai",
+        "links",
+        "bookmarks",
+        "chatbot",
+        "discord",
+        "telegram",
+        "slack",
+        "line",
+        "mcp",
+        "agents",
+        "mcp-server",
+        "model-context-protocol",
+        "claude",
+        "llm",
+        "self-hosted",
+        "sqlite",
+        "knowledge-base",
+        "read-later",
+        "chrome-extension",
+      ],
+      dependencies,
+    },
+    null,
+    2,
+  ) + "\n",
+);
 console.log(`dist/npm: driftnet@${version}`);

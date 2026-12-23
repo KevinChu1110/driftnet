@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Kevin Chu (KevinChu1110) — https://github.com/KevinChu1110/driftnet
 
-export type FamilySafetySignal =
-  | "adult_domain"
-  | "adult_phrase"
-  | "scam_domain"
-  | "url_credentials"
-  | "unencrypted_http"
-  | "ip_address"
-  | "internationalized_domain"
-  | "shortened_url";
+export type FamilySafetySignal = "adult_domain" | "adult_phrase" | "scam_domain" | "url_credentials" | "unencrypted_http" | "ip_address" | "internationalized_domain" | "shortened_url";
 
 export interface FamilySafetyList {
   version: string;
@@ -34,18 +26,18 @@ export interface FamilySafetyResult {
 }
 
 const SHORTENERS = ["bit.ly", "t.co", "tinyurl.com", "rebrand.ly"];
-const ADULT_PHRASES = [
-  /\bexplicit adult content\b/i,
-  /\badults only\b/i,
-  /(?:僅限成人|只限成人|限成人觀看)/,
-];
+const ADULT_PHRASES = [/\bexplicit adult content\b/i, /\badults only\b/i, /(?:僅限成人|只限成人|限成人觀看)/];
 
 function normalizedDomain(domain: string): string {
   if (!domain || domain !== domain.trim() || /[\\/:?#@\s]/.test(domain)) {
     throw new TypeError("domain list entries must be hostnames");
   }
   let url: URL;
-  try { url = new URL(`http://${domain}`); } catch { throw new TypeError("invalid domain list entry"); }
+  try {
+    url = new URL(`http://${domain}`);
+  } catch {
+    throw new TypeError("invalid domain list entry");
+  }
   return url.hostname.toLowerCase().replace(/\.$/, "");
 }
 
@@ -57,19 +49,17 @@ function matchesDomain(host: string, domain: string): boolean {
  * Inspect only the supplied URL and optional text. No page is fetched and no
  * data is sent anywhere. A match asks for review; a lack of signals is unknown.
  */
-export function checkFamilySafety(input: {
-  url: string;
-  title?: string;
-  description?: string;
-  list?: FamilySafetyList;
-  now?: number;
-}): FamilySafetyResult {
+export function checkFamilySafety(input: { url: string; title?: string; description?: string; list?: FamilySafetyList; now?: number }): FamilySafetyResult {
   const now = input.now ?? Date.now();
   if (!Number.isSafeInteger(now) || now < 0 || now > 8_640_000_000_000_000) {
     throw new TypeError("now must be a valid timestamp");
   }
   let url: URL;
-  try { url = new URL(input.url); } catch { throw new TypeError("url must be an absolute http(s) URL"); }
+  try {
+    url = new URL(input.url);
+  } catch {
+    throw new TypeError("url must be an absolute http(s) URL");
+  }
   if (!["http:", "https:"].includes(url.protocol)) throw new TypeError("url must be an absolute http(s) URL");
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const adult: FamilySafetySignal[] = [];
@@ -78,10 +68,15 @@ export function checkFamilySafety(input: {
   if (input.list) {
     const list = input.list;
     if (
-      !list.version.trim() || !Number.isSafeInteger(list.updatedAt) || !Number.isSafeInteger(list.expiresAt) ||
-      list.updatedAt < 0 || list.expiresAt <= list.updatedAt ||
-      !Array.isArray(list.adultDomains) || !Array.isArray(list.scamDomains)
-    ) throw new TypeError("invalid family safety list");
+      !list.version.trim() ||
+      !Number.isSafeInteger(list.updatedAt) ||
+      !Number.isSafeInteger(list.expiresAt) ||
+      list.updatedAt < 0 ||
+      list.expiresAt <= list.updatedAt ||
+      !Array.isArray(list.adultDomains) ||
+      !Array.isArray(list.scamDomains)
+    )
+      throw new TypeError("invalid family safety list");
     // Validate every entry even when an earlier one matches.
     const adultDomains = list.adultDomains.map(normalizedDomain);
     const scamDomains = list.scamDomains.map(normalizedDomain);

@@ -57,7 +57,8 @@ export function validatePlan(store: Store, raw: ModelOp[] | PlanOp[]): PlanOp[] 
   const ops = raw.map((o) => ({ o: normalizeOp(o), id: "id" in o ? o.id : "" })).sort((x, y) => rank[x.o.op] - rank[y.o.op]);
   for (const { o } of ops) {
     if (o.op !== "merge") continue;
-    const f = folders.get(o.from), t = folders.get(o.into);
+    const f = folders.get(o.from),
+      t = folders.get(o.into);
     if (!f || !t || f.id === t.id || f.id === "other" || !store.isBuiltinFolder(f.id)) continue;
     // A merge would sweep along cards the reader filed by hand, and a folder can't fold into its own sub-folder.
     if (placed.has(f.id) || store.descendants(f.id).includes(t.id) || mergedAway.has(t.id)) continue;
@@ -67,22 +68,26 @@ export function validatePlan(store: Store, raw: ModelOp[] | PlanOp[]): PlanOp[] 
   const known = (id: string) => (folders.has(id) && !mergedAway.has(id)) || (id.startsWith("new:") && refs.has(id.slice(4)));
   const taken = (parent: string | null, name: string) => {
     const n = name.toLowerCase();
-    return [...folders.values()].some((f) => (f.parent ?? null) === parent && !mergedAway.has(f.id) && (f.name ?? f.id).toLowerCase() === n)
-      || out.some((x) => x.op === "create" && x.parent === parent && x.name.toLowerCase() === n)
-      || out.some((x) => x.op === "rename" && (folders.get(x.folder)?.parent ?? null) === parent && x.name.toLowerCase() === n);
+    return (
+      [...folders.values()].some((f) => (f.parent ?? null) === parent && !mergedAway.has(f.id) && (f.name ?? f.id).toLowerCase() === n) ||
+      out.some((x) => x.op === "create" && x.parent === parent && x.name.toLowerCase() === n) ||
+      out.some((x) => x.op === "rename" && (folders.get(x.folder)?.parent ?? null) === parent && x.name.toLowerCase() === n)
+    );
   };
   for (const { o, id: given } of ops) {
     if (out.length >= PLAN_MAX_OPS) break;
     const reason = cut(o.reason, 200);
     const id = given || String(out.length + 1);
     if (o.op === "create") {
-      const name = cut(o.name, 60), ref = cut(o.ref, 40).replace(/^new:/, "");
+      const name = cut(o.name, 60),
+        ref = cut(o.ref, 40).replace(/^new:/, "");
       const parent = o.parent.trim() || null;
       if (!name || !ref || refs.has(ref) || (parent && !known(parent)) || taken(parent, name)) continue;
       refs.add(ref);
       out.push({ id, op: "create", reason, ref, name, description: cut(o.description, 300), parent });
     } else if (o.op === "rename") {
-      const name = cut(o.name, 60), f = folders.get(o.folder);
+      const name = cut(o.name, 60),
+        f = folders.get(o.folder);
       if (!f || !name || !store.isBuiltinFolder(f.id) || mergedAway.has(f.id) || renamed.has(f.id)) continue;
       if (name.toLowerCase() === (f.name ?? f.id).toLowerCase() || taken(f.parent, name)) continue;
       renamed.add(f.id);
@@ -90,7 +95,10 @@ export function validatePlan(store: Store, raw: ModelOp[] | PlanOp[]): PlanOp[] 
     } else if (o.op === "move") {
       if (!known(o.folder)) continue;
       // Only cards still waiting (not filed by hand, not in the trash), not already there, each moved at most once.
-      const todo = store.movableCards([...new Set(o.cards)]).filter((c) => c.folder !== o.folder && !moved.has(c.id)).map((c) => c.id);
+      const todo = store
+        .movableCards([...new Set(o.cards)])
+        .filter((c) => c.folder !== o.folder && !moved.has(c.id))
+        .map((c) => c.id);
       if (!todo.length) continue;
       todo.forEach((c) => moved.add(c));
       out.push({ id, op: "move", reason, folder: o.folder, cards: todo });
@@ -111,12 +119,11 @@ function normalizeOp(o: ModelOp | PlanOp): ModelOp {
 }
 
 /** Ask the model for a plan and validate it. Never applies anything. */
-export async function proposePlan(
-  store: Store, llm: LlmProvider, opts: { choices: Record<string, string>; language: string },
-): Promise<PlanOp[]> {
+export async function proposePlan(store: Store, llm: LlmProvider, opts: { choices: Record<string, string>; language: string }): Promise<PlanOp[]> {
   const placed = store.placedFolders();
-  const folderLines = store.folders().map((f) =>
-    `${f.id} | ${opts.choices[f.id] ?? f.id} | ${f.builtin ? "built-in" : "reader-made"} | ${f.count} cards${placed.has(f.id) ? " (some filed by hand)" : ""}`);
+  const folderLines = store
+    .folders()
+    .map((f) => `${f.id} | ${opts.choices[f.id] ?? f.id} | ${f.builtin ? "built-in" : "reader-made"} | ${f.count} cards${placed.has(f.id) ? " (some filed by hand)" : ""}`);
   const cards = store.list({ clean: true, view: "inbox", sort: "newest", limit: PLAN_MAX_CARDS });
   if (!cards.length && !store.folders().length) return [];
   const cardLines = cards.map((c) => `${c.id} | ${cut(c.summary?.name ?? c.title, 60)} | ${(c.summary?.tags ?? []).join(",")} | ${c.category}`);

@@ -1,0 +1,19 @@
+# Generated or vendored
+pnpm-lock.yaml
+dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/resources/
+apps/desktop/src-tauri/icons/
+apps/desktop/src-tauri/gen/
+# Built from packages/core/src/family-safety.ts (pnpm build:family-safety); a test compares the bytes
+apps/server/public/family-safety.js
+
+# Hand-laid-out prose and pages: wrapping and whitespace there are deliberate
+*.md
+*.html
+*.txt
+
+# Data, not code
+packages/core/test/fixtures/
+apps/server/e2e/demo-items.json

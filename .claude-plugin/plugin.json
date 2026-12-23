@@ -9,21 +9,11 @@
   "homepage": "https://github.com/KevinChu1110/driftnet",
   "repository": "https://github.com/KevinChu1110/driftnet",
   "license": "MIT",
-  "keywords": [
-    "bookmarks",
-    "links",
-    "ai-tools",
-    "catalogue",
-    "mcp"
-  ],
+  "keywords": ["bookmarks", "links", "ai-tools", "catalogue", "mcp"],
   "mcpServers": {
     "driftnet": {
       "command": "npx",
-      "args": [
-        "-y",
-        "driftnet",
-        "mcp"
-      ],
+      "args": ["-y", "driftnet", "mcp"],
       "env": {
         "DRIFTNET_AGENT": "claude-code"
       }

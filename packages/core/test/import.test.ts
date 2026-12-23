@@ -39,13 +39,20 @@ test("Pocket HTML list is found by time_added", () => {
 <h1>Read Archive</h1><ul><li><a href="https://p.example/2" time_added="1600000001" tags="">Pocket two</a></li></ul>`;
   const { format, entries } = parseImport(html);
   assert.equal(format, "pocket");
-  assert.deepEqual(entries.map((e) => e.url), ["https://p.example/1", "https://p.example/2"]);
+  assert.deepEqual(
+    entries.map((e) => e.url),
+    ["https://p.example/1", "https://p.example/2"],
+  );
   assert.equal(entries[0]!.title, "Pocket one");
   assert.equal(entries[0]!.addedAt, "2020-09-13T12:26:40.000Z");
 });
 
 test("CSV: quoted commas, doubled quotes, line breaks inside a field, CRLF and BOM", () => {
-  assert.deepEqual(parseCsv('﻿a,b\r\n"x, y","say ""hi"""\r\n"two\nlines",z\n'), [["a", "b"], ["x, y", 'say "hi"'], ["two\nlines", "z"]]);
+  assert.deepEqual(parseCsv('﻿a,b\r\n"x, y","say ""hi"""\r\n"two\nlines",z\n'), [
+    ["a", "b"],
+    ["x, y", 'say "hi"'],
+    ["two\nlines", "z"],
+  ]);
   const raindrop = [
     "id,title,note,excerpt,url,folder,tags,created,cover,favorite",
     '1,"Hello, world","a note, with comma\nand a break","ex",https://r.example/1,Reading,"x, y",2021-05-01T10:00:00.000Z,,false',
@@ -62,7 +69,7 @@ test("CSV: quoted commas, doubled quotes, line breaks inside a field, CRLF and B
 });
 
 test("Pocket CSV", () => {
-  const csv = "title,url,time_added,tags,status\n\"A, B\",https://p.example/c,1600000000,\"t1,t2\",unread\n";
+  const csv = 'title,url,time_added,tags,status\n"A, B",https://p.example/c,1600000000,"t1,t2",unread\n';
   const { format, entries } = parseImport(csv);
   assert.equal(format, "pocket");
   assert.equal(entries[0]!.title, "A, B");
@@ -99,19 +106,33 @@ test("plan: dedupe by canonical URL, skip non-http, private and already catalogu
   const store = new Store(":memory:");
   seed(store, "https://have.example/a");
   const plan = planImport(store, [
-    { url: "https://new.example/a?utm_source=x" }, { url: "http://www.new.example/a" },
-    { url: "https://have.example/a" }, { url: "javascript:alert(1)" }, { url: "ftp://f.example/x" }, { url: "not a url" },
-    { url: "http://localhost:8080/x" }, { url: "http://192.168.1.5/x" }, { url: "http://[::1]/x" }, { url: "http://nas.local/x" },
+    { url: "https://new.example/a?utm_source=x" },
+    { url: "http://www.new.example/a" },
+    { url: "https://have.example/a" },
+    { url: "javascript:alert(1)" },
+    { url: "ftp://f.example/x" },
+    { url: "not a url" },
+    { url: "http://localhost:8080/x" },
+    { url: "http://192.168.1.5/x" },
+    { url: "http://[::1]/x" },
+    { url: "http://nas.local/x" },
     { url: "https://other.example/b" },
   ]);
-  assert.deepEqual(plan.entries.map((e) => e.url), ["https://new.example/a", "https://other.example/b"]);
+  assert.deepEqual(
+    plan.entries.map((e) => e.url),
+    ["https://new.example/a", "https://other.example/b"],
+  );
   assert.equal(plan.duplicates, 2, "one repeat in the file, one already catalogued");
   assert.equal(plan.skipped, 7);
 });
 
 test("plan: the cap keeps the first links and says so", () => {
   const store = new Store(":memory:");
-  const plan = planImport(store, Array.from({ length: 7 }, (_, i) => ({ url: `https://cap.example/${i}` })), 5);
+  const plan = planImport(
+    store,
+    Array.from({ length: 7 }, (_, i) => ({ url: `https://cap.example/${i}` })),
+    5,
+  );
   assert.equal(plan.entries.length, 5);
   assert.equal(plan.skipped, 2);
   assert.equal(plan.capped, true);
@@ -120,7 +141,8 @@ test("plan: the cap keeps the first links and says so", () => {
 function stubDn(store: Store, fail: (url: string) => boolean = () => false) {
   const seen: string[] = [];
   return {
-    store, seen,
+    store,
+    seen,
     pipeline: {
       async ingest(url: string, ctx: { platform: string; chatId: string; note?: string }): Promise<IngestResult> {
         seen.push(`${url}|${ctx.platform}|${ctx.chatId}|${ctx.note ?? ""}`);
@@ -137,12 +159,16 @@ test("folders=keep builds Imported › A › B once, reuses existing folders, an
   const reuse = store.createFolder({ name: "Imported" });
   const a = store.createFolder({ name: "a", parent: reuse.id });
   const dn = stubDn(store);
-  const p = await runImport(dn, [
-    { url: "https://k.example/1", title: "T1", folderPath: ["A", "B"] },
-    { url: "https://k.example/2", folderPath: ["A", "B"], note: "n" },
-    { url: "https://k.example/3", folderPath: ["A"] },
-    { url: "https://k.example/4" },
-  ], { folders: "keep" });
+  const p = await runImport(
+    dn,
+    [
+      { url: "https://k.example/1", title: "T1", folderPath: ["A", "B"] },
+      { url: "https://k.example/2", folderPath: ["A", "B"], note: "n" },
+      { url: "https://k.example/3", folderPath: ["A"] },
+      { url: "https://k.example/4" },
+    ],
+    { folders: "keep" },
+  );
   assert.equal(p.done, 4);
   assert.equal(p.added, 4);
   const named = (name: string, parent: string | null) => store.folders().filter((f) => f.name?.toLowerCase() === name.toLowerCase() && (f.parent ?? null) === parent);
@@ -166,11 +192,12 @@ test("folders=keep builds Imported › A › B once, reuses existing folders, an
 test("folders=none leaves placement to the classifier; a throw counts as failed and the run goes on", async () => {
   const store = new Store(":memory:");
   const dn = stubDn(store, (u) => u.endsWith("/bad"));
-  const p = await runImport(dn, [
-    { url: "https://n.example/1", folderPath: ["A"] }, { url: "https://n.example/bad" }, { url: "https://n.example/2" },
-  ], { folders: "none" });
+  const p = await runImport(dn, [{ url: "https://n.example/1", folderPath: ["A"] }, { url: "https://n.example/bad" }, { url: "https://n.example/2" }], { folders: "none" });
   assert.deepEqual([p.done, p.added, p.failed], [3, 2, 1]);
   assert.match(p.errors[0]!, /n\.example\/bad: boom/);
-  assert.equal(store.folders().some((f) => f.name === "Imported"), false);
+  assert.equal(
+    store.folders().some((f) => f.name === "Imported"),
+    false,
+  );
   assert.notEqual(store.findByUrl("https://n.example/1")!.placed, true);
 });

@@ -23,13 +23,17 @@ let restoring = false;
  */
 export const routes: Route[] = [
   {
-    method: "GET", pattern: "/api/backup", access: "password",
+    method: "GET",
+    pattern: "/api/backup",
+    access: "password",
     noPasswordHint: "set an admin password to download a backup remotely",
     handler: async ({ req, res, url, send, app: { env, settings } }) => {
       const secrets = url.searchParams.get("secrets") === "1";
       // Secrets come out only when the password is given a second time, in its own header (never in the URL).
       if (secrets && !same(req.headers["x-driftnet-confirm"] as string | undefined, token(env))) {
-        return send(403, { error: token(env) ? "to include passwords and keys, send the admin password again in the X-Driftnet-Confirm header" : "set an admin password before including passwords and keys in a backup" });
+        return send(403, {
+          error: token(env) ? "to include passwords and keys, send the admin password again in the X-Driftnet-Confirm header" : "set an admin password before including passwords and keys in a backup",
+        });
       }
       let built;
       try {
@@ -57,11 +61,14 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "POST", pattern: "/api/backup/restore", access: "password",
+    method: "POST",
+    pattern: "/api/backup/restore",
+    access: "password",
     noPasswordHint: "set an admin password to restore a backup remotely",
     handler: async ({ req, send, app: { env } }) => {
       // application/zip is not a "simple" content type, so a page on another site can't send it without a preflight this server never grants.
-      if (!sameOrigin(req.headers) || !/^application\/zip\b/.test(req.headers["content-type"] ?? "")) return send(403, { error: token(env) ? "unauthorized" : "send the zip from this page or with Content-Type: application/zip" });
+      if (!sameOrigin(req.headers) || !/^application\/zip\b/.test(req.headers["content-type"] ?? ""))
+        return send(403, { error: token(env) ? "unauthorized" : "send the zip from this page or with Content-Type: application/zip" });
       const declared = Number(req.headers["content-length"] ?? 0);
       if (declared > RESTORE_MAX_BYTES) return send(413, { error: `backup is larger than ${RESTORE_MAX_BYTES / 1024 / 1024} MB` });
       if (restoring) return send(409, { error: "a restore is already running" });
@@ -72,13 +79,17 @@ export const routes: Route[] = [
         restoring = true;
         const file = join(dir, "upload.zip");
         let size = 0;
-        await pipeline(req, async function* (source: AsyncIterable<Buffer>) {
-          for await (const chunk of source) {
-            size += chunk.length;
-            if (size > RESTORE_MAX_BYTES) throw new TooBig(`backup is larger than ${RESTORE_MAX_BYTES / 1024 / 1024} MB`);
-            yield chunk;
-          }
-        }, createWriteStream(file, { mode: 0o600 }));
+        await pipeline(
+          req,
+          async function* (source: AsyncIterable<Buffer>) {
+            for await (const chunk of source) {
+              size += chunk.length;
+              if (size > RESTORE_MAX_BYTES) throw new TooBig(`backup is larger than ${RESTORE_MAX_BYTES / 1024 / 1024} MB`);
+              yield chunk;
+            }
+          },
+          createWriteStream(file, { mode: 0o600 }),
+        );
         const checked = await stageRestore(file, dbPath);
         return send(200, {
           ok: true,

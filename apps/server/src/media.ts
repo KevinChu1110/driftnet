@@ -20,10 +20,18 @@ const EVICT_TO = 0.9; // evict down to this share of the cap, so the next image 
 const ALLOWED = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
 
 export class MediaError extends Error {
-  constructor(readonly status: 404 | 502 | 503, message: string) { super(message); }
+  constructor(
+    readonly status: 404 | 502 | 503,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
-export interface MediaFile { bytes: Buffer; type: string }
+export interface MediaFile {
+  bytes: Buffer;
+  type: string;
+}
 
 /** What the bytes really are, whatever the server claimed. */
 export function sniffImage(b: Buffer): string | null {
@@ -37,7 +45,15 @@ export function sniffImage(b: Buffer): string | null {
 
 export function blockedHost(url: string, blockList: string | undefined): boolean {
   const host = URL.canParse(url) ? new URL(url).hostname.toLowerCase() : "";
-  return (blockList ?? "").split(/[\s,]+/).map((d) => d.trim().toLowerCase().replace(/^\*?\./, "")).filter(Boolean)
+  return (blockList ?? "")
+    .split(/[\s,]+/)
+    .map((d) =>
+      d
+        .trim()
+        .toLowerCase()
+        .replace(/^\*?\./, ""),
+    )
+    .filter(Boolean)
     .some((d) => host === d || host.endsWith(`.${d}`));
 }
 
@@ -50,11 +66,19 @@ class Lane {
   private active = 0;
   private readonly waiting: (() => void)[] = [];
   constructor(private readonly size: number) {}
-  get idle(): boolean { return this.active === 0; }
+  get idle(): boolean {
+    return this.active === 0;
+  }
   async acquire(): Promise<void> {
-    if (this.active < this.size) { this.active++; return; }
+    if (this.active < this.size) {
+      this.active++;
+      return;
+    }
     await new Promise<void>((resolve, reject) => {
-      const wake = () => { clearTimeout(timer); resolve(); }; // the releaser passes its slot on
+      const wake = () => {
+        clearTimeout(timer);
+        resolve();
+      }; // the releaser passes its slot on
       const timer = setTimeout(() => {
         this.waiting.splice(this.waiting.indexOf(wake), 1);
         reject(new MediaError(503, "too many pictures loading, try again shortly"));
@@ -62,7 +86,11 @@ class Lane {
       this.waiting.push(wake);
     });
   }
-  release(): void { const next = this.waiting.shift(); if (next) next(); else this.active--; }
+  release(): void {
+    const next = this.waiting.shift();
+    if (next) next();
+    else this.active--;
+  }
 }
 
 // One lane per media folder, so one catalogue's slow pictures can't take every slot from the others.
@@ -75,7 +103,11 @@ async function fetchLimited(dir: string, url: string): Promise<MediaFile> {
   await lane.acquire();
   try {
     await everyone.acquire();
-    try { return await fetchImage(url); } finally { everyone.release(); }
+    try {
+      return await fetchImage(url);
+    } finally {
+      everyone.release();
+    }
   } finally {
     lane.release();
     if (lane.idle) lanes.delete(dir);
@@ -95,11 +127,18 @@ export async function loadMedia(dir: string, url: string, opts: { blockDomains?:
       // Keeps eviction order roughly right without a write on every hit.
       try {
         const { mtimeMs } = await stat(file);
-        if (Date.now() - mtimeMs > TOUCH_AFTER_MS) { const now = new Date(); await utimes(file, now, now); }
-      } catch { /* eviction order only */ }
+        if (Date.now() - mtimeMs > TOUCH_AFTER_MS) {
+          const now = new Date();
+          await utimes(file, now, now);
+        }
+      } catch {
+        /* eviction order only */
+      }
       return { bytes, type };
     }
-  } catch { /* not cached */ }
+  } catch {
+    /* not cached */
+  }
   const bad = failed.get(file);
   if (bad) {
     if (bad.until > Date.now()) throw new MediaError(502, bad.message);
@@ -108,16 +147,19 @@ export async function loadMedia(dir: string, url: string, opts: { blockDomains?:
   // Keyed by file, not URL: two catalogues asking for one picture each keep their own copy.
   let work = inflight.get(file);
   if (!work) {
-    work = fetchLimited(dir, url).then((m) => {
-      store(dir, file, m.bytes, opts.capBytes ?? cacheCap());
-      return m;
-    }).catch((err) => {
-      if (err instanceof MediaError && err.status === 502) {
-        if (failed.size > 1000) for (const [k, v] of failed) if (v.until <= Date.now()) failed.delete(k);
-        failed.set(file, { until: Date.now() + FAIL_TTL_MS, message: err.message });
-      }
-      throw err;
-    }).finally(() => inflight.delete(file));
+    work = fetchLimited(dir, url)
+      .then((m) => {
+        store(dir, file, m.bytes, opts.capBytes ?? cacheCap());
+        return m;
+      })
+      .catch((err) => {
+        if (err instanceof MediaError && err.status === 502) {
+          if (failed.size > 1000) for (const [k, v] of failed) if (v.until <= Date.now()) failed.delete(k);
+          failed.set(file, { until: Date.now() + FAIL_TTL_MS, message: err.message });
+        }
+        throw err;
+      })
+      .finally(() => inflight.delete(file));
     inflight.set(file, work);
   }
   return work;
@@ -137,7 +179,10 @@ async function fetchImage(url: string): Promise<MediaFile> {
   } catch (err) {
     throw new MediaError(502, (err as Error).message);
   }
-  const reject = async (msg: string): Promise<never> => { await res.body?.cancel().catch(() => {}); throw new MediaError(502, msg); };
+  const reject = async (msg: string): Promise<never> => {
+    await res.body?.cancel().catch(() => {});
+    throw new MediaError(502, msg);
+  };
   if (res.status !== 200) return reject(`upstream answered ${res.status}`);
   const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (!ALLOWED.has(type)) return reject(`not an accepted image type (${type || "none"})`);
@@ -151,7 +196,10 @@ async function fetchImage(url: string): Promise<MediaFile> {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (size + value.byteLength > MAX_IMAGE_BYTES) { await reader.cancel(); throw new MediaError(502, "image is too large"); }
+      if (size + value.byteLength > MAX_IMAGE_BYTES) {
+        await reader.cancel();
+        throw new MediaError(502, "image is too large");
+      }
       if (size + value.byteLength > buf.length) {
         const grown = Buffer.allocUnsafe(Math.min(MAX_IMAGE_BYTES, Math.max(buf.length * 2, size + value.byteLength)));
         buf.copy(grown, 0, 0, size);
@@ -188,7 +236,12 @@ function store(dir: string, file: string, bytes: Buffer, cap: number): void {
       for (const x of files.sort((a, b) => a.mtime - b.mtime)) {
         if (total <= target) break;
         if (join(dir, x.f) === file) continue;
-        try { unlinkSync(join(dir, x.f)); total -= x.size; } catch { /* already gone */ }
+        try {
+          unlinkSync(join(dir, x.f));
+          total -= x.size;
+        } catch {
+          /* already gone */
+        }
       }
     }
     cacheTotals.set(dir, total);
@@ -198,4 +251,7 @@ function store(dir: string, file: string, bytes: Buffer, cap: number): void {
 }
 
 const pick = (s: { size: number; mtimeMs: number }) => ({ size: s.size, mtime: s.mtimeMs });
-const scan = (dir: string) => readdirSync(dir).filter((f) => !f.endsWith(".tmp")).map((f) => ({ f, ...pick(statSync(join(dir, f))) }));
+const scan = (dir: string) =>
+  readdirSync(dir)
+    .filter((f) => !f.endsWith(".tmp"))
+    .map((f) => ({ f, ...pick(statSync(join(dir, f))) }));

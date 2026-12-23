@@ -12,9 +12,15 @@ import { digestDue, digestTick, lastSlot, LIMITS, parseTargets, renderDigest, ru
 
 const READ_KEY = "digest-secret-read-key-123";
 const realFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = realFetch; });
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
 
-interface Sent { url: string; body: any; headers: Record<string, string> }
+interface Sent {
+  url: string;
+  body: any;
+  headers: Record<string, string>;
+}
 /** Every chat-platform call lands here instead of the network; `fail` makes URLs containing it answer 500. */
 function mockNetwork(fail?: string): Sent[] {
   const sent: Sent[] = [];
@@ -29,8 +35,12 @@ function mockNetwork(fail?: string): Sent[] {
 
 function setup(extra: Record<string, string> = {}) {
   const env: NodeJS.ProcessEnv = {
-    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-digest-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en",
-    DRIFTNET_DIGEST: "weekly", DRIFTNET_PUBLIC_URL: "https://dn.example", ...extra,
+    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-digest-")),
+    DRIFTNET_JUDGE: "off",
+    DRIFTNET_LOCALE: "en",
+    DRIFTNET_DIGEST: "weekly",
+    DRIFTNET_PUBLIC_URL: "https://dn.example",
+    ...extra,
   };
   const dn = createDriftnet(env);
   return { env, dn };
@@ -39,10 +49,13 @@ function setup(extra: Record<string, string> = {}) {
 let n = 0;
 function add(dn: Driftnet, name: string, worth: "low" | "normal" | "must-see" = "normal", shares = 1) {
   const item = dn.store.upsert({
-    url: `https://example.com/${++n}`, aliases: [], title: name,
+    url: `https://example.com/${++n}`,
+    aliases: [],
+    title: name,
     judgement: { isAiTool: 1, category: "other", kind: "repo", worth, engine: "llm", confidence: 1 },
     summary: { name, oneLiner: `${name} does a thing`, highlights: [], useCases: [], tags: [], primaryUrl: `https://${name.toLowerCase()}.dev` },
-    flags: [], source: "example.com",
+    flags: [],
+    source: "example.com",
   });
   for (let i = 0; i < shares; i++) dn.store.recordShare(item.id, { platform: "telegram", chatId: "1" });
   return item;
@@ -105,7 +118,8 @@ test("tick: seeds on first use, sends once when due, never twice, and respects o
   dn.store.setState("digest:last", iso(new Date(now.getTime() - 2 * 86_400_000)));
   add(dn, "Alpha");
   // Make "now" late enough that today's slot has passed whatever the real clock says.
-  const later = new Date(now); later.setHours(23, 59, 0, 0);
+  const later = new Date(now);
+  later.setHours(23, 59, 0, 0);
   const run = await digestTick(dn, env, later);
   assert.equal(run?.sent, true);
   assert.equal(sent.length, 1);
@@ -121,7 +135,8 @@ test("tick: seeds on first use, sends once when due, never twice, and respects o
 test("tick with nothing new sends nothing but moves the marker", async () => {
   const sent = mockNetwork();
   const { env, dn } = setup({ DRIFTNET_DIGEST: "daily", DRIFTNET_DIGEST_TO: "telegram:123", TELEGRAM_BOT_TOKEN: "tg" });
-  const later = new Date(); later.setHours(23, 59, 0, 0);
+  const later = new Date();
+  later.setHours(23, 59, 0, 0);
   dn.store.setState("digest:last", iso(new Date(later.getTime() - 3 * 86_400_000)));
   const run = await digestTick(dn, env, later);
   assert.equal(run?.sent, false);
@@ -177,12 +192,23 @@ test("content: shared items from before the period count when shared again insid
   dn.store.recordShare(old.id, { platform: "slack", chatId: "c" });
   const run = await runDigest(dn, env, { dryRun: true });
   assert.equal(run.digest?.newCount, 0);
-  assert.deepEqual(run.digest?.mostShared.map((e) => [e.name, e.sharesInPeriod]), [["Old", 2]]);
+  assert.deepEqual(
+    run.digest?.mostShared.map((e) => [e.name, e.sharesInPeriod]),
+    [["Old", 2]],
+  );
 });
 
 test("trimming: every platform's text fits its limit, the list shrinks first", () => {
   const t = messages("en");
-  const entry = (i: number) => ({ id: i, name: "N".repeat(80), oneLiner: "x".repeat(140), worth: "normal" as const, shareCount: 5, url: "https://dn.example/" + "p".repeat(300) + `#item-${i}`, sharesInPeriod: 3 });
+  const entry = (i: number) => ({
+    id: i,
+    name: "N".repeat(80),
+    oneLiner: "x".repeat(140),
+    worth: "normal" as const,
+    shareCount: 5,
+    url: "https://dn.example/" + "p".repeat(300) + `#item-${i}`,
+    sharesInPeriod: 3,
+  });
   const data: DigestData = { period: "weekly", from: "", to: "", newCount: 40, inbox: 9, top: [1, 2, 3, 4, 5].map(entry), mostShared: [6, 7, 8].map(entry) };
   const lengths: Record<string, number> = {};
   for (const [platform, limit] of Object.entries(LIMITS)) {
@@ -244,7 +270,10 @@ test("dry run sends nothing and does not move the marker", async () => {
 
 test("targets: parsing, de-duplication and rejection", () => {
   const { targets, invalid } = parseTargets(" telegram:-1001234 , Discord:123456789012, slack:C0123ABCD, line:U1234abcd, telegram:-1001234, telegram:@mychannel ");
-  assert.deepEqual(targets.map((t) => `${t.platform}:${t.id}`), ["telegram:-1001234", "discord:123456789012", "slack:C0123ABCD", "line:U1234abcd", "telegram:@mychannel"]);
+  assert.deepEqual(
+    targets.map((t) => `${t.platform}:${t.id}`),
+    ["telegram:-1001234", "discord:123456789012", "slack:C0123ABCD", "line:U1234abcd", "telegram:@mychannel"],
+  );
   assert.deepEqual(invalid, []);
   const bad = parseTargets("telegram:abc, matrix:1, discord:12, slack:c0123, nocolon, line:");
   assert.deepEqual(bad.targets, []);
@@ -256,7 +285,10 @@ test("each platform is called the way its API wants", async () => {
   const sent = mockNetwork();
   const { env, dn } = setup({
     DRIFTNET_DIGEST_TO: "telegram:1,discord:123456789,slack:C0123ABCD,line:Uabc123",
-    TELEGRAM_BOT_TOKEN: "tg", DISCORD_BOT_TOKEN: "dc", SLACK_BOT_TOKEN: "sl", LINE_CHANNEL_ACCESS_TOKEN: "ln",
+    TELEGRAM_BOT_TOKEN: "tg",
+    DISCORD_BOT_TOKEN: "dc",
+    SLACK_BOT_TOKEN: "sl",
+    LINE_CHANNEL_ACCESS_TOKEN: "ln",
   });
   dn.store.setState("digest:last", iso(hoursAgo(1)));
   add(dn, "A&B <x>");
@@ -273,15 +305,32 @@ test("a failing or unconfigured target is logged and the others still get it", a
   const sent = mockNetwork("discord.com");
   const { env, dn } = setup({
     DRIFTNET_DIGEST_TO: "discord:123456789,slack:C0123ABCD,line:Uabc123,telegram:5",
-    DISCORD_BOT_TOKEN: "dc", SLACK_BOT_TOKEN: "sl", TELEGRAM_BOT_TOKEN: "tg", // LINE token missing
+    DISCORD_BOT_TOKEN: "dc",
+    SLACK_BOT_TOKEN: "sl",
+    TELEGRAM_BOT_TOKEN: "tg", // LINE token missing
   });
   dn.store.setState("digest:last", iso(hoursAgo(1)));
   add(dn, "Alpha");
-  const warn = console.warn; const warnings: string[] = [];
-  console.warn = (...a: unknown[]) => { warnings.push(a.join(" ")); };
+  const warn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (...a: unknown[]) => {
+    warnings.push(a.join(" "));
+  };
   let run;
-  try { run = await runDigest(dn, env); } finally { console.warn = warn; }
-  assert.deepEqual(run.results.map((r) => [r.target, r.ok]), [["discord:123456789", false], ["slack:C0123ABCD", true], ["line:Uabc123", false], ["telegram:5", true]]);
+  try {
+    run = await runDigest(dn, env);
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(
+    run.results.map((r) => [r.target, r.ok]),
+    [
+      ["discord:123456789", false],
+      ["slack:C0123ABCD", true],
+      ["line:Uabc123", false],
+      ["telegram:5", true],
+    ],
+  );
   assert.match(run.results[2]!.error!, /LINE_CHANNEL_ACCESS_TOKEN/);
   assert.equal(run.sent, true);
   assert.equal(sent.filter((s) => !s.url.includes("discord")).length, 2);
@@ -294,7 +343,13 @@ test("settings: the four keys validate", () => {
   const s = new Settings(env, new Set());
   assert.deepEqual(s.update({ DRIFTNET_DIGEST: "weekly", DRIFTNET_DIGEST_AT: "07:45", DRIFTNET_DIGEST_DAY: "sun", DRIFTNET_DIGEST_TO: "telegram:1, slack:C0123ABCD" }).length, 4);
   assert.equal(env.DRIFTNET_DIGEST_AT, "07:45");
-  for (const bad of [{ DRIFTNET_DIGEST: "hourly" }, { DRIFTNET_DIGEST_AT: "7:45" }, { DRIFTNET_DIGEST_AT: "24:00" }, { DRIFTNET_DIGEST_DAY: "someday" }, { DRIFTNET_DIGEST_TO: "telegram:1, matrix:2" }]) {
+  for (const bad of [
+    { DRIFTNET_DIGEST: "hourly" },
+    { DRIFTNET_DIGEST_AT: "7:45" },
+    { DRIFTNET_DIGEST_AT: "24:00" },
+    { DRIFTNET_DIGEST_DAY: "someday" },
+    { DRIFTNET_DIGEST_TO: "telegram:1, matrix:2" },
+  ]) {
     assert.throws(() => s.update(bad), SettingsError, JSON.stringify(bad));
   }
   assert.ok(s.view().settings.some((x) => x.key === "DRIFTNET_DIGEST_TO" && x.group === "digest"));
@@ -306,15 +361,19 @@ test("digest.sent webhook: one event per run with the digest and every target's 
   mockNetwork("discord.com");
   const calls: any[] = [];
   const hook = createServer(async (req, res) => {
-    let b = ""; for await (const c of req) b += c;
+    let b = "";
+    for await (const c of req) b += c;
     calls.push(JSON.parse(b));
     res.writeHead(200).end("ok");
   });
   await new Promise<void>((r) => hook.listen(0, "127.0.0.1", r));
   try {
     const { env, dn } = setup({
-      DRIFTNET_DIGEST_TO: "discord:123456789,telegram:5", DISCORD_BOT_TOKEN: "dc", TELEGRAM_BOT_TOKEN: "tg",
-      DRIFTNET_WEBHOOK_URL: `http://127.0.0.1:${(hook.address() as { port: number }).port}/h`, DRIFTNET_WEBHOOK_ALLOW_LOCAL: "1",
+      DRIFTNET_DIGEST_TO: "discord:123456789,telegram:5",
+      DISCORD_BOT_TOKEN: "dc",
+      TELEGRAM_BOT_TOKEN: "tg",
+      DRIFTNET_WEBHOOK_URL: `http://127.0.0.1:${(hook.address() as { port: number }).port}/h`,
+      DRIFTNET_WEBHOOK_ALLOW_LOCAL: "1",
     });
     dn.store.setState("digest:last", iso(hoursAgo(1)));
     add(dn, "Alpha", "normal", 2);
@@ -323,37 +382,53 @@ test("digest.sent webhook: one event per run with the digest and every target's 
     assert.equal(calls[0].event, "digest.sent");
     assert.equal(calls[0].digest.newCount, 1);
     assert.equal(calls[0].digest.top[0].name, "Alpha");
-    assert.deepEqual(calls[0].targets.map((t: any) => t.ok), [false, true]);
+    assert.deepEqual(
+      calls[0].targets.map((t: any) => t.ok),
+      [false, true],
+    );
     // A dry run or an empty period emits nothing.
     await runDigest(dn, env, { dryRun: true });
     dn.store.setState("digest:last", iso(new Date(Date.now() + 5000)));
     await runDigest(dn, env);
     assert.equal(calls.length, 1);
-  } finally { hook.close(); }
+  } finally {
+    hook.close();
+  }
 });
 
 // ---- route ----
 
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 test("POST /api/digest/send: needs write access; dryRun returns the texts, a real run sends", async () => {
   const sent = mockNetwork();
   const env: NodeJS.ProcessEnv = {
-    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-digest-route-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_TOKEN: "digest-route-password-1A!",
-    DRIFTNET_DIGEST_TO: "telegram:123", TELEGRAM_BOT_TOKEN: "tg", DRIFTNET_PUBLIC_URL: "https://dn.example",
+    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-digest-route-")),
+    DRIFTNET_JUDGE: "off",
+    DRIFTNET_LOCALE: "en",
+    DRIFTNET_TOKEN: "digest-route-password-1A!",
+    DRIFTNET_DIGEST_TO: "telegram:123",
+    TELEGRAM_BOT_TOKEN: "tg",
+    DRIFTNET_PUBLIC_URL: "https://dn.example",
   };
   const dn = createDriftnet(env);
   const server = createApp({ dn, env, port: 0 });
   servers.push(server);
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
-  const post = (headers: Record<string, string>, body: unknown) => new Promise<{ status: number; json: any }>((ok, fail) => {
-    const r = request({ host: "127.0.0.1", port, method: "POST", path: "/api/digest/send", headers: { "x-forwarded-for": "203.0.113.9", "content-type": "application/json", ...headers } }, (res) => {
-      let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok({ status: res.statusCode!, json: b ? JSON.parse(b) : null }));
+  const post = (headers: Record<string, string>, body: unknown) =>
+    new Promise<{ status: number; json: any }>((ok, fail) => {
+      const r = request({ host: "127.0.0.1", port, method: "POST", path: "/api/digest/send", headers: { "x-forwarded-for": "203.0.113.9", "content-type": "application/json", ...headers } }, (res) => {
+        let b = "";
+        res.on("data", (c) => (b += c));
+        res.on("end", () => ok({ status: res.statusCode!, json: b ? JSON.parse(b) : null }));
+      });
+      r.on("error", fail);
+      r.end(JSON.stringify(body));
     });
-    r.on("error", fail); r.end(JSON.stringify(body));
-  });
   const auth = { authorization: `Bearer ${env.DRIFTNET_TOKEN}` };
   add(dn, "Alpha");
   assert.equal((await post({}, { dryRun: true })).status, 401);

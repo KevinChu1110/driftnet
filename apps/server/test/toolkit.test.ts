@@ -13,11 +13,13 @@ test("toolkit proposes only unique clean catalogue cards and does not change the
     async complete(req) {
       calls++;
       assert.match(req.user, /Tool/);
-      return req.schema.parse({ steps: [
-        { itemId: item.id, role: "Search", reason: "Useful", limitation: "Unknown" },
-        { itemId: item.id, role: "Duplicate", reason: "Duplicate", limitation: "Unknown" },
-        { itemId: 9999, role: "Invented", reason: "No", limitation: "Unknown" },
-      ] });
+      return req.schema.parse({
+        steps: [
+          { itemId: item.id, role: "Search", reason: "Useful", limitation: "Unknown" },
+          { itemId: item.id, role: "Duplicate", reason: "Duplicate", limitation: "Unknown" },
+          { itemId: 9999, role: "Invented", reason: "No", limitation: "Unknown" },
+        ],
+      });
     },
   };
   const withModel: Driftnet = { ...dn, llm };

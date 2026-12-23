@@ -107,8 +107,7 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
 
   const social = opts.social ?? [];
   const buttons = social.map((p) => ({ id: p.id, name: p.name }));
-  const socialCookie = (value: string, maxAge: number) =>
-    `${SOCIAL_COOKIE}=${value}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${scheme === "https" ? "; Secure" : ""}`;
+  const socialCookie = (value: string, maxAge: number) => `${SOCIAL_COOKIE}=${value}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${scheme === "https" ? "; Secure" : ""}`;
 
   /** Signs the browser in to `account` (ending any other session it had) and sends it to its catalogue. */
   function signedIn(req: IncomingMessage, account: User, next: string | null, cookies: string[] = []): Reply {
@@ -148,7 +147,9 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
         const state = randomToken();
         const verifier = randomToken();
         const next = safeNext(url.searchParams.get("next")) ?? "";
-        return redirect(p.authorizeUrl({ state, verifier, redirectUri }), { "set-cookie": socialCookie(`${p.id}.${state}.${verifier}.${Buffer.from(next).toString("base64url")}`, SOCIAL_MINUTES * 60) });
+        return redirect(p.authorizeUrl({ state, verifier, redirectUri }), {
+          "set-cookie": socialCookie(`${p.id}.${state}.${verifier}.${Buffer.from(next).toString("base64url")}`, SOCIAL_MINUTES * 60),
+        });
       }
       const clear = socialCookie("", 0);
       const fail = (text: string): Reply => ({ ...page(message(text), 400), headers: { "set-cookie": clear } });
@@ -157,7 +158,10 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
       if (pid !== p.id || !state || !verifier || !sameText(state, url.searchParams.get("state") ?? "")) return fail("This sign-in has expired. Start again from the sign-in page.");
       const code = url.searchParams.get("code");
       if (!code) return fail(`${p.name} didn't sign you in.`);
-      const raw = await p.emailFor({ code, verifier, redirectUri }).catch((err) => { console.warn(`[cloud] ${p.id} sign-in:`, (err as Error).message); return null; });
+      const raw = await p.emailFor({ code, verifier, redirectUri }).catch((err) => {
+        console.warn(`[cloud] ${p.id} sign-in:`, (err as Error).message);
+        return null;
+      });
       const email = raw ? normalizeEmail(raw) : "";
       if (!emailOk(email)) return fail(`${p.name} didn't give a verified email address. Use the emailed sign-in link instead.`);
       const next = safeNext(Buffer.from(nextB64 ?? "", "base64url").toString("utf8"));
@@ -177,7 +181,11 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
         return { status: 401, type: "text/plain; charset=utf-8", body: "bad signature" };
       }
       let event: unknown;
-      try { event = JSON.parse(raw); } catch { return { status: 400, type: "text/plain; charset=utf-8", body: "bad json" }; }
+      try {
+        event = JSON.parse(raw);
+      } catch {
+        return { status: 400, type: "text/plain; charset=utf-8", body: "bad json" };
+      }
       const what = applyPaddleEvent(control, event, opts.billing.proAiDaily);
       if (what !== "ignored" && what !== "duplicate") console.log(`[cloud] paddle ${(event as { event_type?: string }).event_type}: ${what}`);
       return { status: 200, type: "text/plain; charset=utf-8", body: "ok" };
@@ -194,7 +202,8 @@ export function createFront(opts: FrontOptions): (req: IncomingMessage, res: Ser
 <script nonce="${nonce}">(function(){var c=${init.replace(/</g, "\\u003c")};if(!window.Paddle){document.getElementById("msg").textContent="The checkout didn't load. Try again in a moment.";return}
 if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,eventCallback:function(e){if(e.name==="checkout.completed"){document.getElementById("msg").textContent="Paid. Your AI turns on in a moment.";setTimeout(function(){location.href=c.back},2500)}if(e.name==="checkout.closed"){location.href=c.back}}})})();</script></body></html>`;
       return {
-        status: 200, body,
+        status: 200,
+        body,
         headers: {
           "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}' https://cdn.paddle.com; style-src 'nonce-${nonce}' 'unsafe-inline' https://cdn.paddle.com; img-src https: data:; font-src https: data:; frame-src https://*.paddle.com; connect-src https://*.paddle.com https://cdn.paddle.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`,
           "cache-control": "no-store",
@@ -243,8 +252,13 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
       // Every answer looks the same and sets the same cookie, whatever the address and name turn out to be;
       // mail goes out in the background so the time taken doesn't tell either.
       const browser = randomBytes(24).toString("base64url");
-      const done = () => ({ ...page(message(`Check ${email}. If it's new here, the email says how to pick a name. Links work once, for ${LOGIN_MINUTES} minutes.`)), headers: { "set-cookie": loginCookie(browser, LOGIN_MINUTES * 60) } });
-      const mail = (subject: string, text: string) => { void mailer.send(email, subject, text).catch((err) => console.error("[cloud] mail:", (err as Error).message)); };
+      const done = () => ({
+        ...page(message(`Check ${email}. If it's new here, the email says how to pick a name. Links work once, for ${LOGIN_MINUTES} minutes.`)),
+        headers: { "set-cookie": loginCookie(browser, LOGIN_MINUTES * 60) },
+      });
+      const mail = (subject: string, text: string) => {
+        void mailer.send(email, subject, text).catch((err) => console.error("[cloud] mail:", (err as Error).message));
+      };
       // Requests for one address from one place are limited; from everywhere, only loosely, so strangers
       // asking for someone's link can't stop the owner's own requests (from their own address) getting through.
       if (!limits.allow(`email:${email}|${ip}`, 5) || !limits.allow(`email:${email}`, 30, Date.now(), 86_400_000)) return done();
@@ -253,7 +267,10 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
       // Back to the sign-in page, still carrying where a connector wanted to go.
       const signUp = `${apex}/${next ? `?next=${encodeURIComponent(next)}` : ""}`;
       if (!existing && !handle) {
-        mail("Your driftnet sign-up", `No driftnet uses this address yet. To make one, go to ${signUp} and enter this email with the name you'd like (your-name.${cookieDomain}).\n\nIf you didn't ask, ignore this email.`);
+        mail(
+          "Your driftnet sign-up",
+          `No driftnet uses this address yet. To make one, go to ${signUp} and enter this email with the name you'd like (your-name.${cookieDomain}).\n\nIf you didn't ask, ignore this email.`,
+        );
         return done();
       }
       if (!existing && control.userByHandle(handle)) {
@@ -413,7 +430,11 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
         const n = strangers.get(ip) ?? 0;
         if (n >= MAX_STRANGER_REQUESTS) return busy();
         strangers.set(ip, n + 1);
-        res.once("close", () => { const left = (strangers.get(ip) ?? 1) - 1; if (left > 0) strangers.set(ip, left); else strangers.delete(ip); });
+        res.once("close", () => {
+          const left = (strangers.get(ip) ?? 1) - 1;
+          if (left > 0) strangers.set(ip, left);
+          else strangers.delete(ip);
+        });
       }
 
       const secret = control.tenantSecret(owner.id)!;
@@ -430,7 +451,9 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
       tenant.inflight++;
       const t = tenant;
       let left = 2;
-      const release = () => { if (--left === 0) t.inflight--; };
+      const release = () => {
+        if (--left === 0) t.inflight--;
+      };
       res.once("close", release);
       try {
         await withMediaScope(owner.id, () => t.handle(req, res));
@@ -462,9 +485,13 @@ const MAX_STRANGER_REQUESTS = 8;
 export function addressKey(ip: string): string {
   if (!ip.includes(":") || /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip)) return ip.replace(/^::ffff:/i, "");
   const [head = "", tail = ""] = ip.toLowerCase().split("::");
-  const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+  const h = head ? head.split(":") : [],
+    t = tail ? tail.split(":") : [];
   const full = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
-  return `${full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+  return `${full
+    .slice(0, 4)
+    .map((x) => x.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
 }
 
 /** A key, token, signed link or pairing code: only the catalogue itself can tell whether it is good. */
@@ -497,7 +524,9 @@ function redirect(location: string, headers: Record<string, string> = {}): Reply
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-interface Page extends Reply { nonce: string }
+interface Page extends Reply {
+  nonce: string;
+}
 
 function page(inner: string, status = 200): Page {
   const nonce = randomBytes(16).toString("base64");
@@ -516,7 +545,8 @@ function securityHeaders(r: Reply, formAction: string): Record<string, string> {
   };
 }
 
-const CSS = "body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f1115;color:#eef0f3}main{max-width:380px;margin:12vh auto;padding:0 20px}h1{font-size:28px;margin:0 0 24px}form{display:grid;gap:12px}input{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit}button{font:inherit;padding:10px;border:0;border-radius:8px;background:#7c8cff;color:#0b0d12;font-weight:600;cursor:pointer}.err{color:#ff8a8a}.dim{color:#8b93a1;font-size:14px}.social{display:grid;gap:10px}.alt{display:block;text-align:center;padding:10px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit;text-decoration:none;font-weight:600}.or{text-align:center;color:#8b93a1;font-size:14px;margin:16px 0}";
+const CSS =
+  "body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#0f1115;color:#eef0f3}main{max-width:380px;margin:12vh auto;padding:0 20px}h1{font-size:28px;margin:0 0 24px}form{display:grid;gap:12px}input{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit}button{font:inherit;padding:10px;border:0;border-radius:8px;background:#7c8cff;color:#0b0d12;font-weight:600;cursor:pointer}.err{color:#ff8a8a}.dim{color:#8b93a1;font-size:14px}.social{display:grid;gap:10px}.alt{display:block;text-align:center;padding:10px;border-radius:8px;border:1px solid #2a2f3a;background:#151820;color:inherit;text-decoration:none;font-weight:600}.or{text-align:center;color:#8b93a1;font-size:14px;margin:16px 0}";
 
 /**
  * Where to land after signing in, on the account's own catalogue: only its OAuth approval page (a
@@ -534,7 +564,9 @@ function signInPage(v: { email?: string; handle?: string; error?: string; askHan
     ? `<input name="handle" placeholder="your-name" value="${esc(v.handle ?? "")}" autocomplete="off" required pattern="[a-z0-9-]{3,30}"><p class="dim">your-name.${esc((v.domain ?? "").replace(/:\d+$/, ""))}</p>`
     : `<input name="handle" placeholder="your-name (new accounts)" value="${esc(v.handle ?? "")}" autocomplete="off" pattern="[a-z0-9-]{3,30}">`;
   const q = v.next ? `?next=${encodeURIComponent(v.next)}` : "";
-  const social = v.social?.length ? `<div class="social">${v.social.map((p) => `<a class="alt" href="/auth/${p.id}/start${esc(q)}">Continue with ${esc(p.name)}</a>`).join("")}</div><p class="or">or</p>` : "";
+  const social = v.social?.length
+    ? `<div class="social">${v.social.map((p) => `<a class="alt" href="/auth/${p.id}/start${esc(q)}">Continue with ${esc(p.name)}</a>`).join("")}</div><p class="or">or</p>`
+    : "";
   return `<h1>driftnet</h1>${v.error ? `<p class="err">${esc(v.error)}</p>` : ""}${social}<form method="post" action="/login"><input type="email" name="email" placeholder="you@example.com" value="${esc(v.email ?? "")}" required autofocus>${handleField}${v.next ? `<input type="hidden" name="next" value="${esc(v.next)}">` : ""}<button>Email me a sign-in link</button></form>`;
 }
 

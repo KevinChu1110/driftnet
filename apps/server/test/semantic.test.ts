@@ -21,7 +21,9 @@ add("https://s.test/3", "PDF tool", "pdf");
 
 const axes = [["oauth", "login", "sso", "auth"], ["pdf"]];
 const embedder: Embedder = {
-  label: "fake", model: "fake", local: true,
+  label: "fake",
+  model: "fake",
+  local: true,
   async embed(texts) {
     return texts.map((t) => {
       const v = axes.map((w) => w.reduce((n, x) => n + t.toLowerCase().split(x).length - 1, 0));
@@ -37,11 +39,16 @@ const server: Server = createApp({ dn, env, port: 0 });
 after(() => server.close());
 await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 const port = (server.address() as { port: number }).port;
-const get = (path: string) => new Promise<{ body: any; total: string | undefined }>((ok, fail) => {
-  request({ host: "127.0.0.1", port, path }, (res) => {
-    let b = ""; res.on("data", (c) => (b += c)); res.on("end", () => ok({ body: JSON.parse(b), total: res.headers["x-total-count"] as string | undefined }));
-  }).on("error", fail).end();
-});
+const get = (path: string) =>
+  new Promise<{ body: any; total: string | undefined }>((ok, fail) => {
+    request({ host: "127.0.0.1", port, path }, (res) => {
+      let b = "";
+      res.on("data", (c) => (b += c));
+      res.on("end", () => ok({ body: JSON.parse(b), total: res.headers["x-total-count"] as string | undefined }));
+    })
+      .on("error", fail)
+      .end();
+  });
 
 async function connect() {
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -63,10 +70,20 @@ test("the API search finds by meaning and reports the fused total; related comes
 test("MCP search matches by meaning and get_item carries related {id, name}", async () => {
   const client = await connect();
   assert.equal((await client.listTools()).tools.length, 16);
-  const found = JSON.parse(text(await client.callTool({ name: "driftnet_search_items", arguments: { query: "login" } })).split("\n\n").slice(1).join("\n\n"));
+  const found = JSON.parse(
+    text(await client.callTool({ name: "driftnet_search_items", arguments: { query: "login" } }))
+      .split("\n\n")
+      .slice(1)
+      .join("\n\n"),
+  );
   const names = (found.items ?? found).map((i: { name: string }) => i.name).sort();
   assert.deepEqual(names, ["OAuth kit", "SSO box"]);
-  const got = JSON.parse(text(await client.callTool({ name: "driftnet_get_item", arguments: { id: oauth.id } })).split("\n\n").slice(1).join("\n\n"));
+  const got = JSON.parse(
+    text(await client.callTool({ name: "driftnet_get_item", arguments: { id: oauth.id } }))
+      .split("\n\n")
+      .slice(1)
+      .join("\n\n"),
+  );
   assert.deepEqual(got.related, [{ id: sso.id, name: "SSO box" }]);
   assert.ok(got.related.length <= 5);
 });
@@ -78,6 +95,11 @@ test("with semantic search off, MCP and the API behave as before", async () => {
   assert.equal(r.total, "0");
   const client = await connect();
   assert.equal((await client.listTools()).tools.length, 16);
-  const got = JSON.parse(text(await client.callTool({ name: "driftnet_get_item", arguments: { id: oauth.id } })).split("\n\n").slice(1).join("\n\n"));
+  const got = JSON.parse(
+    text(await client.callTool({ name: "driftnet_get_item", arguments: { id: oauth.id } }))
+      .split("\n\n")
+      .slice(1)
+      .join("\n\n"),
+  );
   assert.deepEqual(got.related, []);
 });

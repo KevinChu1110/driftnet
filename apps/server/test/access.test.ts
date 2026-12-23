@@ -170,7 +170,8 @@ test("DRIFTNET_LOCAL_TRUST=off: this machine needs the password like everyone el
 test("a browser session stands in for the password until it ends, expires or the password changes", () => {
   const store = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-session-")), DRIFTNET_JUDGE: "off" }).store;
   const pw = { DRIFTNET_TOKEN: "admin-pass-123" };
-  const day = 24 * 60 * 60 * 1000, t0 = Date.now();
+  const day = 24 * 60 * 60 * 1000,
+    t0 = Date.now();
   const { token } = createSession(pw.DRIFTNET_TOKEN, store, t0);
   assert.match(token, /^dns_[\w-]{32}$/);
   assert.ok(isAdmin(req({ auth: token, host: "nas.example.com", ip: "192.0.2.10" }), pw, store));

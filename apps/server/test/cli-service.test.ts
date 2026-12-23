@@ -6,30 +6,53 @@ import type { RunResult } from "../src/cli/init.ts";
 import { LABEL, type Files, type PortState, type ServiceCtx } from "../src/cli/service.ts";
 
 /** An in-memory file system and a fake runner: nothing here touches the real machine. */
-function setup(opts: {
-  platform?: NodeJS.Platform; env?: Record<string, string>; port?: PortState;
-  fail?: (cmd: string, args: string[]) => RunResult | undefined; installed?: string; launchctlPrint?: string;
-  /** symlink -> target, for realpath; the links exist as files. */ links?: Record<string, string>; execPath?: string;
-} = {}) {
+function setup(
+  opts: {
+    platform?: NodeJS.Platform;
+    env?: Record<string, string>;
+    port?: PortState;
+    fail?: (cmd: string, args: string[]) => RunResult | undefined;
+    installed?: string;
+    launchctlPrint?: string;
+    /** symlink -> target, for realpath; the links exist as files. */ links?: Record<string, string>;
+    execPath?: string;
+  } = {},
+) {
   const platform = opts.platform ?? "darwin";
   const win = platform === "win32";
   const home = win ? "C:\\Users\\kim" : "/home/kim";
   const node = win ? "C:\\Program Files\\nodejs\\node.exe" : "/usr/local/bin/node";
   const npmCli = win ? "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js" : "/usr/local/lib/node_modules/npm/bin/npm-cli.js";
-  const fs = new Map<string, string>([[node, ""], [npmCli, ""]]);
+  const fs = new Map<string, string>([
+    [node, ""],
+    [npmCli, ""],
+  ]);
   for (const l of Object.keys(opts.links ?? {})) fs.set(l, "");
   const dirs = new Set<string>();
   const removed: string[] = [];
   const calls: string[][] = [];
-  const out: string[] = [], err: string[] = [];
+  const out: string[] = [],
+    err: string[] = [];
   const pkgOf = (dir: string) => `${dir}${win ? "\\" : "/"}node_modules${win ? "\\" : "/"}driftnet${win ? "\\" : "/"}`;
   const files: Files = {
     realpath: (p) => opts.links?.[p] ?? p,
     exists: (p) => fs.has(p) || dirs.has(p) || [...fs.keys()].some((k) => k.startsWith(p + (win ? "\\" : "/"))),
-    read: (p) => { const v = fs.get(p); if (v === undefined) throw new Error("ENOENT"); return v; },
-    write: (p, c) => { fs.set(p, c); },
-    mkdir: (p) => { dirs.add(p); },
-    remove: (p) => { removed.push(p); for (const k of [...fs.keys()]) if (k === p || k.startsWith(p + (win ? "\\" : "/"))) fs.delete(k); dirs.delete(p); },
+    read: (p) => {
+      const v = fs.get(p);
+      if (v === undefined) throw new Error("ENOENT");
+      return v;
+    },
+    write: (p, c) => {
+      fs.set(p, c);
+    },
+    mkdir: (p) => {
+      dirs.add(p);
+    },
+    remove: (p) => {
+      removed.push(p);
+      for (const k of [...fs.keys()]) if (k === p || k.startsWith(p + (win ? "\\" : "/"))) fs.delete(k);
+      dirs.delete(p);
+    },
   };
   const env: Record<string, string> = { ...(win ? { USERPROFILE: home, APPDATA: `${home}\\AppData\\Roaming` } : { HOME: home, PATH: "/usr/local/bin:/usr/bin", USER: "kim" }), ...(opts.env ?? {}) };
   const dataHome = env.DRIFTNET_HOME ?? (win ? `${home}\\.driftnet` : `${home}/.driftnet`);
@@ -39,9 +62,20 @@ function setup(opts: {
     fs.set(pkgOf(serviceDir) + (win ? "dist\\cli.mjs" : "dist/cli.mjs"), "");
   }
   const ctx: ServiceCtx = {
-    env, out: (s) => out.push(s), err: (s) => err.push(s), writeBytes: () => {}, fetch,
-    isTTY: false, confirm: async () => true, open: () => {}, sleep: async () => {},
-    platform, files, execPath: opts.execPath ?? node, uid: 501, version: "1.0.0",
+    env,
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    writeBytes: () => {},
+    fetch,
+    isTTY: false,
+    confirm: async () => true,
+    open: () => {},
+    sleep: async () => {},
+    platform,
+    files,
+    execPath: opts.execPath ?? node,
+    uid: 501,
+    version: "1.0.0",
     probe: async () => opts.port ?? "free",
     run: async (cmd, args) => {
       calls.push([cmd, ...args]);
@@ -74,12 +108,20 @@ test("service: macOS install writes a LaunchAgent and loads it with bootstrap", 
   assert.match(plist, /<key>KeepAlive<\/key><dict><key>SuccessfulExit<\/key><false\/><\/dict>/);
   assert.match(plist, /<key>ThrottleInterval<\/key><integer>10<\/integer>/);
   assert.match(plist, /<key>StandardOutPath<\/key><string>\/data\/dn\/logs\/driftnet\.log<\/string>/);
-  for (const kv of ["<key>DRIFTNET_HOME</key><string>/data/dn</string>", "<key>PORT</key><string>9999</string>",
-    "<key>DRIFTNET_OPEN</key><string>0</string>", "<key>DRIFTNET_SERVICE</key><string>1</string>", "<key>PATH</key><string>/usr/local/bin:/usr/bin</string>"]) {
+  for (const kv of [
+    "<key>DRIFTNET_HOME</key><string>/data/dn</string>",
+    "<key>PORT</key><string>9999</string>",
+    "<key>DRIFTNET_OPEN</key><string>0</string>",
+    "<key>DRIFTNET_SERVICE</key><string>1</string>",
+    "<key>PATH</key><string>/usr/local/bin:/usr/bin</string>",
+  ]) {
     assert.ok(plist.includes(kv), kv);
   }
   assert.deepEqual(t.calls[0], [t.node, t.npmCli, "install", "--prefix", "/data/dn/service", "--no-audit", "--no-fund", "--omit=dev", "--loglevel=error", "driftnet@1.0.0"]);
-  assert.deepEqual(t.calls.slice(1), [["launchctl", "bootout", `gui/501/${LABEL}`], ["launchctl", "bootstrap", "gui/501", PLIST]]);
+  assert.deepEqual(t.calls.slice(1), [
+    ["launchctl", "bootout", `gui/501/${LABEL}`],
+    ["launchctl", "bootstrap", "gui/501", PLIST],
+  ]);
   assert.match(t.text(), /Logs: \/data\/dn\/logs\/driftnet\.log/);
 });
 
@@ -150,7 +192,9 @@ test("service: Linux writes a systemd --user unit, enables it, and prints the li
   assert.match(unit, /^WantedBy=default\.target$/m);
   assert.match(unit, /^StandardOutput=append:\/srv\/50% off\/logs\/driftnet\.log$/m);
   assert.deepEqual(t.calls.slice(1), [
-    ["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "driftnet.service"], ["systemctl", "--user", "restart", "driftnet.service"],
+    ["systemctl", "--user", "daemon-reload"],
+    ["systemctl", "--user", "enable", "driftnet.service"],
+    ["systemctl", "--user", "restart", "driftnet.service"],
   ]);
   assert.match(t.text(), /loginctl enable-linger kim/);
   assert.ok(!t.calls.some((c) => c.includes("sudo") || c[0] === "loginctl"), "never runs sudo or loginctl");
@@ -167,13 +211,16 @@ test("service: Windows uses a hidden script in the Startup folder (no admin)", a
   assert.equal(await t.run("install"), 0, t.text());
   const vbsPath = "C:\\Users\\kim\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\driftnet.vbs";
   const cmdPath = "C:\\Users\\kim\\.driftnet\\service\\driftnet-service.cmd";
-  const vbs = t.fs.get(vbsPath)!, cmd = t.fs.get(cmdPath)!;
+  const vbs = t.fs.get(vbsPath)!,
+    cmd = t.fs.get(cmdPath)!;
   assert.ok(vbs.includes(`.Run "cmd /c """"${cmdPath}""""", 0, False`), vbs);
   assert.ok(cmd.includes('set "PORT=8790"\r\n'));
   assert.ok(cmd.includes('set "DRIFTNET_OPEN=0"'));
   assert.ok(cmd.includes('set "DRIFTNET_SERVICE=1"'));
   assert.ok(!cmd.includes("PATH="), "Windows keeps the user's own PATH");
-  assert.ok(cmd.includes('"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\kim\\.driftnet\\service\\node_modules\\driftnet\\dist\\cli.mjs" start >> "C:\\Users\\kim\\.driftnet\\logs\\driftnet.log" 2>&1'));
+  assert.ok(
+    cmd.includes('"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\kim\\.driftnet\\service\\node_modules\\driftnet\\dist\\cli.mjs" start >> "C:\\Users\\kim\\.driftnet\\logs\\driftnet.log" 2>&1'),
+  );
   assert.match(cmd, /if %ERRORLEVEL% EQU 0 goto :eof/);
   assert.ok(!/\r?\n/.test(cmd.replace(/\r\n/g, "")), "CRLF line ends");
   assert.equal(t.calls[0]![1], "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js");
@@ -251,7 +298,8 @@ test("service: usage errors exit 2, unsupported platform exits 1, completion kno
 test("service: runs the stable node on PATH (Homebrew symlink), not the versioned Cellar path", async () => {
   const cellar = "/opt/homebrew/Cellar/node/26.1.0/bin/node";
   const t = setup({
-    env: { PATH: "/home/kim/bin:/opt/homebrew/bin:/usr/bin" }, execPath: cellar,
+    env: { PATH: "/home/kim/bin:/opt/homebrew/bin:/usr/bin" },
+    execPath: cellar,
     links: { "/opt/homebrew/bin/node": cellar, "/opt/homebrew/lib/node_modules/npm/bin/npm-cli.js": "/opt/homebrew/lib/node_modules/npm/bin/npm-cli.js" },
   });
   assert.equal(await t.run("install", "--dry-run"), 0, t.text());

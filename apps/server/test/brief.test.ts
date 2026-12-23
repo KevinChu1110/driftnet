@@ -12,7 +12,9 @@ import { createMcpServer } from "../src/mcp.ts";
 const MARK = "Reader's own description";
 const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const boot = () => createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-brief-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" });
-const pend = (dn: ReturnType<typeof boot>, n: number) => { for (let i = 0; i < n; i++) dn.store.upsert({ url: `https://brief.test/${Math.random()}`, aliases: [], title: "t", judgement, summary: null, flags: [], source: "s" }); };
+const pend = (dn: ReturnType<typeof boot>, n: number) => {
+  for (let i = 0; i < n; i++) dn.store.upsert({ url: `https://brief.test/${Math.random()}`, aliases: [], title: "t", judgement, summary: null, flags: [], source: "s" });
+};
 
 test("brief: the reader profile is left out when nothing was leased, and when an MCP session already had it", () => {
   const dn = boot();
@@ -30,7 +32,7 @@ test("brief: an MCP session gets the profile with its first lease that has items
     await createMcpServer(dn, "t").connect(a);
     const client = new Client({ name: "t", version: "0" });
     await client.connect(b);
-    const lease = async () => (await client.callTool({ name: "driftnet_lease_items", arguments: { limit: 1 } }) as { content: { text: string }[] }).content[0]!.text;
+    const lease = async () => ((await client.callTool({ name: "driftnet_lease_items", arguments: { limit: 1 } })) as { content: { text: string }[] }).content[0]!.text;
     assert.ok(!(await lease()).includes(MARK), "empty queue: nothing to write about");
     pend(dn, 3);
     assert.ok((await lease()).includes(MARK), "first lease with an item");

@@ -32,7 +32,11 @@ export const MCP_APP_PANE_META = {
 /** The npm build injects DRIFTNET_VERSION; from source, read package.json. */
 function defaultVersion(): string {
   if (process.env.DRIFTNET_VERSION) return process.env.DRIFTNET_VERSION;
-  try { return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version; } catch { return "dev"; }
+  try {
+    return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
+  } catch {
+    return "dev";
+  }
 }
 
 export function renderMcpAppHtml(version: string = defaultVersion()): string {

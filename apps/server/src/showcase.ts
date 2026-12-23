@@ -62,8 +62,14 @@ export interface ShowcaseOptions {
 }
 
 type ShowcaseSourceItem = {
-  id: number; url: string; title: string; kind: string; category: string; worth: string;
-  createdAt: string; summary?: Item["summary"];
+  id: number;
+  url: string;
+  title: string;
+  kind: string;
+  category: string;
+  worth: string;
+  createdAt: string;
+  summary?: Item["summary"];
   stars?: number | null;
   flags?: string[];
   trashedAt?: string | null;
@@ -155,7 +161,7 @@ function buildData(rawItems: ShowcaseSourceItem[], rawFolders: ShowcaseSourceFol
     counts.set(i.category, (counts.get(i.category) ?? 0) + 1);
     items.push(toShowcaseItem(i, href, labelOf(i.category)));
   }
-  const worthRank = (worth: string) => worth === "skip" ? 0 : worth === "low" ? 1 : worth === "normal" ? 2 : 3;
+  const worthRank = (worth: string) => (worth === "skip" ? 0 : worth === "low" ? 1 : worth === "normal" ? 2 : 3);
   items.sort((a, b) => worthRank(b.worth) - worthRank(a.worth) || a.id - b.id);
 
   const folders: ShowcaseFolder[] = rawFolders
@@ -213,11 +219,7 @@ export function toShowcase(dn: Driftnet, opts: ShowcaseOptions = {}): ShowcaseRe
 }
 
 /** Build static showcase files directly from pre-fetched API data (used when exporting via HTTP). */
-export function toShowcaseFromApi(
-  rawItems: ShowcaseSourceItem[],
-  rawFolders: ShowcaseSourceFolder[],
-  opts: ShowcaseOptions = {},
-): ShowcaseResult {
+export function toShowcaseFromApi(rawItems: ShowcaseSourceItem[], rawFolders: ShowcaseSourceFolder[], opts: ShowcaseOptions = {}): ShowcaseResult {
   const data = buildData(rawItems, rawFolders, opts);
   return {
     data,

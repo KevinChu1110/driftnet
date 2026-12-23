@@ -53,7 +53,8 @@ export async function seedDemo({ dbPath, lang, many = false }) {
   const demo = JSON.parse(readFileSync(join(HERE, "demo-items.json"), "utf8"))[lang];
   await new Promise((resolve, reject) => {
     const p = spawn(tsx, ["--eval", seed], {
-      cwd: SERVER, stdio: "inherit",
+      cwd: SERVER,
+      stdio: "inherit",
       env: { ...process.env, DEMO_DB: dbPath, DEMO_ITEMS: JSON.stringify(demo), DEMO_LANG: lang, ...(many ? { DEMO_MANY: "1" } : {}) },
     });
     p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("seeding failed"))));

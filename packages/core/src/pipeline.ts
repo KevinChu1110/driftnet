@@ -71,7 +71,11 @@ export class Pipeline {
   }
 
   private done(item: Item, event: "item.added" | "item.updated"): void {
-    try { this.onItem?.(item, event); } catch (err) { console.warn(`[driftnet] item hook failed: ${(err as Error).message}`); }
+    try {
+      this.onItem?.(item, event);
+    } catch (err) {
+      console.warn(`[driftnet] item hook failed: ${(err as Error).message}`);
+    }
   }
 
   /** Swap the judge, model and rules in place; work already running finishes with the old ones. */
@@ -108,7 +112,11 @@ export class Pipeline {
       console.warn(`[driftnet] ${who}: over the hourly link quota, ${urls.length - room} link(s) left unread`);
       urls = urls.slice(0, room);
     }
-    const note = urls.reduce((t, u) => t.replace(u, ""), text).replace(/https?:\/\/\S+/g, "").trim() || undefined;
+    const note =
+      urls
+        .reduce((t, u) => t.replace(u, ""), text)
+        .replace(/https?:\/\/\S+/g, "")
+        .trim() || undefined;
     // A few links at a time: five links in one message shouldn't take five times
     // as long (LINE reply tokens expire), nor hit every API at once. Order is kept.
     const results: (IngestResult | null)[] = new Array(urls.length).fill(null);
@@ -134,7 +142,8 @@ export class Pipeline {
     const times = (this.recent.get(who) ?? []).filter((t) => now - t < 3600_000);
     const room = Math.max(0, Math.min(n, limit - times.length));
     for (let i = 0; i < room; i++) times.push(now);
-    if (times.length) this.recent.set(who, times); else this.recent.delete(who);
+    if (times.length) this.recent.set(who, times);
+    else this.recent.delete(who);
     // Chats that went quiet an hour ago are forgotten, so the map cannot grow without bound.
     if (this.recent.size > 1000) for (const [k, v] of this.recent) if (now - (v[v.length - 1] ?? 0) >= 3600_000) this.recent.delete(k);
     return room;
@@ -166,8 +175,7 @@ export class Pipeline {
     const hit = store.findByUrl(url);
     // Stored without a summary but a model is configured now: try again (the refresh cooldown applies),
     // unless the item was blocked on purpose or the judge found it not worth reading.
-    if (hit && !hit.summary && !page?.text && this.opts.summarizer && hit.worth !== "skip"
-      && !hit.flags.some((f) => f === "injection" || f === "low-reputation")) {
+    if (hit && !hit.summary && !page?.text && this.opts.summarizer && hit.worth !== "skip" && !hit.flags.some((f) => f === "injection" || f === "low-reputation")) {
       store.recordShare(hit.id, ctx, url);
       try {
         await this.refresh(hit.id);
@@ -191,7 +199,7 @@ export class Pipeline {
     digest = await this.followToTool(digest);
 
     // A post that points at a repo we already have: just link them up.
-    const known = digest.url !== url ? (!hit ? store.findByUrl(url) : null) ?? store.findByUrl(digest.url) : null;
+    const known = digest.url !== url ? ((!hit ? store.findByUrl(url) : null) ?? store.findByUrl(digest.url)) : null;
     if (known) {
       store.addAlias(known.id, url);
       store.recordShare(known.id, ctx, url);
@@ -201,7 +209,7 @@ export class Pipeline {
     const a = await this.analyze(digest, ctx.note);
     digest = a.digest;
     // Another post may have finished analysing the same repo while this one awaited the model.
-    const concurrent = digest.url !== url ? store.findByUrl(url) ?? store.findByUrl(digest.url) : null;
+    const concurrent = digest.url !== url ? (store.findByUrl(url) ?? store.findByUrl(digest.url)) : null;
     if (concurrent && (!hit || concurrent.id !== hit.id)) {
       store.addAlias(concurrent.id, url);
       store.recordShare(concurrent.id, ctx, url);
@@ -209,9 +217,16 @@ export class Pipeline {
     }
     const { summary } = a;
     const item = store.upsert({
-      url: digest.url, aliases: [url], title: summary?.name ?? digest.title, judgement: a.judgement, summary,
-      flags: a.flags, source: a.source, suggestions: a.suggestions,
-      media: normalizeMedia(digest.media), repo: repoFacts(digest),
+      url: digest.url,
+      aliases: [url],
+      title: summary?.name ?? digest.title,
+      judgement: a.judgement,
+      summary,
+      flags: a.flags,
+      source: a.source,
+      suggestions: a.suggestions,
+      media: normalizeMedia(digest.media),
+      repo: repoFacts(digest),
     });
     store.recordShare(item.id, ctx, url);
     // Stored without a model counts too (an agent's later summary is announced as item.updated by enrich()).
@@ -221,7 +236,7 @@ export class Pipeline {
     return { item: store.get(item.id)!, cached: false, ...(related.length ? { related } : {}) };
   }
 
-/** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
+  /** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
   private async analyze(digest: Digest, note: string | undefined) {
     const { store } = this.opts;
     // Reels and shorts that say nothing in text: captions, on-screen text, speech (local tools, optional).
@@ -236,7 +251,10 @@ export class Pipeline {
     const meta: Digest["meta"] = {};
     const extra: string[] = [...cleanedTitle.flags];
     for (const [k, v] of Object.entries(digest.meta)) {
-      if (typeof v !== "string") { meta[k] = v; continue; }
+      if (typeof v !== "string") {
+        meta[k] = v;
+        continue;
+      }
       const g = guard(v);
       meta[k] = g.text;
       extra.push(...g.flags);
@@ -278,9 +296,7 @@ export class Pipeline {
     const needsPage = !video.needsTranscript && !video.flags.length && isSocial(digest.url) && !substance(digest.text) && !cleanedNote.text?.trim();
     if (needsPage) flags.push("needs-page");
     if (this.opts.summarizer && worthReading && !distrusted && !flags.includes("injection") && !video.needsTranscript && !needsPage) {
-      const r = await this.opts.summarizer.summarize(
-        digest, cleanedNote.text, judgement ? undefined : this.opts.categories, video.attachments,
-      );
+      const r = await this.opts.summarizer.summarize(digest, cleanedNote.text, judgement ? undefined : this.opts.categories, video.attachments);
       summary = r.summary ? (r.extractive ? r.summary : await this.verifyPrimaryUrl(r.summary, digest, r.repoGuess)) : null;
       // A page the input guard let through can still talk the model into writing instructions into its summary,
       // and that summary is what agents are later handed as trusted-looking text: guard the output too.
@@ -296,9 +312,13 @@ export class Pipeline {
     judgement ??= heuristicJudgement(digest, distrusted || flags.includes("injection"));
 
     // The Inbox's chips: the model's top folders, or keyword overlap when there is no model answer.
-    const suggestions = modelPicks.length ? modelPicks : keywordSuggestions(this.opts.categories, {
-      name: summary?.name ?? digest.title, tags: summary?.tags ?? [], current: judgement.category,
-    });
+    const suggestions = modelPicks.length
+      ? modelPicks
+      : keywordSuggestions(this.opts.categories, {
+          name: summary?.name ?? digest.title,
+          tags: summary?.tags ?? [],
+          current: judgement.category,
+        });
     return { digest, judgement, summary, flags, source, suggestions };
   }
 
@@ -320,9 +340,14 @@ export class Pipeline {
       if (!digest.text.trim() && old.summary) throw new Error("The page returned no content; kept the existing summary.");
       const a = await this.analyze(digest, store.notes(id, 1)[0]);
       const item = store.refreshItem(id, {
-        title: a.summary?.name ?? a.digest.title, judgement: a.judgement, summary: a.summary,
-        flags: a.flags, source: a.source, suggestions: a.suggestions,
-        media: normalizeMedia(a.digest.media), repo: repoFacts(a.digest),
+        title: a.summary?.name ?? a.digest.title,
+        judgement: a.judgement,
+        summary: a.summary,
+        flags: a.flags,
+        source: a.source,
+        suggestions: a.suggestions,
+        media: normalizeMedia(a.digest.media),
+        repo: repoFacts(a.digest),
       });
       // The cooldown starts once a refresh worked: a failed one (page down, model error) can be retried at once.
       this.lastRefresh.set(id, Date.now());
@@ -352,9 +377,7 @@ export class Pipeline {
    * what we actually fetched; otherwise ask GitHub for an exact-name match.
    */
   private async verifyPrimaryUrl(summary: Summary, digest: Digest, repoGuess?: string): Promise<Summary> {
-    const seen = new Set(
-      [digest.url, ...digest.outlinks, ...extractUrls(digest.text)].map((u) => canonicalize(u)).filter(Boolean),
-    );
+    const seen = new Set([digest.url, ...digest.outlinks, ...extractUrls(digest.text)].map((u) => canonicalize(u)).filter(Boolean));
     const claimed = summary.primaryUrl ? canonicalize(summary.primaryUrl) : null;
     const { primaryUrl: _dropped, ...rest } = summary;
     if (claimed && seen.has(claimed)) return { ...rest, primaryUrl: claimed };
@@ -390,11 +413,7 @@ export class Pipeline {
    * hidden text and prompt injection are rejected, and a primary link must
    * actually resolve (a GitHub repo must exist) so invented URLs never land.
    */
-  async enrich(
-    id: number,
-    input: unknown,
-    agent: string,
-  ): Promise<{ ok: true; result: IngestResult } | { ok: false; error: string }> {
+  async enrich(id: number, input: unknown, agent: string): Promise<{ ok: true; result: IngestResult } | { ok: false; error: string }> {
     const item = this.opts.store.get(id);
     if (!item) return { ok: false, error: `No item ${id}.` };
     if (!item.pending) return { ok: false, error: `Item ${id} is not pending (already summarised, skipped or blocked).` };
@@ -419,12 +438,7 @@ export class Pipeline {
   }
 
   /** Named open-source projects without a link → look them up on GitHub and catalogue them too. */
-  private async resolveMentions(
-    mentions: { name: string; openSource: boolean }[],
-    digest: Digest,
-    ctx: ShareContext,
-    depth: number,
-  ): Promise<IngestResult[]> {
+  private async resolveMentions(mentions: { name: string; openSource: boolean }[], digest: Digest, ctx: ShareContext, depth: number): Promise<IngestResult[]> {
     if (depth > 0) return [];
     const out: IngestResult[] = [];
     for (const m of mentions.filter((m) => m.openSource).slice(0, 4)) {
@@ -462,9 +476,7 @@ export class Pipeline {
 function withPage(digest: Digest, page: PageContent | undefined): Digest {
   if (!page) return digest;
   const text = (page.text ?? "").trim();
-  const links = (page.links ?? [])
-    .map((l) => canonicalize(l))
-    .filter((l): l is string => Boolean(l) && hostOf(l!) !== hostOf(digest.url));
+  const links = (page.links ?? []).map((l) => canonicalize(l)).filter((l): l is string => Boolean(l) && hostOf(l!) !== hostOf(digest.url));
   return {
     ...digest,
     title: digest.title === digest.url || !digest.title ? page.title?.trim() || digest.title : digest.title,
@@ -527,5 +539,6 @@ function repoFacts(digest: Digest): RepoFacts | undefined {
 /** Every text field of a summary, for one guard pass over what the model wrote. */
 export function summaryText(s: Summary): string {
   return [s.name, s.oneLiner, ...s.highlights, ...s.useCases, ...s.tags, s.demo, s.why, s.tryIt, s.primaryUrl, ...(s.mentions ?? []).map((m) => m.name)]
-    .filter((x): x is string => typeof x === "string" && !!x).join("\n");
+    .filter((x): x is string => typeof x === "string" && !!x)
+    .join("\n");
 }

@@ -16,12 +16,29 @@ import { Agent, fetch as undiciFetch, type RequestInit as UndiciInit } from "und
  */
 const blocked = new BlockList();
 for (const [net, prefix] of [
-  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
-  ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
-] as const) blocked.addSubnet(net, prefix, "ipv4");
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+] as const)
+  blocked.addSubnet(net, prefix, "ipv4");
 for (const [net, prefix] of [
-  ["::", 96], ["100::", 64], ["2001::", 32], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
-] as const) blocked.addSubnet(net, prefix, "ipv6");
+  ["::", 96],
+  ["100::", 64],
+  ["2001::", 32],
+  ["2002::", 16],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["ff00::", 8],
+] as const)
+  blocked.addSubnet(net, prefix, "ipv6");
 
 export class BlockedUrl extends Error {}
 
@@ -53,19 +70,11 @@ export function useResolverForTests(fake: Resolver): () => void {
 
 /** net.connect-compatible lookup that refuses private answers (except for `allowHost`, the one name the caller was explicitly told to reach). */
 function guardedLookupFor(allowHost?: string) {
-  return (
-    hostname: string,
-    options: LookupOptions,
-    callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void,
-  ): void => guardedLookup(hostname, options, callback, allowHost);
+  return (hostname: string, options: LookupOptions, callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void): void =>
+    guardedLookup(hostname, options, callback, allowHost);
 }
 
-function guardedLookup(
-  hostname: string,
-  options: LookupOptions,
-  callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void,
-  allowHost?: string,
-): void {
+function guardedLookup(hostname: string, options: LookupOptions, callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void, allowHost?: string): void {
   resolve(hostname).then(
     (answers) => {
       if (!answers.length) return callback(new BlockedUrl(`${hostname} did not resolve`), "");
@@ -159,7 +168,11 @@ export type EndpointFetch = (input: string | URL, init?: RequestInit) => Promise
  */
 export function endpointFetch(baseUrl: string, env: NodeJS.ProcessEnv = process.env): EndpointFetch {
   let host = "";
-  try { host = new URL(baseUrl).hostname; } catch { /* a bad URL fails on use, with the usual error */ }
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    /* a bad URL fails on use, with the usual error */
+  }
   const allow = host && (isLoopbackHost(host) || env.DRIFTNET_LLM_ALLOW_LOCAL === "1") ? host : undefined;
   return (input, init = {}) => safeFetch(String(input), init, allow);
 }

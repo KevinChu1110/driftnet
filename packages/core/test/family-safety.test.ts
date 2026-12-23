@@ -19,7 +19,11 @@ test("family safety checks only provided inputs and never declares a link safe",
   assert.deepEqual(result.scam, { status: "unknown", signals: [] });
   assert.deepEqual(result.list, { status: "unavailable", version: null });
   assert.deepEqual(result.coverage, {
-    textProvided: false, textTruncated: false, pageFetched: false, redirectsChecked: false, imagesChecked: false,
+    textProvided: false,
+    textTruncated: false,
+    pageFetched: false,
+    redirectsChecked: false,
+    imagesChecked: false,
   });
 });
 
@@ -34,7 +38,10 @@ test("fresh caller-provided lists match domains and subdomains, not suffix looka
 });
 
 test("expired and future lists do not produce domain matches", () => {
-  for (const [now, status] of [[99, "not_yet_valid"], [200, "expired"]] as const) {
+  for (const [now, status] of [
+    [99, "not_yet_valid"],
+    [200, "expired"],
+  ] as const) {
     const result = checkFamilySafety({ url: "https://adult.example/", list, now });
     assert.equal(result.list.status, status);
     assert.equal(result.adult.status, "unknown");
@@ -61,17 +68,27 @@ test("malformed URLs and lists fail explicitly", () => {
     assert.throws(() => checkFamilySafety({ url }), TypeError);
   }
   assert.throws(() => checkFamilySafety({ url: "https://example.com", now: NaN }), TypeError);
-  assert.throws(() => checkFamilySafety({
-    url: "https://adult.example", now: 150,
-    list: { ...list, adultDomains: ["adult.example", "https://bad.example"] },
-  }), TypeError);
+  assert.throws(
+    () =>
+      checkFamilySafety({
+        url: "https://adult.example",
+        now: 150,
+        list: { ...list, adultDomains: ["adult.example", "https://bad.example"] },
+      }),
+    TypeError,
+  );
 });
 
 test("the browser checker matches the core source", () => {
   const source = fileURLToPath(new URL("../src/family-safety.ts", import.meta.url));
   const output = fileURLToPath(new URL("../../../apps/server/public/family-safety.js", import.meta.url));
   const generated = buildSync({
-    entryPoints: [source], outfile: output, format: "esm", platform: "browser", target: "es2022", write: false,
+    entryPoints: [source],
+    outfile: output,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    write: false,
   });
   assert.equal(readFileSync(output, "utf8"), generated.outputFiles[0]!.text, "run pnpm build:family-safety");
 });

@@ -20,8 +20,7 @@ function isTextual(header: string): boolean {
   return /^text\//.test(type) || /[/+](json|xml|javascript)$/.test(type) || /;\s*charset=/i.test(header);
 }
 
-export const UA =
-  "Mozilla/5.0 (compatible; driftnet/0.1; +https://github.com/KevinChu1110/driftnet)";
+export const UA = "Mozilla/5.0 (compatible; driftnet/0.1; +https://github.com/KevinChu1110/driftnet)";
 const MAX_BYTES = 1_500_000;
 
 /** Errors that mean "this host does not speak https" (never certificate verification failures, which must not silently downgrade to plaintext). */
@@ -34,10 +33,7 @@ function isConnectError(err: unknown): boolean {
   return typeof code === "string" && CONNECT_ERRORS.test(code);
 }
 
-export async function fetchText(
-  url: string,
-  init: { headers?: Record<string, string>; timeoutMs?: number } = {},
-): Promise<FetchResult> {
+export async function fetchText(url: string, init: { headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<FetchResult> {
   const state = { responded: false };
   try {
     return await fetchOnce(url, init, state);
@@ -50,11 +46,7 @@ export async function fetchText(
   }
 }
 
-async function fetchOnce(
-  url: string,
-  init: { headers?: Record<string, string>; timeoutMs?: number },
-  state: { responded: boolean },
-): Promise<FetchResult> {
+async function fetchOnce(url: string, init: { headers?: Record<string, string>; timeoutMs?: number }, state: { responded: boolean }): Promise<FetchResult> {
   const res = await safeFetch(url, {
     headers: { "user-agent": UA, "accept-language": "zh-TW,en;q=0.8", ...init.headers },
     signal: AbortSignal.timeout(init.timeoutMs ?? 10_000),
@@ -115,9 +107,9 @@ export function decodeEntities(s: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
-    .replace(/&(middot|bull|mdash|ndash|hellip|lsquo|rsquo|ldquo|rdquo|copy|reg|trade|laquo|raquo);/g, (_, n: string) =>
-      ({ middot: "·", bull: "•", mdash: "—", ndash: "–", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
-         copy: "©", reg: "®", trade: "™", laquo: "«", raquo: "»" })[n]!)
+    .replace(
+      /&(middot|bull|mdash|ndash|hellip|lsquo|rsquo|ldquo|rdquo|copy|reg|trade|laquo|raquo);/g,
+      (_, n: string) => ({ middot: "·", bull: "•", mdash: "—", ndash: "–", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", copy: "©", reg: "®", trade: "™", laquo: "«", raquo: "»" })[n]!,
+    )
     .replace(/&amp;/g, "&");
 }
-

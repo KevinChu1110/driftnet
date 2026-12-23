@@ -9,8 +9,7 @@ import { MIGRATIONS, migrate, schemaVersion } from "../src/migrations.ts";
 import { Store } from "../src/store.ts";
 
 const j = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
-const add = (store: Store, url: string, extra: object = {}) =>
-  store.upsert({ url, aliases: [], title: url, judgement: j, summary: null, flags: [], source: "s", ...extra });
+const add = (store: Store, url: string, extra: object = {}) => store.upsert({ url, aliases: [], title: url, judgement: j, summary: null, flags: [], source: "s", ...extra });
 const NOW = Date.parse("2026-10-29T00:00:00Z");
 const quiet = () => {};
 
@@ -26,8 +25,7 @@ function fakeFetch(answer: (url: string, init: RequestInit) => Reply) {
   };
   return { fn, calls };
 }
-const checker = (store: Store, f: ReturnType<typeof fakeFetch>, now = NOW) =>
-  new HealthChecker(store, { fetch: f.fn, now: () => now, githubToken: () => undefined, log: quiet });
+const checker = (store: Store, f: ReturnType<typeof fakeFetch>, now = NOW) => new HealthChecker(store, { fetch: f.fn, now: () => now, githubToken: () => undefined, log: quiet });
 
 test("migration 3 adds the health columns to an existing v2 database and keeps its rows", () => {
   const path = join(mkdtempSync(join(tmpdir(), "dn-health-")), "v2.db");
@@ -36,7 +34,10 @@ test("migration 3 adds the health columns to an existing v2 database and keeps i
   migrate(db, { migrations: MIGRATIONS.filter((m) => m.version <= 2) });
   db.exec("INSERT INTO items (url, title, kind, category, worth, is_ai_tool, judge_engine) VALUES ('https://old.test/x', 'Old', 'repo', 'other', 'normal', 1, 'jev')");
   assert.equal(schemaVersion(db), 2);
-  assert.equal((db.prepare("PRAGMA table_info(items)").all() as { name: string }[]).some((c) => c.name === "health"), false);
+  assert.equal(
+    (db.prepare("PRAGMA table_info(items)").all() as { name: string }[]).some((c) => c.name === "health"),
+    false,
+  );
   db.close();
 
   const store = new Store(path);
@@ -96,7 +97,10 @@ test("GitHub: sends the token when set, and pauses until the rate limit resets",
   assert.equal(calls, 2, "no request after the rate limit is seen");
   assert.equal(f.calls[0]!.headers.get("authorization"), "Bearer tok");
   assert.equal(c.pausedUntil, NOW + 600_000);
-  assert.ok(items.every((i) => store.get(i.id)!.healthCheckedAt === null), "rate-limited items are untouched");
+  assert.ok(
+    items.every((i) => store.get(i.id)!.healthCheckedAt === null),
+    "rate-limited items are untouched",
+  );
   assert.equal(await c.runBatch(), 0, "still paused");
   assert.equal(calls, 2);
   now += 601_000;
@@ -140,7 +144,10 @@ test("other links: a HEAD that is refused falls back to a small ranged GET", asy
   const item = add(store, "https://picky.test/page");
   const f = fakeFetch((_u, init) => ({ status: init.method === "HEAD" ? 405 : 206 }));
   assert.equal((await checker(store, f).check(item))!.health, "ok");
-  assert.deepEqual(f.calls.map((c) => c.method), ["HEAD", "GET"]);
+  assert.deepEqual(
+    f.calls.map((c) => c.method),
+    ["HEAD", "GET"],
+  );
   assert.equal(f.calls[1]!.headers.get("range"), "bytes=0-1023");
   const gone = add(store, "https://picky.test/gone");
   const g = fakeFetch((_u, init) => ({ status: init.method === "HEAD" ? 405 : 404 }));
@@ -150,7 +157,10 @@ test("other links: a HEAD that is refused falls back to a small ranged GET", asy
 test("other links: a name that does not resolve twice in a row is dead", async () => {
   const store = new Store(":memory:");
   const item = add(store, "https://no-such-host.test/");
-  const c = checker(store, fakeFetch(() => ({ throws: "ENOTFOUND" })));
+  const c = checker(
+    store,
+    fakeFetch(() => ({ throws: "ENOTFOUND" })),
+  );
   assert.equal((await c.check(store.get(item.id)!))!.health, null, "once could be a blip");
   assert.equal((await c.check(store.get(item.id)!))!.health, "dead");
   // A success in between resets the count.
@@ -174,7 +184,16 @@ test("the card's own tool link is checked when the summary has one", async () =>
 
 test("private and local addresses are never fetched", async () => {
   const store = new Store(":memory:");
-  const urls = ["http://127.0.0.1/x", "http://10.0.0.5/", "http://192.168.1.2/a", "http://localhost:8080/", "http://[::1]/", "http://169.254.169.254/latest", "http://nas.local/", "http://db.internal/"];
+  const urls = [
+    "http://127.0.0.1/x",
+    "http://10.0.0.5/",
+    "http://192.168.1.2/a",
+    "http://localhost:8080/",
+    "http://[::1]/",
+    "http://169.254.169.254/latest",
+    "http://nas.local/",
+    "http://db.internal/",
+  ];
   const f = fakeFetch(() => ({ status: 200 }));
   const c = checker(store, f);
   for (const u of urls) {
@@ -196,12 +215,21 @@ test("batches take never-checked items first, then the oldest check, skip fresh 
     if (ago !== null) store.setHealth(i.id, { health: "ok", checkedAt: at(ago) });
     return i;
   };
-  const a = mk("a", 20), b = mk("b", null), c = mk("c", 10), fresh = mk("fresh", 2), edge = mk("edge", 8), trashed = mk("trashed", null);
+  const a = mk("a", 20),
+    b = mk("b", null),
+    c = mk("c", 10),
+    fresh = mk("fresh", 2),
+    edge = mk("edge", 8),
+    trashed = mk("trashed", null);
   store.setTrashed(trashed.id, true);
   const due = store.healthDue(10, at(7)).map((i) => i.id);
   assert.deepEqual(due, [b.id, a.id, c.id, edge.id]);
   assert.ok(!due.includes(fresh.id) && !due.includes(trashed.id));
-  assert.deepEqual(store.healthDue(2, at(7)).map((i) => i.id), [b.id, a.id], "the batch size caps it");
+  assert.deepEqual(
+    store.healthDue(2, at(7)).map((i) => i.id),
+    [b.id, a.id],
+    "the batch size caps it",
+  );
 
   const f = fakeFetch(() => ({ status: 200 }));
   assert.equal(await checker(store, f).runBatch(2), 2);
@@ -210,10 +238,14 @@ test("batches take never-checked items first, then the oldest check, skip fresh 
 
 test("the health filter lists only the marked items", () => {
   const store = new Store(":memory:");
-  const dead = add(store, "https://f.test/dead"), ok = add(store, "https://f.test/ok");
+  const dead = add(store, "https://f.test/dead"),
+    ok = add(store, "https://f.test/ok");
   store.setHealth(dead.id, { health: "dead" });
   store.setHealth(ok.id, { health: "ok" });
-  assert.deepEqual(store.list({ health: ["dead", "archived", "stale"], minWorth: "skip" }).map((i) => i.id), [dead.id]);
+  assert.deepEqual(
+    store.list({ health: ["dead", "archived", "stale"], minWorth: "skip" }).map((i) => i.id),
+    [dead.id],
+  );
   assert.equal(store.reviewCount(), 1);
 });
 
@@ -224,11 +256,27 @@ test("ingesting a repo keeps the stars, last push and archived state the extract
     name: "health-fixture",
     matches: (u) => u.startsWith("https://repo-fixture.test/"),
     extract: async (url) => ({
-      url, kind: "repo", title: "r", text: "A repo", outlinks: [],
+      url,
+      kind: "repo",
+      title: "r",
+      text: "A repo",
+      outlinks: [],
       meta: { stars: 321, pushedAt: "2026-08-02", ...(url.endsWith("/old") ? { archived: "yes" } : {}) },
     }),
   });
-  const p = new Pipeline({ store: new Store(":memory:"), categories: DEFAULT_CATEGORIES, summarizer: new Summarizer({ label: "x", complete: async () => { throw new Error("no model"); } } as never, "English") });
+  const p = new Pipeline({
+    store: new Store(":memory:"),
+    categories: DEFAULT_CATEGORIES,
+    summarizer: new Summarizer(
+      {
+        label: "x",
+        complete: async () => {
+          throw new Error("no model");
+        },
+      } as never,
+      "English",
+    ),
+  });
   const live = (await p.ingest("https://repo-fixture.test/live", { platform: "t", chatId: "c" })).item;
   assert.deepEqual([live.stars, live.pushedAt, live.health], [321, "2026-08-02", null]);
   const old = (await p.ingest("https://repo-fixture.test/old", { platform: "t", chatId: "c" })).item;

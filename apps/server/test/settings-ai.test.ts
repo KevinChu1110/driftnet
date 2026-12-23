@@ -11,7 +11,9 @@ import { createApp } from "../src/app.ts";
 const PASSWORD = "ai-settings-test-password-1A!";
 const READ_KEY = "ai-settings-read-key";
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 function mockResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -68,13 +70,10 @@ test("detectLocalAi: detects CLIs, Ollama and LM Studio models, filtering embed 
   });
 
   const ollama = detected.filter((d) => d.id.startsWith("ollama:"));
-  assert.deepEqual(ollama.map((d) => d.id), [
-    "ollama:llama3.2:latest",
-    "ollama:qwen2.5:7b",
-    "ollama:mistral:latest",
-    "ollama:gemma3:4b",
-    "ollama:deepseek-r1:8b",
-  ]);
+  assert.deepEqual(
+    ollama.map((d) => d.id),
+    ["ollama:llama3.2:latest", "ollama:qwen2.5:7b", "ollama:mistral:latest", "ollama:gemma3:4b", "ollama:deepseek-r1:8b"],
+  );
   assert.deepEqual(ollama[0], {
     id: "ollama:llama3.2:latest",
     label: "Ollama — llama3.2:latest",
@@ -87,11 +86,10 @@ test("detectLocalAi: detects CLIs, Ollama and LM Studio models, filtering embed 
   });
 
   const lm = detected.filter((d) => d.id.startsWith("lmstudio:"));
-  assert.deepEqual(lm.map((d) => d.id), [
-    "lmstudio:lm-model-1",
-    "lmstudio:lm-model-2",
-    "lmstudio:lm-model-3",
-  ]);
+  assert.deepEqual(
+    lm.map((d) => d.id),
+    ["lmstudio:lm-model-1", "lmstudio:lm-model-2", "lmstudio:lm-model-3"],
+  );
   assert.deepEqual(lm[0], {
     id: "lmstudio:lm-model-1",
     label: "LM Studio — lm-model-1",
@@ -107,7 +105,9 @@ test("detectLocalAi: detects CLIs, Ollama and LM Studio models, filtering embed 
 test("detectLocalAi: handles unreachable local servers gracefully without throwing", async () => {
   const detected = await detectLocalAi({
     hasBin: (name) => name === "claude",
-    fetch: async () => { throw new Error("ECONNREFUSED"); },
+    fetch: async () => {
+      throw new Error("ECONNREFUSED");
+    },
   });
   assert.equal(detected.length, 1);
   assert.equal(detected[0]!.id, "claude-cli");
@@ -125,11 +125,14 @@ test("testAiConnection: success, dispose called, failure, and no provider config
     {},
     { DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "gpt-4o-mini" },
     {
-      createProvider: () => ({
-        label: "openai:gpt-4o-mini",
-        complete: async () => ({ ok: true }) as never,
-        dispose: () => { disposed = true; },
-      } as LlmProvider & { dispose: () => void }),
+      createProvider: () =>
+        ({
+          label: "openai:gpt-4o-mini",
+          complete: async () => ({ ok: true }) as never,
+          dispose: () => {
+            disposed = true;
+          },
+        }) as LlmProvider & { dispose: () => void },
     },
   );
   assert.equal(okRes.ok, true);
@@ -145,21 +148,22 @@ test("testAiConnection: success, dispose called, failure, and no provider config
     {},
     { DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "gpt-4o-mini" },
     {
-      createProvider: () => ({
-        label: "openai:gpt-4o-mini",
-        complete: async () => { throw new Error("401 invalid api key"); },
-        dispose: () => { disposedOnErr = true; },
-      } as LlmProvider & { dispose: () => void }),
+      createProvider: () =>
+        ({
+          label: "openai:gpt-4o-mini",
+          complete: async () => {
+            throw new Error("401 invalid api key");
+          },
+          dispose: () => {
+            disposedOnErr = true;
+          },
+        }) as LlmProvider & { dispose: () => void },
     },
   );
   assert.deepEqual(failRes, { ok: false, error: "401 invalid api key" });
   assert.equal(disposedOnErr, true);
 
-  const noneRes = await testAiConnection(
-    {},
-    {},
-    { createProvider: () => undefined },
-  );
+  const noneRes = await testAiConnection({}, {}, { createProvider: () => undefined });
   assert.deepEqual(noneRes, { ok: false, error: "No AI provider configured" });
 });
 
@@ -223,11 +227,7 @@ async function startServer(extra: Record<string, string> = {}) {
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
   let n = 0;
-  const call = (
-    method: string,
-    path: string,
-    opts: { headers?: Record<string, string>; body?: unknown; local?: boolean; rawBody?: string } = {},
-  ) =>
+  const call = (method: string, path: string, opts: { headers?: Record<string, string>; body?: unknown; local?: boolean; rawBody?: string } = {}) =>
     new Promise<{ status: number; body: string }>((ok, fail) => {
       const headers: Record<string, string> = {
         ...(opts.local ? {} : { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}` }),
@@ -258,20 +258,11 @@ test("HTTP routes: /api/settings/detect-ai and /api/settings/test-ai enforce pas
   assert.equal((await call("POST", "/api/settings/test-ai", { headers: { authorization: `Bearer ${READ_KEY}` }, body: { values: {} } })).status, 403);
 
   // settingsShape: foreign Origin -> 403 even with valid password
-  assert.equal(
-    (await call("GET", "/api/settings/detect-ai", { headers: { ...auth, origin: "https://evil.test" } })).status,
-    403,
-  );
-  assert.equal(
-    (await call("POST", "/api/settings/test-ai", { headers: { ...auth, origin: "https://evil.test" }, body: { values: {} } })).status,
-    403,
-  );
+  assert.equal((await call("GET", "/api/settings/detect-ai", { headers: { ...auth, origin: "https://evil.test" } })).status, 403);
+  assert.equal((await call("POST", "/api/settings/test-ai", { headers: { ...auth, origin: "https://evil.test" }, body: { values: {} } })).status, 403);
 
   // settingsShape: POST without application/json content-type -> 403
-  assert.equal(
-    (await call("POST", "/api/settings/test-ai", { headers: { ...auth, "content-type": "text/plain" }, rawBody: "{}" })).status,
-    403,
-  );
+  assert.equal((await call("POST", "/api/settings/test-ai", { headers: { ...auth, "content-type": "text/plain" }, rawBody: "{}" })).status, 403);
 
   // Valid password + same-origin + JSON -> works (no provider configured -> 400 with ok:false)
   const testRes = await call("POST", "/api/settings/test-ai", {

@@ -49,8 +49,15 @@ if (!/^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(HOST) && !token(env)) {
   );
 }
 const tunnel = new Tunnel(PORT);
-process.on("exit", () => { tunnel.stop(); healthFor(dn.store).stop(); });
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => { tunnel.stop(); process.exit(0); });
+process.on("exit", () => {
+  tunnel.stop();
+  healthFor(dn.store).stop();
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.on(signal, () => {
+    tunnel.stop();
+    process.exit(0);
+  });
 
 // The chat bots: started once listening, restarted from ⚙ Settings → Chats when their keys change.
 const chats = new ChatManager(dn, env);
@@ -68,7 +75,10 @@ server.listen(PORT, HOST, () => {
   for (const w of dn.warnings) console.warn(`⚠️  ${w}`);
   console.log(`settings: ${envFile ?? `none (create ${driftnetHome(env)}/.env, or open the page's ⚙ Settings)`}  data: ${env.DRIFTNET_DB ?? defaultDbPath(env)}`);
   if (plugins.length) console.log(`plugins: ${plugins.join(", ")}`);
-  void dn.semantic.configure(env).then((line) => console.log(line), (e) => console.warn(`semantic search: off (${e instanceof Error ? e.message : "error"})`));
+  void dn.semantic.configure(env).then(
+    (line) => console.log(line),
+    (e) => console.warn(`semantic search: off (${e instanceof Error ? e.message : "error"})`),
+  );
   healthFor(dn.store).start(env); // does nothing unless DRIFTNET_HEALTH=weekly (read live)
   void suggestLocalModel();
   // At most once a day (the time of the last try is in the database), 3 s timeout, never blocks start.
@@ -89,7 +99,9 @@ server.listen(PORT, HOST, () => {
 function openBrowser(url: string): void {
   const [command, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
   try {
-    spawn(command, args as string[], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+    spawn(command, args as string[], { stdio: "ignore", detached: true })
+      .on("error", () => {})
+      .unref();
   } catch {
     // no browser here (a server); the URL is printed above
   }

@@ -68,7 +68,12 @@ export interface ChatMessage {
  * same message. Empty: every channel the bot can read.
  */
 export function channelFilter(env: NodeJS.ProcessEnv = process.env): (channelId: string) => boolean {
-  const ids = new Set((env.DISCORD_CHANNELS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+  const ids = new Set(
+    (env.DISCORD_CHANNELS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
   return (channelId) => ids.size === 0 || ids.has(channelId);
 }
 
@@ -124,7 +129,9 @@ export async function sendDiscordReply(dn: Driftnet, send: DiscordSend, reply: C
     try {
       await sent.react("👍");
       await sent.react("👎");
-    } catch { /* no Add Reactions permission: people can still add their own */ }
+    } catch {
+      /* no Add Reactions permission: people can still add their own */
+    }
   }
 }
 
@@ -133,11 +140,7 @@ export async function sendDiscordReply(dn: Driftnet, send: DiscordSend, reply: C
  * `discord:<user id>`. Removing a reaction is ignored: the store keeps one vote
  * per person and has no "unvote", so react with the other emoji to change it.
  */
-export function onDiscordReaction(
-  dn: Driftnet,
-  r: { messageId: string; channelId: string; emoji: string | null; userId: string; fromBot: boolean },
-  allowed = channelFilter(),
-): number[] {
+export function onDiscordReaction(dn: Driftnet, r: { messageId: string; channelId: string; emoji: string | null; userId: string; fromBot: boolean }, allowed = channelFilter()): number[] {
   if (r.fromBot || !allowed(r.channelId)) return [];
   const vote = reactionVote(r.emoji);
   if (!vote) return [];
@@ -150,10 +153,7 @@ export function onDiscordReaction(
  * came after the last message it handled, oldest first, without replying —
  * answering hours-old messages would flood the channel.
  */
-export async function catchUp(
-  dn: Driftnet,
-  fetchAfter: (channelId: string, afterId: string) => Promise<ChatMessage[]>,
-): Promise<number> {
+export async function catchUp(dn: Driftnet, fetchAfter: (channelId: string, afterId: string) => Promise<ChatMessage[]>): Promise<number> {
   let handled = 0;
   const allowed = channelFilter();
   for (const { key, value: after } of dn.store.stateWithPrefix(LAST)) {
@@ -186,10 +186,7 @@ const toChatMessage = (m: RawDiscordMessage): ChatMessage => {
   const ts = m.timestamp ? Date.parse(m.timestamp) : 0;
   const forwardedContent = (m.message_snapshots ?? []).flatMap((snap) => {
     const inner = snap.message ?? snap;
-    return [
-      ...(inner.content ? [inner.content] : []),
-      ...(inner.embeds ?? []).map((e) => e.url).filter((u): u is string => Boolean(u)),
-    ];
+    return [...(inner.content ? [inner.content] : []), ...(inner.embeds ?? []).map((e) => e.url).filter((u): u is string => Boolean(u))];
   });
   return {
     id: m.id,
@@ -234,14 +231,11 @@ function makeDiscordReplySender(token: string, channelId: string, msgId: string)
     return {
       id: sent.id,
       react: async (emoji: string) => {
-        const r = await fetch(
-          api(`/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(sent.id)}/reactions/${encodeURIComponent(emoji)}/@me`),
-          {
-            method: "PUT",
-            headers: authHeaders(token),
-            signal: AbortSignal.timeout(15_000),
-          },
-        );
+        const r = await fetch(api(`/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(sent.id)}/reactions/${encodeURIComponent(emoji)}/@me`), {
+          method: "PUT",
+          headers: authHeaders(token),
+          signal: AbortSignal.timeout(15_000),
+        });
         if (!r.ok) throw new Error(`Discord react answered ${r.status}`);
         await r.body?.cancel();
       },
@@ -250,14 +244,11 @@ function makeDiscordReplySender(token: string, channelId: string, msgId: string)
 }
 
 async function fetchMessagesAfter(token: string, channelId: string, afterId: string): Promise<ChatMessage[]> {
-  const res = await fetch(
-    api(`/channels/${encodeURIComponent(channelId)}/messages?after=${encodeURIComponent(afterId)}&limit=100`),
-    {
-      method: "GET",
-      headers: authHeaders(token),
-      signal: AbortSignal.timeout(15_000),
-    },
-  );
+  const res = await fetch(api(`/channels/${encodeURIComponent(channelId)}/messages?after=${encodeURIComponent(afterId)}&limit=100`), {
+    method: "GET",
+    headers: authHeaders(token),
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) throw new Error(`Discord answered ${res.status}`);
   const rows = (await res.json()) as RawDiscordMessage[];
   return Array.isArray(rows) ? rows.map(toChatMessage) : [];
@@ -366,9 +357,7 @@ export function startDiscord(dn: Driftnet, token: string, report: Report = () =>
             const d = payload.d;
             if (payload.t === "READY") {
               botUserId = d?.user?.id;
-              const tag = d?.user?.discriminator && d.user.discriminator !== "0"
-                ? `${d.user.username}#${d.user.discriminator}`
-                : (d?.user?.username ?? "bot");
+              const tag = d?.user?.discriminator && d.user.discriminator !== "0" ? `${d.user.username}#${d.user.discriminator}` : (d?.user?.username ?? "bot");
               console.log(`[discord] ready as ${tag}`);
               report("connected", tag);
               if (!caughtUp) {
@@ -385,9 +374,7 @@ export function startDiscord(dn: Driftnet, token: string, report: Report = () =>
                 })
                 .then((reply) => {
                   if (reply) {
-                    return sendDiscordReply(dn, makeDiscordReplySender(token, msg.channelId, msg.id), reply).catch((err) =>
-                      console.warn("[discord]", (err as Error).message),
-                    );
+                    return sendDiscordReply(dn, makeDiscordReplySender(token, msg.channelId, msg.id), reply).catch((err) => console.warn("[discord]", (err as Error).message));
                   }
                 });
             } else if (payload.t === "MESSAGE_REACTION_ADD") {

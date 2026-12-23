@@ -14,13 +14,13 @@ export const DEFAULT_CATEGORIES: Record<string, string> = {
   "image-video": "Image, video, 3D or design generation and editing",
   "design-frontend": "Web and UI design, frontend libraries and effects, design skills or prompts for AI coding tools",
   "audio-voice": "Speech, voice cloning, music and audio generation, transcription",
-  "automation": "Workflow automation, no-code AI tools, browser or desktop automation, bots",
+  automation: "Workflow automation, no-code AI tools, browser or desktop automation, bots",
   "knowledge-rag": "Notes, knowledge bases, RAG, document parsing, personal memory",
   "model-infra": "Models, inference, fine-tuning, local LLM runners, evals, GPUs",
-  "productivity": "Office, writing, slides, meetings, email and other daily-work tools",
-  "news": "AI news roundups, weekly digests, release announcements, industry updates",
-  "learning": "Tutorials, courses, guides, papers, curated lists about AI",
-  "other": "Anything that fits none of the above",
+  productivity: "Office, writing, slides, meetings, email and other daily-work tools",
+  news: "AI news roundups, weekly digests, release announcements, industry updates",
+  learning: "Tutorials, courses, guides, papers, curated lists about AI",
+  other: "Anything that fits none of the above",
 };
 
 const OTHER = "Anything that fits none of the above";

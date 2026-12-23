@@ -10,8 +10,11 @@ test("plugins from the plugins folder run before the built-ins; broken ones are 
   const home = mkdtempSync(join(tmpdir(), "driftnet-plugins-"));
   const dir = join(home, "plugins");
   mkdirSync(dir);
-  writeFileSync(join(dir, "a.mjs"), `export default { name: "fixture-plugin", matches: (u) => u.startsWith("https://plugin.test/"),
-    extract: async (url) => ({ url, kind: "post", title: "From a plugin", text: "hi", outlinks: [], meta: {} }) };`);
+  writeFileSync(
+    join(dir, "a.mjs"),
+    `export default { name: "fixture-plugin", matches: (u) => u.startsWith("https://plugin.test/"),
+    extract: async (url) => ({ url, kind: "post", title: "From a plugin", text: "hi", outlinks: [], meta: {} }) };`,
+  );
   writeFileSync(join(dir, "broken.mjs"), "export default 42;");
   writeFileSync(join(dir, "notes.txt"), "ignored");
   copyFileSync(new URL("../../../examples/plugins/hackernews.mjs", import.meta.url), join(dir, "hn.mjs"));

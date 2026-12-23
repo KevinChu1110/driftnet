@@ -22,8 +22,7 @@ export interface Migration {
 
 export class MigrationError extends Error {}
 
-const hasColumn = (db: DatabaseSync, table: string, col: string) =>
-  (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+const hasColumn = (db: DatabaseSync, table: string, col: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
 
 function v1(db: DatabaseSync): void {
   db.exec(`
@@ -123,14 +122,18 @@ function v1(db: DatabaseSync): void {
   }
   // Columns added after the first release.
   for (const [name, type] of [
-    ["claimed_at", "TEXT"], ["claimed_by", "TEXT"], ["enriched_by", "TEXT"],
-    ["trashed_at", "TEXT"], ["favorite", "INTEGER NOT NULL DEFAULT 0"],
+    ["claimed_at", "TEXT"],
+    ["claimed_by", "TEXT"],
+    ["enriched_by", "TEXT"],
+    ["trashed_at", "TEXT"],
+    ["favorite", "INTEGER NOT NULL DEFAULT 0"],
     // 1 once the reader moved the item: nobody re-classifies it after that.
     ["user_placed", "INTEGER NOT NULL DEFAULT 0"],
     // The reader's own words about the item.
     ["note", "TEXT"],
     // Who acted, when known: "admin" or "agent:<token id>".
-    ["claimed_actor", "TEXT"], ["moved_by", "TEXT"],
+    ["claimed_actor", "TEXT"],
+    ["moved_by", "TEXT"],
     // The classifier's top folders as JSON [{folder, score}]: what the Inbox offers as one-tap chips.
     ["suggestions", "TEXT"],
     // Candidate pictures as JSON [{url, kind, alt}] (original URLs; the server proxies them).
@@ -160,7 +163,12 @@ export const MIGRATIONS: Migration[] = [
     version: 3,
     description: "link health (dead / archived / stale / moved) and repo stars",
     up(db) {
-      for (const [name, type] of [["health", "TEXT"], ["health_checked_at", "TEXT"], ["stars", "INTEGER"], ["pushed_at", "TEXT"]] as const) {
+      for (const [name, type] of [
+        ["health", "TEXT"],
+        ["health_checked_at", "TEXT"],
+        ["stars", "INTEGER"],
+        ["pushed_at", "TEXT"],
+      ] as const) {
         if (!hasColumn(db, "items", name)) db.exec(`ALTER TABLE items ADD COLUMN ${name} ${type}`);
       }
     },
@@ -204,7 +212,11 @@ export const MIGRATIONS: Migration[] = [
     version: 7,
     description: "OAuth: expiring agent tokens with refresh, and registered OAuth clients that survive a restart",
     up(db) {
-      for (const [name, type] of [["expires_at", "TEXT"], ["refresh_hash", "TEXT"], ["refresh_expires_at", "TEXT"]] as const) {
+      for (const [name, type] of [
+        ["expires_at", "TEXT"],
+        ["refresh_hash", "TEXT"],
+        ["refresh_expires_at", "TEXT"],
+      ] as const) {
         if (!hasColumn(db, "agent_tokens", name)) db.exec(`ALTER TABLE agent_tokens ADD COLUMN ${name} ${type}`);
       }
       db.exec(`CREATE TABLE IF NOT EXISTS oauth_clients (
@@ -305,7 +317,11 @@ export function migrate(db: DatabaseSync, opts: { path?: string; migrations?: Mi
       db.exec(`PRAGMA user_version = ${Math.trunc(m.version)}`);
       db.exec("COMMIT");
     } catch (err) {
-      try { db.exec("ROLLBACK"); } catch { /* already rolled back */ }
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        /* already rolled back */
+      }
       throw new MigrationError(`migration ${m.version} (${m.description}) failed and was rolled back: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

@@ -10,12 +10,20 @@ import { createApp } from "../src/app.ts";
 const PASSWORD = "import-test-password-1A!";
 const READ_KEY = "import-test-read-key";
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 
 async function start(gate?: Promise<void>) {
-  const env: NodeJS.ProcessEnv = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-import-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_READ_KEY: READ_KEY };
+  const env: NodeJS.ProcessEnv = {
+    DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-import-")),
+    DRIFTNET_JUDGE: "off",
+    DRIFTNET_LOCALE: "en",
+    DRIFTNET_TOKEN: PASSWORD,
+    DRIFTNET_READ_KEY: READ_KEY,
+  };
   const dn = createDriftnet(env);
   const notes: string[] = [];
   // No network: ingest just stores the link (what a failed fetch also ends up doing).
@@ -32,11 +40,14 @@ async function start(gate?: Promise<void>) {
   let n = 0;
   const call = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
     new Promise<{ status: number; body: any }>((ok, fail) => {
-      const r = request({ host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...(body ? { "content-type": "application/json" } : {}), ...headers } }, (res) => {
-        let b = "";
-        res.on("data", (c) => (b += c));
-        res.on("end", () => ok({ status: res.statusCode!, body: b ? JSON.parse(b) : null }));
-      });
+      const r = request(
+        { host: "127.0.0.1", port, method, path, headers: { "x-forwarded-for": `203.0.113.${(++n % 250) + 1}`, ...(body ? { "content-type": "application/json" } : {}), ...headers } },
+        (res) => {
+          let b = "";
+          res.on("data", (c) => (b += c));
+          res.on("end", () => ok({ status: res.statusCode!, body: b ? JSON.parse(b) : null }));
+        },
+      );
       r.on("error", fail);
       r.end(body ? JSON.stringify(body) : undefined);
     });
@@ -70,7 +81,10 @@ test("dry run counts and previews without ingesting anything", async () => {
   const r = await call("POST", "/api/import", auth, { content: HTML, dryRun: true });
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.format, r.body.total, r.body.duplicates, r.body.skipped], ["html", 2, 1, 1]);
-  assert.deepEqual(r.body.preview.map((e: { url: string }) => e.url), ["https://i.example/2", "https://i.example/bad"]);
+  assert.deepEqual(
+    r.body.preview.map((e: { url: string }) => e.url),
+    ["https://i.example/2", "https://i.example/bad"],
+  );
   assert.equal(notes.length, 0);
   assert.equal(dn.store.findByUrl("https://i.example/2"), null);
 });
@@ -86,7 +100,9 @@ test("import runs in the background: 202, progress, failures counted, folders ke
   assert.match(done.errors[0], /i\.example\/bad: refused/);
   assert.ok(notes.includes("import/import/One"));
   const folder = (name: string, parent: string | null) => dn.store.folders().find((f) => f.name === name && (f.parent ?? null) === parent)!;
-  const imported = folder("Imported", null), reading = folder("Reading", imported.id), sub = folder("Sub", reading.id);
+  const imported = folder("Imported", null),
+    reading = folder("Reading", imported.id),
+    sub = folder("Sub", reading.id);
   assert.equal(dn.store.findByUrl("https://i.example/1")!.category, reading.id);
   const two = dn.store.findByUrl("https://i.example/2")!;
   assert.equal(two.category, sub.id);

@@ -14,7 +14,13 @@ registerExtractor({
 });
 
 const msg = (id: string, content: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
-  id, channelId: "C", content, authorId: "u1", fromBot: false, createdAt: Number(id), ...extra,
+  id,
+  channelId: "C",
+  content,
+  authorId: "u1",
+  fromBot: false,
+  createdAt: Number(id),
+  ...extra,
 });
 const fresh = () => createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-adapters-")), DRIFTNET_JUDGE: "off" });
 
@@ -46,7 +52,14 @@ test("discord: a forwarded message is read from its snapshot; a failed message i
   await handleDiscordMessage(dn, msg("5", "", { forwardedContent: ["look https://adapters.test/fwd"] }));
   assert.ok(dn.store.findByUrl("https://adapters.test/fwd"));
   assert.equal(dn.store.getState("discord:last:C"), "5");
-  const broken = { ...dn, pipeline: { ingestMessage: async () => { throw new Error("boom"); } } } as unknown as typeof dn;
+  const broken = {
+    ...dn,
+    pipeline: {
+      ingestMessage: async () => {
+        throw new Error("boom");
+      },
+    },
+  } as unknown as typeof dn;
   await handleDiscordMessage(broken, msg("6", "https://adapters.test/x"));
   assert.equal(dn.store.getState("discord:last:C"), "5");
 });

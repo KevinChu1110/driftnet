@@ -197,6 +197,7 @@ bot ▸ 📌 This week in AI (3/11)｜News ＋ Paperclip, RealWonder
 | [Command line](docs/cli.md) | `driftnet add`, `search`, `export`, `backup` and the rest |
 | [Settings](docs/settings.md) | Every setting, backup and restore |
 | [Putting it online](docs/online.md) | A password, a public URL, LINE webhooks |
+| [Running driftnet cloud](docs/cloud.md) | For operators: the multi-account server, its settings and backups |
 | [What stays stable](docs/stability.md) | What 1.x promises not to break: your data, settings, MCP tools, API, CLI |
 | [Contributing](CONTRIBUTING.md) | Layout, tests, releasing, extending |
 

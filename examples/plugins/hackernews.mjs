@@ -13,7 +13,11 @@ export default ({ fetch }) => ({
     const item = await res.json();
     if (!item?.title) return null;
     // HN comments are HTML; a plain-text cut is enough for the outline.
-    const text = String(item.text ?? "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const text = String(item.text ?? "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&#x27;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&");
     return {
       url,
       kind: "post",

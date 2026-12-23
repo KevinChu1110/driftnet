@@ -2,11 +2,7 @@ interface LogContext {
   [key: string]: unknown;
 }
 
-function emit(
-  level: "info" | "warn" | "error",
-  event: string,
-  context: LogContext = {},
-): void {
+function emit(level: "info" | "warn" | "error", event: string, context: LogContext = {}): void {
   const line = JSON.stringify({
     level,
     event,

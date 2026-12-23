@@ -12,11 +12,17 @@ async function categoryLabel(serverUrl, id) {
     const ui = await (await fetch(`${serverUrl}/api/ui`, token ? { headers: { authorization: `Bearer ${token}` } } : {})).json();
     const uiLang = chrome.i18n.getUILanguage().toLowerCase().replace("_", "-");
     const lang =
-      uiLang.startsWith("zh-cn") || uiLang.startsWith("zh-sg") || uiLang.startsWith("zh-hans") ? "zh-CN" :
-      uiLang.startsWith("zh") ? "zh-TW" :
-      uiLang.startsWith("ja") ? "ja" :
-      uiLang.startsWith("ko") ? "ko" :
-      uiLang.startsWith("es") ? "es" : "en";
+      uiLang.startsWith("zh-cn") || uiLang.startsWith("zh-sg") || uiLang.startsWith("zh-hans")
+        ? "zh-CN"
+        : uiLang.startsWith("zh")
+          ? "zh-TW"
+          : uiLang.startsWith("ja")
+            ? "ja"
+            : uiLang.startsWith("ko")
+              ? "ko"
+              : uiLang.startsWith("es")
+                ? "es"
+                : "en";
     return ui.categories?.[id]?.[lang] ?? ui.categories?.[id]?.en ?? id;
   } catch {
     return id;
@@ -43,10 +49,7 @@ async function render(status) {
   box.textContent = cached ? t("alreadySaved") : t("saved");
   const head = el("h2", s?.name ?? item.title);
   const tags = el("div");
-  tags.append(
-    el("span", await categoryLabel(status.serverUrl, item.category), "badge"),
-    el("span", t(`worth_${item.worth.replace("-", "_")}`) || item.worth, "badge"),
-  );
+  tags.append(el("span", await categoryLabel(status.serverUrl, item.category), "badge"), el("span", t(`worth_${item.worth.replace("-", "_")}`) || item.worth, "badge"));
   $("item").append(head, tags);
   if (s?.oneLiner) $("item").append(el("p", s.oneLiner));
   if (s?.highlights?.length) {

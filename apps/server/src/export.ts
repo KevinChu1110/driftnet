@@ -52,8 +52,7 @@ export function toMarkdown(d: ExportData, title = "driftnet"): string {
       out.push(`### [${name(i)}](${url(i)})`, "");
       out.push(itemBody(i, d.chat.get(i.id) ?? []));
       const tags = i.summary?.tags.map((t) => `#${t.replace(/\s+/g, "-")}`).join(" ");
-      out.push([tags, i.shareCount ? `shared ${i.shareCount}×` : "", `added ${i.createdAt.slice(0, 10)}`, i.favorite ? "★" : ""]
-        .filter(Boolean).join(" · "), "");
+      out.push([tags, i.shareCount ? `shared ${i.shareCount}×` : "", `added ${i.createdAt.slice(0, 10)}`, i.favorite ? "★" : ""].filter(Boolean).join(" · "), "");
     }
   }
   if (d.notes.length) {
@@ -65,7 +64,14 @@ export function toMarkdown(d: ExportData, title = "driftnet"): string {
 
 /** File names that work on macOS, Windows and Linux. */
 // Leading dots go too: ".." must never become a path segment (zip-slip), and dot-files hide in a vault.
-const safe = (s: string) => s.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().replace(/^[.\s]+/, "").slice(0, 80).trim() || "untitled";
+const safe = (s: string) =>
+  s
+    .replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.\s]+/, "")
+    .slice(0, 80)
+    .trim() || "untitled";
 
 function yaml(fields: Record<string, string | number | boolean | string[] | undefined>): string {
   const q = (v: string) => JSON.stringify(v); // a JSON string is a valid YAML scalar
@@ -87,11 +93,20 @@ export function toVault(d: ExportData, root = "driftnet"): { path: string; data:
     const dir = [root, ...d.path(i.category).map(safe)].join("/");
     files.push({
       path: `${dir}/${base}.md`,
-      data: yaml({
-        url: url(i), folder: d.path(i.category).join(" / "), kind: i.kind, worth: i.worth,
-        tags: i.summary?.tags.map((t) => t.replace(/\s+/g, "-")), shared: i.shareCount || undefined,
-        favorite: i.favorite || undefined, added: i.createdAt.slice(0, 10), driftnet_id: i.id,
-      }) + `# ${name(i)}\n\n` + itemBody(i, d.chat.get(i.id) ?? []),
+      data:
+        yaml({
+          url: url(i),
+          folder: d.path(i.category).join(" / "),
+          kind: i.kind,
+          worth: i.worth,
+          tags: i.summary?.tags.map((t) => t.replace(/\s+/g, "-")),
+          shared: i.shareCount || undefined,
+          favorite: i.favorite || undefined,
+          added: i.createdAt.slice(0, 10),
+          driftnet_id: i.id,
+        }) +
+        `# ${name(i)}\n\n` +
+        itemBody(i, d.chat.get(i.id) ?? []),
     });
   }
   for (const n of d.notes) {
@@ -115,22 +130,40 @@ export function zip(files: { path: string; data: string }[]): Buffer {
     const data = Buffer.from(f.data, "utf8");
     const crc = crc32(data);
     const head = Buffer.alloc(30);
-    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0800, 6); // UTF-8 names
-    head.writeUInt16LE(0, 8); head.writeUInt16LE(time, 10); head.writeUInt16LE(date, 12);
-    head.writeUInt32LE(crc, 14); head.writeUInt32LE(data.length, 18); head.writeUInt32LE(data.length, 22);
-    head.writeUInt16LE(name.length, 26); head.writeUInt16LE(0, 28);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(0x0800, 6); // UTF-8 names
+    head.writeUInt16LE(0, 8);
+    head.writeUInt16LE(time, 10);
+    head.writeUInt16LE(date, 12);
+    head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(data.length, 18);
+    head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(name.length, 26);
+    head.writeUInt16LE(0, 28);
     const dir = Buffer.alloc(46);
-    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(20, 4); dir.writeUInt16LE(20, 6); dir.writeUInt16LE(0x0800, 8);
-    dir.writeUInt16LE(0, 10); dir.writeUInt16LE(time, 12); dir.writeUInt16LE(date, 14);
-    dir.writeUInt32LE(crc, 16); dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(data.length, 24);
-    dir.writeUInt16LE(name.length, 28); dir.writeUInt32LE(offset, 42);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE(20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt16LE(0x0800, 8);
+    dir.writeUInt16LE(0, 10);
+    dir.writeUInt16LE(time, 12);
+    dir.writeUInt16LE(date, 14);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(data.length, 20);
+    dir.writeUInt32LE(data.length, 24);
+    dir.writeUInt16LE(name.length, 28);
+    dir.writeUInt32LE(offset, 42);
     parts.push(head, name, data);
     central.push(dir, name);
     offset += head.length + name.length + data.length;
   }
   const size = central.reduce((n, b) => n + b.length, 0);
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(size, 12); end.writeUInt32LE(offset, 16);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(size, 12);
+  end.writeUInt32LE(offset, 16);
   return Buffer.concat([...parts, ...central, end]);
 }

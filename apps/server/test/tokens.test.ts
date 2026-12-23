@@ -96,7 +96,8 @@ test("revoked tokens drop out of the list after 30 days", () => {
   store.revokeAgentToken(old.id);
   store.revokeAgentToken(fresh.id);
   (store as unknown as { db: { prepare(s: string): { run(...a: unknown[]): unknown } } }).db
-    .prepare("UPDATE agent_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-31 days') WHERE id = ?").run(old.id);
+    .prepare("UPDATE agent_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-31 days') WHERE id = ?")
+    .run(old.id);
   const ids = store.listAgentTokens().map((t) => t.id);
   assert.ok(!ids.includes(old.id));
   assert.ok(ids.includes(fresh.id));

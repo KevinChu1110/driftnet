@@ -92,8 +92,7 @@ test("last_used_at is set on first use and then written at most once a minute", 
   assert.ok(first);
   store.touchAgentToken(w.id);
   assert.equal(lastUsed(), first, "throttled");
-  (store as unknown as { db: { prepare(s: string): { run(...a: unknown[]): unknown } } }).db
-    .prepare("UPDATE agent_tokens SET last_used_at = '2020-01-01T00:00:00Z' WHERE id = ?").run(w.id);
+  (store as unknown as { db: { prepare(s: string): { run(...a: unknown[]): unknown } } }).db.prepare("UPDATE agent_tokens SET last_used_at = '2020-01-01T00:00:00Z' WHERE id = ?").run(w.id);
   store.touchAgentToken(w.id);
   assert.notEqual(lastUsed(), "2020-01-01T00:00:00Z", "a stale value is refreshed");
 });
@@ -116,8 +115,8 @@ test("who leased or moved is recorded: the token's id, or admin", async () => {
   const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
   const item = store.upsert({ url: "https://tokens.test/a", aliases: [], title: "a", judgement, summary: null, flags: [], source: "s" });
   const w = store.createAgentToken({ name: "worker", scope: "write" });
-  const row = () => (store as unknown as { db: { prepare(s: string): { get(...a: unknown[]): Record<string, string | null> } } }).db
-    .prepare("SELECT claimed_actor, moved_by FROM items WHERE id = ?").get(item.id)!;
+  const row = () =>
+    (store as unknown as { db: { prepare(s: string): { get(...a: unknown[]): Record<string, string | null> } } }).db.prepare("SELECT claimed_actor, moved_by FROM items WHERE id = ?").get(item.id)!;
   const client = await connect({ actor: `agent:${w.id}` });
   await client.callTool({ name: "driftnet_lease_items", arguments: { limit: 10 } });
   assert.equal(row().claimed_actor, `agent:${w.id}`);

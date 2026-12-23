@@ -9,8 +9,15 @@ import { releaseRepo, releaseTick } from "../src/releases.ts";
 
 const judgement = { isAiTool: 1, category: "other", kind: "repo" as const, worth: "normal" as const, engine: "rules" as const, confidence: 1 };
 const release = (id: number, date: string, extra: Record<string, unknown> = {}) => ({
-  id, tag_name: `v${id}`, name: `Version ${id}`, published_at: date,
-  html_url: `https://github.com/acme/project/releases/tag/v${id}`, body: `Changes ${id}`, draft: false, prerelease: false, ...extra,
+  id,
+  tag_name: `v${id}`,
+  name: `Version ${id}`,
+  published_at: date,
+  html_url: `https://github.com/acme/project/releases/tag/v${id}`,
+  body: `Changes ${id}`,
+  draft: false,
+  prerelease: false,
+  ...extra,
 });
 function setup(): { dn: Driftnet; id: number; home: string } {
   const home = mkdtempSync(join(tmpdir(), "driftnet-releases-"));
@@ -25,21 +32,23 @@ test("release tracking baselines, records new stable releases and survives reope
   assert.equal(releaseRepo(dn.store.get(id)!), "acme/project");
   dn.store.setReleaseWatch(id, "acme/project");
   assert.equal(hasReleaseWatches(home), true);
-  let now = Date.now(), sent = 0;
+  let now = Date.now(),
+    sent = 0;
   let rows = [release(1, "2025-01-01T00:00:00Z")];
   const fetcher = async () => Response.json(rows);
-  const opts = { now: () => now, fetch: fetcher, notify: async () => { sent++; } };
+  const opts = {
+    now: () => now,
+    fetch: fetcher,
+    notify: async () => {
+      sent++;
+    },
+  };
   assert.equal(await releaseTick(dn, {}, opts), 1);
   assert.equal(dn.store.releaseWatch(id)?.initialized, 1);
   assert.deepEqual(dn.store.releaseEvents(id), []);
   assert.equal(sent, 0);
   now += 6 * 60 * 60_000 + 1;
-  rows = [
-    release(2, "2025-02-01T00:00:00Z"),
-    release(3, "2025-03-01T00:00:00Z", { prerelease: true }),
-    release(4, "2025-02-01T00:00:00Z"),
-    rows[0]!,
-  ];
+  rows = [release(2, "2025-02-01T00:00:00Z"), release(3, "2025-03-01T00:00:00Z", { prerelease: true }), release(4, "2025-02-01T00:00:00Z"), rows[0]!];
   assert.equal(await releaseTick(dn, {}, opts), 1);
   assert.deepEqual(new Set(dn.store.releaseEvents(id).map((r) => r.tag)), new Set(["v2", "v4"]));
   assert.equal(sent, 1);
@@ -60,10 +69,19 @@ test("concurrent schedulers share a lease and disabling invalidates an in-flight
   const peer = createDriftnet({ DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" });
   dn.store.setReleaseWatch(id, "acme/project");
   let unblock!: () => void, entered!: () => void;
-  const gate = new Promise<void>((ok) => { unblock = ok; });
-  const started = new Promise<void>((ok) => { entered = ok; });
+  const gate = new Promise<void>((ok) => {
+    unblock = ok;
+  });
+  const started = new Promise<void>((ok) => {
+    entered = ok;
+  });
   let calls = 0;
-  const fetcher = async () => { calls++; entered(); await gate; return Response.json([release(1, "2025-01-01T00:00:00Z")]); };
+  const fetcher = async () => {
+    calls++;
+    entered();
+    await gate;
+    return Response.json([release(1, "2025-01-01T00:00:00Z")]);
+  };
   const first = releaseTick(dn, {}, { fetch: fetcher });
   await started;
   assert.equal(await releaseTick(peer, {}, { fetch: fetcher }), 0);
@@ -81,7 +99,8 @@ test("concurrent schedulers share a lease and disabling invalidates an in-flight
 test("failed or oversized histories preserve the baseline for retry", async () => {
   const { dn, id } = setup();
   dn.store.setReleaseWatch(id, "acme/project");
-  let now = Date.now(), calls = 0;
+  let now = Date.now(),
+    calls = 0;
   const fetcher = async () => {
     calls++;
     return Response.json(Array.from({ length: 100 }, (_, i) => release(calls * 100 + i, "2025-01-01T00:00:00Z")));
@@ -100,8 +119,12 @@ test("failed or oversized histories preserve the baseline for retry", async () =
 test("GitHub rate limits pause checks and do not advance the baseline", async () => {
   const { dn, id } = setup();
   dn.store.setReleaseWatch(id, "acme/project");
-  let now = Date.now(), calls = 0;
-  const fetcher = async () => { calls++; return new Response("", { status: 429, headers: { "retry-after": "120" } }); };
+  let now = Date.now(),
+    calls = 0;
+  const fetcher = async () => {
+    calls++;
+    return new Response("", { status: 429, headers: { "retry-after": "120" } });
+  };
   await releaseTick(dn, {}, { fetch: fetcher, now: () => now });
   assert.equal(dn.store.releaseWatch(id)?.initialized, 0);
   assert.match(dn.store.releaseWatch(id)?.lastError ?? "", /429/);

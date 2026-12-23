@@ -47,7 +47,11 @@ const unb64u = (s: string) => Buffer.from(s, "base64url");
 
 export function endpointAllowed(endpoint: string): boolean {
   let u: URL;
-  try { u = new URL(endpoint); } catch { return false; }
+  try {
+    u = new URL(endpoint);
+  } catch {
+    return false;
+  }
   return u.protocol === "https:" && !u.port && !u.username && !u.password && PUSH_HOSTS.some((h) => h.test(u.hostname));
 }
 
@@ -58,7 +62,9 @@ export function vapidKeys(store: Store): { publicKey: string; privateJwk: JsonWe
     try {
       const v = JSON.parse(saved) as { publicKey: string; privateJwk: JsonWebKey };
       if (v.publicKey && v.privateJwk?.d) return v;
-    } catch { /* made again below */ }
+    } catch {
+      /* made again below */
+    }
   }
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const privateJwk = privateKey.export({ format: "jwk" });
@@ -140,7 +146,12 @@ export function vapidAuthorization(endpoint: string, keys: { publicKey: string; 
   return `vapid t=${header}.${claims}.${b64u(signature)}, k=${keys.publicKey}`;
 }
 
-export interface PushResult { label: string; ok: boolean; gone?: boolean; error?: string }
+export interface PushResult {
+  label: string;
+  ok: boolean;
+  gone?: boolean;
+  error?: string;
+}
 
 /**
  * Sends one message to every device that turned notifications on. A device its push service
@@ -151,30 +162,36 @@ export async function pushToAll(store: Store, msg: PushMessage): Promise<PushRes
   if (!subs.length) return [];
   const keys = vapidKeys(store);
   const payload = Buffer.from(JSON.stringify(msg));
-  const results = await Promise.all(subs.map(async (s): Promise<PushResult> => {
-    if (!endpointAllowed(s.endpoint)) return { label: s.label, ok: false, gone: true, error: "not a push service" };
-    try {
-      const r = await fetch(s.endpoint, {
-        method: "POST",
-        headers: {
-          authorization: vapidAuthorization(s.endpoint, keys),
-          "content-encoding": "aes128gcm",
-          "content-type": "application/octet-stream",
-          ttl: "86400",
-          urgency: "normal",
-          ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}),
-        },
-        body: new Uint8Array(encryptPayload(payload, s)),
-        redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (r.status === 404 || r.status === 410) return { label: s.label, ok: false, gone: true, error: `gone (${r.status})` };
-      return r.ok ? { label: s.label, ok: true } : { label: s.label, ok: false, error: `push service said ${r.status}` };
-    } catch (err) {
-      return { label: s.label, ok: false, error: (err as Error).message };
-    }
-  }));
+  const results = await Promise.all(
+    subs.map(async (s): Promise<PushResult> => {
+      if (!endpointAllowed(s.endpoint)) return { label: s.label, ok: false, gone: true, error: "not a push service" };
+      try {
+        const r = await fetch(s.endpoint, {
+          method: "POST",
+          headers: {
+            authorization: vapidAuthorization(s.endpoint, keys),
+            "content-encoding": "aes128gcm",
+            "content-type": "application/octet-stream",
+            ttl: "86400",
+            urgency: "normal",
+            ...(msg.tag ? { topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}),
+          },
+          body: new Uint8Array(encryptPayload(payload, s)),
+          redirect: "error",
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (r.status === 404 || r.status === 410) return { label: s.label, ok: false, gone: true, error: `gone (${r.status})` };
+        return r.ok ? { label: s.label, ok: true } : { label: s.label, ok: false, error: `push service said ${r.status}` };
+      } catch (err) {
+        return { label: s.label, ok: false, error: (err as Error).message };
+      }
+    }),
+  );
   const gone = new Set(subs.filter((_, i) => results[i]!.gone).map((s) => s.endpoint));
-  if (gone.size) saveSubscriptions(store, subscriptions(store).filter((s) => !gone.has(s.endpoint)));
+  if (gone.size)
+    saveSubscriptions(
+      store,
+      subscriptions(store).filter((s) => !gone.has(s.endpoint)),
+    );
   return results;
 }

@@ -26,13 +26,23 @@ const SHOTS = process.env.SCREENSHOTS;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(HERE, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const freePort = () =>
+  new Promise((r) => {
+    const s = createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => r(port));
+    });
+  });
 
 // ── A catalogue with real summaries ─────────────────────────────────────────
 const home = mkdtempSync(join(tmpdir(), "driftnet-web-e2e-"));
 const port = await freePort();
 // Not for README pictures: an "update available" notice (a pretend old version and a saved "9.9.9 is out") would sit in the header.
-writeFileSync(join(home, ".env"), `PORT=${port}\nDRIFTNET_JUDGE=off\nDRIFTNET_ALLOWED_HOSTS=remote.test:${port}\nDRIFTNET_LANGUAGE=${LANG === "zh-TW" ? "Traditional Chinese (Taiwan)" : "English"}\n${SHOTS ? "" : "DRIFTNET_VERSION=0.0.1\nDRIFTNET_UPDATE_CHECK=1\n"}`);
+writeFileSync(
+  join(home, ".env"),
+  `PORT=${port}\nDRIFTNET_JUDGE=off\nDRIFTNET_ALLOWED_HOSTS=remote.test:${port}\nDRIFTNET_LANGUAGE=${LANG === "zh-TW" ? "Traditional Chinese (Taiwan)" : "English"}\n${SHOTS ? "" : "DRIFTNET_VERSION=0.0.1\nDRIFTNET_UPDATE_CHECK=1\n"}`,
+);
 const seed = `
   import { loadCategories, Store } from "@driftnet/core";
   const items = JSON.parse(process.env.DEMO_ITEMS);
@@ -72,7 +82,9 @@ const demo = JSON.parse(readFileSync(join(HERE, "demo-items.json"), "utf8"))[LAN
 const EXTRA_CARDS = 4;
 await new Promise((resolve, reject) => {
   const p = spawn(join(SERVER, "../../node_modules/.bin/tsx"), ["--eval", seed], {
-    cwd: SERVER, stdio: "inherit", env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_ITEMS: JSON.stringify(demo), DEMO_LANG: LANG, ...(SHOTS ? {} : { DEMO_UPDATE: "1" }) },
+    cwd: SERVER,
+    stdio: "inherit",
+    env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_ITEMS: JSON.stringify(demo), DEMO_LANG: LANG, ...(SHOTS ? {} : { DEMO_UPDATE: "1" }) },
   });
   p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("seeding failed"))));
 });
@@ -81,18 +93,38 @@ const fakeCf = join(home, "cloudflared");
 writeFileSync(fakeCf, `#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\necho "INF |  https://demo-tunnel.trycloudflare.com  |" >&2\nexec sleep 600\n`, { mode: 0o755 });
 const server = spawn(join(SERVER, "../../node_modules/.bin/tsx"), ["src/main.ts"], { cwd: SERVER, env: { ...process.env, DRIFTNET_HOME: home, DRIFTNET_CLOUDFLARED: fakeCf }, stdio: "ignore" });
 for (let i = 0; i < 50; i++) {
-  if (await fetch(`http://127.0.0.1:${port}/api/stats`).then(() => true, () => false)) break;
+  if (
+    await fetch(`http://127.0.0.1:${port}/api/stats`).then(
+      () => true,
+      () => false,
+    )
+  )
+    break;
   await sleep(200);
 }
 
 // ── Chrome ──────────────────────────────────────────────────────────────────
 const profile = mkdtempSync(join(tmpdir(), "driftnet-web-chrome-"));
-const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run",
-  // remote.test reaches the same server but is not "this machine": how a phone or a tunnel looks to driftnet.
-  "--host-resolver-rules=MAP remote.test 127.0.0.1", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const chrome = spawn(
+  CHROME,
+  [
+    "--headless=new",
+    `--user-data-dir=${profile}`,
+    "--remote-debugging-port=0",
+    "--no-first-run",
+    // remote.test reaches the same server but is not "this machine": how a phone or a tunnel looks to driftnet.
+    "--host-resolver-rules=MAP remote.test 127.0.0.1",
+    "about:blank",
+  ],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
 const wsUrl = await new Promise((resolve, reject) => {
   let err = "";
-  chrome.stderr.on("data", (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
+  chrome.stderr.on("data", (d) => {
+    err += d;
+    const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+    if (m) resolve(m[1]);
+  });
   chrome.on("exit", () => reject(new Error(`Chrome exited:\n${err}`)));
 });
 const ws = new WebSocket(wsUrl);
@@ -101,12 +133,18 @@ let nextId = 0;
 const pending = new Map();
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
+  if (m.id && pending.has(m.id)) {
+    const { resolve, reject } = pending.get(m.id);
+    pending.delete(m.id);
+    m.error ? reject(new Error(m.error.message)) : resolve(m.result);
+  }
 });
-const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-  const id = ++nextId; pending.set(id, { resolve, reject });
-  ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
+const cdp = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
 const evaluate = async (s, expression) => {
   const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, s);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -114,34 +152,69 @@ const evaluate = async (s, expression) => {
 };
 const waitFor = async (s, expression, what, ms = 8000) => {
   const end = Date.now() + ms;
-  for (;;) { const v = await evaluate(s, expression).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(100); }
+  for (;;) {
+    const v = await evaluate(s, expression).catch(() => null);
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(100);
+  }
 };
 
 // ── Pictures without the network ─────────────────────────────────────────────
 // The seed stores real media and the server signs the paths, but the proxy would fetch from the internet: the
 // browser answers GET /api/media/... itself with a generated PNG (card 2's picture answers 404: a dead link must
 // not show as a broken image).
-const crcTable = Int32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
-const crc32 = (b) => { let c = -1; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
-const pngChunk = (type, data) => { const t = Buffer.from(type), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([n, t, data, c]); };
+const crcTable = Int32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c;
+});
+const crc32 = (b) => {
+  let c = -1;
+  for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+};
+const pngChunk = (type, data) => {
+  const t = Buffer.from(type),
+    n = Buffer.alloc(4),
+    c = Buffer.alloc(4);
+  n.writeUInt32BE(data.length);
+  c.writeUInt32BE(crc32(Buffer.concat([t, data])));
+  return Buffer.concat([n, t, data, c]);
+};
 const makePng = (w, h, px) => {
   const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3, [r, g, b] = px(x, y); raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; }
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = y * (w * 3 + 1) + 1 + x * 3,
+        [r, g, b] = px(x, y);
+      raw[o] = r;
+      raw[o + 1] = g;
+      raw[o + 2] = b;
+    }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk("IHDR", ihdr), pngChunk("IDAT", deflateSync(raw)), pngChunk("IEND", Buffer.alloc(0))]);
 };
-const picture = (n) => makePng(640, 360, (x, y) => [40 + ((x * 180) / 640 + n * 50) % 200, 90 + (y * 120) / 360, 200 - ((x + y) % 120) - n * 20]);
-const sharkId = demo.findIndex((i) => /ascii-sharks/.test(i.url)) + 1, deadId = 2;
+const picture = (n) => makePng(640, 360, (x, y) => [40 + (((x * 180) / 640 + n * 50) % 200), 90 + (y * 120) / 360, 200 - ((x + y) % 120) - n * 20]);
+const sharkId = demo.findIndex((i) => /ascii-sharks/.test(i.url)) + 1,
+  deadId = 2;
 ws.addEventListener("message", async (e) => {
   const m = JSON.parse(e.data);
   if (m.method !== "Fetch.requestPaused") return;
-  const { requestId, request } = m.params, sid = m.sessionId;
+  const { requestId, request } = m.params,
+    sid = m.sessionId;
   const [, id, n] = new URL(request.url).pathname.split("/").slice(2).map(Number);
-  if (id === deadId) return void await cdp("Fetch.fulfillRequest", { requestId, responseCode: 404, body: "" }, sid).catch(() => {});
+  if (id === deadId) return void (await cdp("Fetch.fulfillRequest", { requestId, responseCode: 404, body: "" }, sid).catch(() => {}));
   // ascii-sharks gets real-looking pictures (for the README screenshots); anything else a generated PNG.
   const shark = id === sharkId && existsSync(join(HERE, "fixtures", `shark-${n}.jpg`));
   const body = shark ? readFileSync(join(HERE, "fixtures", `shark-${n}.jpg`)) : picture(n);
-  await cdp("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: shark ? "image/jpeg" : "image/png" }], body: body.toString("base64") }, sid).catch(() => {});
+  await cdp("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: shark ? "image/jpeg" : "image/png" }], body: body.toString("base64") }, sid).catch(
+    () => {},
+  );
 });
 const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await cdp("Target.attachToTarget", { targetId, flatten: true });
@@ -171,7 +244,10 @@ const swipe = async (id, dx) => {
   const box = await evaluate(s, `(() => { const r = document.querySelector('#item-${id} .card').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 30 }; })()`);
   const touch = (type, x) => cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: box.y }] }, s);
   await touch("touchStart", box.x);
-  for (let k = 1; k <= 12; k++) { await touch("touchMove", box.x + (dx * k) / 12); await sleep(16); }
+  for (let k = 1; k <= 12; k++) {
+    await touch("touchMove", box.x + (dx * k) / 12);
+    await sleep(16);
+  }
   await touch("touchEnd", box.x + dx);
   await sleep(450);
 };
@@ -207,7 +283,10 @@ try {
     await shoot(`web-inbox-${LANG}.png`);
     assert.equal(await evaluate(s, `document.querySelector('[data-field="view"][data-value="inbox"] .count').textContent`), String(inboxBefore), "the sidebar shows the Inbox count");
     // 1 files the focused card into its first suggestion; the next card takes focus.
-    const first = await evaluate(s, `(() => { const sw = document.querySelector(".swipe"); sw.querySelector(".card").focus(); return JSON.stringify({ id: Number(sw.dataset.id), folder: sw.querySelector("[data-chip]")?.dataset.chip ?? null }); })()`).then(JSON.parse);
+    const first = await evaluate(
+      s,
+      `(() => { const sw = document.querySelector(".swipe"); sw.querySelector(".card").focus(); return JSON.stringify({ id: Number(sw.dataset.id), folder: sw.querySelector("[data-chip]")?.dataset.chip ?? null }); })()`,
+    ).then(JSON.parse);
     if (first.folder) {
       await key("1");
       await waitFor(s, `!document.getElementById("item-${first.id}")`, "the filed card leaves the Inbox");
@@ -234,7 +313,11 @@ try {
     await evaluate(s, `document.getElementById("ky-close").click()`);
     // No model in this setup: the suggest button says so instead of failing.
     await evaluate(s, `document.querySelector("[data-suggest]").click()`);
-    await waitFor(s, `document.getElementById("toast").classList.contains("show") && document.getElementById("toast-text").textContent.length > 0 && !document.getElementById("plan-dlg").open`, "suggest folders needs a model");
+    await waitFor(
+      s,
+      `document.getElementById("toast").classList.contains("show") && document.getElementById("toast-text").textContent.length > 0 && !document.getElementById("plan-dlg").open`,
+      "suggest folders needs a model",
+    );
     const r = await fetch(`http://127.0.0.1:${port}/api/folders/suggest`, { method: "POST", headers: tok ? { authorization: `Bearer ${tok}` } : {} });
     assert.equal(r.status, 409, "the endpoint refuses without a model");
     await evaluate(s, `document.querySelector('[data-field="view"][data-value="all"]').click()`);
@@ -251,24 +334,34 @@ try {
     assert.ok(await evaluate(s, `!!document.querySelector('#nav .folder[data-folder="${design.id}"]')`), "nested folder shows in the tree");
     // Drag a card by its grip onto the nested folder (synthetic HTML5 drag events carry the same DataTransfer).
     const id = (await ids())[3];
-    await evaluate(s, `(() => {
+    await evaluate(
+      s,
+      `(() => {
       const dt = new DataTransfer();
       document.querySelector('#item-${id} [data-grip]').dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
       const row = document.querySelector('#nav .folder[data-folder="${design.id}"]');
       row.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
       row.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
       return 1;
-    })()`);
+    })()`,
+    );
     await waitFor(s, `document.getElementById("toast").classList.contains("show")`, "move toast");
     const moved = await api(`/api/items?category=${design.parent}`);
-    assert.deepEqual(moved.map((i) => i.id), [id], "the card is in the folder, and its parent folder shows it");
+    assert.deepEqual(
+      moved.map((i) => i.id),
+      [id],
+      "the card is in the folder, and its parent folder shows it",
+    );
     assert.equal(moved[0].category, design.id);
     await evaluate(s, `document.getElementById("toast").classList.remove("show")`);
     console.log("✓ desktop: dragging a card onto a nested folder moves it; the parent folder lists it");
     // A new folder from the sidebar's ＋.
     await evaluate(s, `document.querySelector('#nav [data-new]').click()`);
     await waitFor(s, `document.getElementById("folder-dlg").open`, "folder dialog");
-    await evaluate(s, `(() => { document.getElementById("fd-name").value = "Later"; document.getElementById("fd-desc").value = "Read when I have time"; document.getElementById("fd-save").click(); return 1; })()`);
+    await evaluate(
+      s,
+      `(() => { document.getElementById("fd-name").value = "Later"; document.getElementById("fd-desc").value = "Read when I have time"; document.getElementById("fd-save").click(); return 1; })()`,
+    );
     await waitFor(s, `!document.getElementById("folder-dlg").open && !!document.querySelector('#nav .folder[data-folder="later"]')`, "new folder in tree");
     assert.equal((await api("/api/folders")).find((f) => f.id === "later").description, "Read when I have time");
     // Deleting it asks twice, inside the dialog.
@@ -285,7 +378,7 @@ try {
 
   // The tidier card list and the detail modal.
   {
-    const old = 5;   // a card with no media, demo or why
+    const old = 5; // a card with no media, demo or why
     const key = async (k, code) => {
       await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, windowsVirtualKeyCode: code }, s);
       await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, windowsVirtualKeyCode: code }, s);
@@ -297,10 +390,16 @@ try {
     const title = `document.getElementById("md-title")?.textContent`;
     await waitFor(s, `!!document.querySelector('#item-${sharkId} .thumb img')`, "a thumbnail on the card with media");
     await waitFor(s, `document.querySelector('#item-${sharkId} .thumb img').naturalWidth > 0`, "the thumbnail loaded");
-    assert.equal(await evaluate(s, `document.querySelector('#item-${sharkId} .thumb img').getAttribute("referrerpolicy") + document.querySelector('#item-${sharkId} .thumb img').loading`), "no-referrerlazy");
+    assert.equal(
+      await evaluate(s, `document.querySelector('#item-${sharkId} .thumb img').getAttribute("referrerpolicy") + document.querySelector('#item-${sharkId} .thumb img').loading`),
+      "no-referrerlazy",
+    );
     assert.ok(await evaluate(s, `document.querySelector('#item-${sharkId} .thumb img').alt.length > 0`), "thumbnail has alt text");
     assert.ok(await evaluate(s, `document.querySelector('#item-${sharkId} .card .demo')?.textContent.length > 10`), "the demo line is the second line of the card");
-    assert.ok(await evaluate(s, `!document.querySelector('#item-${sharkId} .card ul, #item-${sharkId} .card .said, #item-${sharkId} .card .tags, #item-${sharkId} .card .link-btn')`), "highlights, chat, tags and the note link are off the card");
+    assert.ok(
+      await evaluate(s, `!document.querySelector('#item-${sharkId} .card ul, #item-${sharkId} .card .said, #item-${sharkId} .card .tags, #item-${sharkId} .card .link-btn')`),
+      "highlights, chat, tags and the note link are off the card",
+    );
     await waitFor(s, `!document.querySelector('#item-${deadId} .thumb')`, "a thumbnail that 404s is dropped");
     assert.ok(await evaluate(s, `!document.querySelector('#item-${old} .thumb') && !document.querySelector('#item-${old} .card .demo')`), "an old card has no thumbnail box and no demo line");
     await shoot(`web-cards-${LANG}.png`);
@@ -315,8 +414,17 @@ try {
     assert.equal(await evaluate(s, `document.querySelectorAll("#item-dlg .g-th").length`), 3, "a thumbnail strip");
     await evaluate(s, `document.querySelectorAll("#item-dlg .g-th")[1].click()`);
     await waitFor(s, `document.querySelectorAll("#item-dlg .g-th")[1].classList.contains("on")`, "the strip follows the gallery");
-    assert.ok(await evaluate(s, `document.querySelector("#item-dlg .md-sec.demo")?.textContent.length > 20 && document.querySelector("#item-dlg .md-sec.why")?.textContent.length > 20`), "demo and why sections");
-    assert.ok(await evaluate(s, `!!document.querySelector("#item-dlg .md-sec.try button[data-md=copy]") && !!document.querySelector("#item-dlg .md-sec.hl li") && !!document.querySelector("#item-dlg .md-sec.tags")`), "tryIt with a copy button, highlights, tags");
+    assert.ok(
+      await evaluate(s, `document.querySelector("#item-dlg .md-sec.demo")?.textContent.length > 20 && document.querySelector("#item-dlg .md-sec.why")?.textContent.length > 20`),
+      "demo and why sections",
+    );
+    assert.ok(
+      await evaluate(
+        s,
+        `!!document.querySelector("#item-dlg .md-sec.try button[data-md=copy]") && !!document.querySelector("#item-dlg .md-sec.hl li") && !!document.querySelector("#item-dlg .md-sec.tags")`,
+      ),
+      "tryIt with a copy button, highlights, tags",
+    );
     assert.ok(await evaluate(s, `["favorite", "move", "refresh", "note", "trash"].every((a) => document.querySelector('#item-dlg [data-md="' + a + '"]'))`), "the actions are in the modal");
     // URL-only family check: no input reaches the server, and edits invalidate the result.
     const observed = [];
@@ -341,7 +449,10 @@ try {
     await evaluate(s, `document.getElementById("safety-form").requestSubmit()`);
     await waitFor(s, `!document.getElementById("safety-copy").hidden`, "unknown result");
     assert.equal(await evaluate(s, `document.querySelectorAll("#safety-result li").length`), 0);
-    await evaluate(s, `document.getElementById("safety-url").value = "javascript:alert(1)"; document.getElementById("safety-url").dispatchEvent(new Event("input")); document.getElementById("safety-form").requestSubmit()`);
+    await evaluate(
+      s,
+      `document.getElementById("safety-url").value = "javascript:alert(1)"; document.getElementById("safety-url").dispatchEvent(new Event("input")); document.getElementById("safety-form").requestSubmit()`,
+    );
     assert.ok(await evaluate(s, `document.getElementById("safety-error").textContent.length > 0 && document.getElementById("safety-copy").hidden`), "invalid URLs cannot be copied");
     assert.ok(!observed.some((request) => request.includes("family-check-marker")), "checked URL never leaves the browser");
     await evaluate(s, `document.getElementById("safety-close").click()`);
@@ -369,7 +480,11 @@ try {
     assert.equal(await evaluate(s, title), await nameOf(sharkId), "← comes back");
     // Esc closes it and focus returns to the card.
     await press("Escape");
-    await waitFor(s, `!${modalOpen} && document.activeElement?.closest?.(".swipe")?.dataset.id === "${sharkId}" && location.hash === ""`, "Esc closes the modal, focus returns to the card, the hash clears");
+    await waitFor(
+      s,
+      `!${modalOpen} && document.activeElement?.closest?.(".swipe")?.dataset.id === "${sharkId}" && location.hash === ""`,
+      "Esc closes the modal, focus returns to the card, the hash clears",
+    );
     // Enter on a focused card opens it too; stepping and closing leaves focus on the card you ended on.
     await press("Enter");
     await waitFor(s, modalOpen, "Enter opens the modal");
@@ -379,7 +494,13 @@ try {
     // A card with nothing but a one-liner: no gallery, no empty sections, no broken pictures.
     await evaluate(s, `document.querySelector('#item-${old} .card').click()`);
     await waitFor(s, modalOpen, "old card opens");
-    assert.ok(await evaluate(s, `!document.querySelector("#item-dlg .gallery") && !document.querySelector("#item-dlg .md-sec.demo") && ![...document.querySelectorAll("#item-dlg .md-sec")].some((e) => !e.textContent.trim())`), "an old card has no empty boxes");
+    assert.ok(
+      await evaluate(
+        s,
+        `!document.querySelector("#item-dlg .gallery") && !document.querySelector("#item-dlg .md-sec.demo") && ![...document.querySelectorAll("#item-dlg .md-sec")].some((e) => !e.textContent.trim())`,
+      ),
+      "an old card has no empty boxes",
+    );
     await evaluate(s, `document.getElementById("item-dlg").close()`);
     // A card whose picture is gone: the dead image is dropped, not shown broken.
     await evaluate(s, `document.querySelector('#item-${deadId} .card').click()`);
@@ -407,10 +528,21 @@ try {
     await evaluate(s, `document.querySelector('#item-dlg [data-md="note"]').click()`);
     await waitFor(s, `document.getElementById("note-dlg").open`, "note dialog");
     await evaluate(s, `(() => { document.getElementById("in-text").value = "remember: check the license"; document.getElementById("in-save").click(); return 1; })()`);
-    await waitFor(s, `document.querySelector('#item-dlg .mynote')?.textContent.includes("check the license") && !!document.querySelector('#item-${id} .has-note')`, "note in the modal, marked on the card");
+    await waitFor(
+      s,
+      `document.querySelector('#item-dlg .mynote')?.textContent.includes("check the license") && !!document.querySelector('#item-${id} .has-note')`,
+      "note in the modal, marked on the card",
+    );
     // History: the note edit is listed, can be restored (note gone), and the toast Undo brings it back.
     await evaluate(s, `document.querySelector('#item-dlg [data-md="history"]').click()`);
-    await waitFor(s, `!!document.querySelector('#md-hist [data-md="hist-restore"]') && document.getElementById("md-hist").textContent.includes("(")`.replace(' && document.getElementById("md-hist").textContent.includes("(")', ""), "history list with a Restore button");
+    await waitFor(
+      s,
+      `!!document.querySelector('#md-hist [data-md="hist-restore"]') && document.getElementById("md-hist").textContent.includes("(")`.replace(
+        ' && document.getElementById("md-hist").textContent.includes("(")',
+        "",
+      ),
+      "history list with a Restore button",
+    );
     await evaluate(s, `document.querySelector('#md-hist [data-md="hist-restore"]').click()`);
     await waitFor(s, `!document.querySelector('#item-dlg .mynote') && document.getElementById("toast").classList.contains("show")`, "restore removes the note and offers Undo");
     assert.equal((await api(`/api/items/${id}`)).note, undefined, "restored: the note is gone");
@@ -420,7 +552,10 @@ try {
     await evaluate(s, `document.querySelector('#item-dlg [data-md="shares"]').click()`);
     await waitFor(s, `!!document.getElementById("source-card-id")`, "share timeline");
     const sourceId = id === 1 ? 2 : 1;
-    await evaluate(s, `window.__originalConfirm = window.confirm; window.confirm = () => true; document.getElementById("source-card-id").value = ${sourceId}; document.querySelector('#item-dlg [data-md="source-link"]').click()`);
+    await evaluate(
+      s,
+      `window.__originalConfirm = window.confirm; window.confirm = () => true; document.getElementById("source-card-id").value = ${sourceId}; document.querySelector('#item-dlg [data-md="source-link"]').click()`,
+    );
     await waitFor(s, `!!document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]')`, "source link added");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]').click()`);
     await waitFor(s, `!document.querySelector('#item-dlg [data-md="source-unlink"][data-id="${sourceId}"]')`, "source link removed");
@@ -435,9 +570,17 @@ try {
     await evaluate(s, `document.querySelector('#item-dlg [data-md="releases"]').click()`);
     await waitFor(s, `!!document.querySelector('#item-dlg [data-md="release-toggle"]')`, "release tracking controls");
     await evaluate(s, `document.querySelector('#item-dlg [data-md="release-toggle"]').click()`);
-    await waitFor(s, `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "停止追蹤" : "Stop tracking")})`, "release tracking enabled");
+    await waitFor(
+      s,
+      `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "停止追蹤" : "Stop tracking")})`,
+      "release tracking enabled",
+    );
     await evaluate(s, `document.querySelector('#item-dlg [data-md="release-toggle"]').click()`);
-    await waitFor(s, `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "開始追蹤" : "Track releases")})`, "release tracking disabled");
+    await waitFor(
+      s,
+      `document.querySelector('#item-dlg [data-md="release-toggle"]')?.textContent.includes(${JSON.stringify(LANG === "zh-TW" ? "開始追蹤" : "Track releases")})`,
+      "release tracking disabled",
+    );
     console.log("✓ GitHub releases: owner can enable and disable tracking");
     await evaluate(s, `document.getElementById("item-dlg").close()`);
     await evaluate(s, `document.getElementById("toolkit-btn").click()`);
@@ -447,7 +590,10 @@ try {
     await evaluate(s, `document.getElementById("toolkit-close").click()`);
     console.log("✓ toolkit: on-demand request reports a missing model");
     assert.equal((await api(`/api/items/${id}`)).note, "remember: check the license");
-    assert.ok((await api("/api/items?q=license")).some((i) => i.id === id), "notes are searchable");
+    assert.ok(
+      (await api("/api/items?q=license")).some((i) => i.id === id),
+      "notes are searchable",
+    );
     assert.ok((await api("/api/items")).find((i) => i.id === 1).said.length, "chat text comes with the item");
     console.log("✓ a note on a card is saved, shown in the modal and searchable");
     // A typo that matches nothing is searched corrected, with a way back to the words as typed.
@@ -465,7 +611,11 @@ try {
     await typeQ("wrting");
     await waitFor(s, `document.querySelector(".hint.corrected")?.textContent.includes("writing") && !!document.getElementById("item-${wrtingId}")`, "the typed results, with a did-you-mean");
     await evaluate(s, `document.querySelector("[data-search-suggested]").click()`);
-    await waitFor(s, `document.getElementById("q").value === "writing" && document.querySelectorAll("#list .swipe").length === 3 && !document.querySelector(".hint.corrected")`, "one tap searches the suggested spelling");
+    await waitFor(
+      s,
+      `document.getElementById("q").value === "writing" && document.querySelectorAll("#list .swipe").length === 3 && !document.querySelector(".hint.corrected")`,
+      "one tap searches the suggested spelling",
+    );
     await typeQ("");
     await waitFor(s, `!document.querySelector(".empty.nomatch") && document.querySelectorAll("#list .swipe").length > 1`, "back to every card");
     console.log("✓ a search with results offers the common spelling, one tap away");
@@ -485,16 +635,21 @@ try {
     await sleep(300);
     await shoot(`web-settings-${LANG}.png`);
     // Import bookmarks: a file is read in the browser and previewed (dry run); nothing is ingested until Start.
-    await evaluate(s, `(() => {
+    await evaluate(
+      s,
+      `(() => {
       const dt = new DataTransfer();
       dt.items.add(new File(['<DL><DT><A HREF="https://import-e2e.test/a">A</A><DT><A HREF="https://import-e2e.test/b">B</A></DL>'], "bookmarks.html", { type: "text/html" }));
       const input = document.getElementById("im-file"); input.files = dt.files;
-      input.dispatchEvent(new Event("change", { bubbles: true })); return 1; })()`);
+      input.dispatchEvent(new Event("change", { bubbles: true })); return 1; })()`,
+    );
     await waitFor(s, `/2/.test(document.getElementById("im-status").textContent) && !document.getElementById("im-start").hidden`, "import preview with a Start button");
     assert.equal(await api("/api/items?q=import-e2e").then((r) => r.length), 0, "a preview adds nothing");
     console.log("✓ settings: import bookmarks previews the count before starting");
     // Backup: a zip downloads without secrets; a restore is checked, staged, and the page says to restart (nothing changes now).
-    const bk = await evaluate(s, `(async () => {
+    const bk = await evaluate(
+      s,
+      `(async () => {
       const r = await fetch("/api/backup"); const b = new Uint8Array(await r.arrayBuffer());
       const bad = new DataTransfer(); bad.items.add(new File(["not a zip"], "x.zip", { type: "application/zip" }));
       const input = document.getElementById("bk-file"); input.files = bad.files;
@@ -505,8 +660,10 @@ try {
       input.files = good.files; input.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((ok) => setTimeout(ok, 1500));
       return { type: r.headers.get("content-type"), pk: String.fromCharCode(b[0], b[1]), badMsg, okMsg: document.getElementById("bk-status").textContent,
-        copied: !!document.getElementById("bk-download") }; })()`);
-    assert.equal(bk.type, "application/zip"); assert.equal(bk.pk, "PK");
+        copied: !!document.getElementById("bk-download") }; })()`,
+    );
+    assert.equal(bk.type, "application/zip");
+    assert.equal(bk.pk, "PK");
     assert.match(bk.badMsg, /not a driftnet backup|not a zip/);
     assert.match(bk.okMsg, LANG === "zh-TW" ? /重新啟動/ : /Restart driftnet to finish restoring/);
     assert.equal((await api("/api/stats")).items, demo.length + EXTRA_CARDS, "a staged restore changes nothing until restart");
@@ -520,19 +677,25 @@ try {
       assert.equal(await evaluate(s, `document.getElementById("update").hidden && localStorage.getItem("driftnet-update-dismissed")`), "9.9.9");
       console.log("✓ update notice: shown for a newer version, dismissed per version");
     }
-    await evaluate(s, `(() => {
+    await evaluate(
+      s,
+      `(() => {
       document.querySelector('[data-key="DRIFTNET_SUMMARY_RULES"]').value = "Say whether it is free.";
       document.querySelector('[data-pref="sort"]').value = "newest";
       document.querySelector('[data-pref="compact"]').checked = true;
-      document.getElementById("st-save").click(); return 1; })()`);
+      document.getElementById("st-save").click(); return 1; })()`,
+    );
     await waitFor(s, `!document.getElementById("settings-dlg").open && document.body.classList.contains("compact")`, "settings saved");
     const saved = await api("/api/settings");
     assert.equal(saved.settings.find((x) => x.key === "DRIFTNET_SUMMARY_RULES").value, "Say whether it is free.");
     assert.match(readFileSync(join(home, ".env"), "utf8"), /DRIFTNET_SUMMARY_RULES=`Say whether it is free\.`/);
     await waitFor(s, `document.querySelector(".swipe")?.dataset.id === "${demo.length + EXTRA_CARDS}"`, "newest first: the last seeded card");
     // A foreign page can't change settings, even with no token set.
-    const csrf = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "content-type": "application/json", origin: "https://evil.test" },
-      body: JSON.stringify({ values: { DRIFTNET_LLM_BASE_URL: "https://evil.test/v1" } }) });
+    const csrf = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "https://evil.test" },
+      body: JSON.stringify({ values: { DRIFTNET_LLM_BASE_URL: "https://evil.test/v1" } }),
+    });
     assert.equal(csrf.status, 403);
     const plain = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "content-type": "text/plain" }, body: "{}" });
     assert.equal(plain.status, 403, "no simple (preflight-free) requests");
@@ -629,10 +792,16 @@ try {
     const box = await evaluate(s, `(() => { const r = document.querySelector('#item-${first} .card').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 30 }; })()`);
     const touch = (type, x) => cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: box.y }] }, s);
     await touch("touchStart", box.x);
-    for (let k = 1; k <= 10; k++) { await touch("touchMove", box.x - 13 * k); await sleep(16); }
+    for (let k = 1; k <= 10; k++) {
+      await touch("touchMove", box.x - 13 * k);
+      await sleep(16);
+    }
     await sleep(150);
     await shoot(`web-phone-swiping-${LANG}.png`);
-    for (let k = 9; k >= 0; k--) { await touch("touchMove", box.x - 13 * k); await sleep(16); }
+    for (let k = 9; k >= 0; k--) {
+      await touch("touchMove", box.x - 13 * k);
+      await sleep(16);
+    }
     await touch("touchEnd", box.x);
     await sleep(400);
     assert.ok((await ids()).includes(first), "letting go early keeps the card");
@@ -656,7 +825,11 @@ try {
   // the card survives either way with its shares intact.
   const sharesBefore = (await api(`/api/items/${first}`)).shareCount;
   await evaluate(s, `document.getElementById("toast").classList.remove("show"); document.querySelector('#item-${first} [data-act="refresh"]').click()`);
-  await waitFor(s, `document.querySelector('#item-${first} [data-act="refresh"]') && !document.querySelector('#item-${first} [data-act="refresh"]').disabled && document.getElementById("toast").classList.contains("show")`, "refresh finished with a toast");
+  await waitFor(
+    s,
+    `document.querySelector('#item-${first} [data-act="refresh"]') && !document.querySelector('#item-${first} [data-act="refresh"]').disabled && document.getElementById("toast").classList.contains("show")`,
+    "refresh finished with a toast",
+  );
   assert.equal((await api(`/api/items/${first}`)).shareCount, sharesBefore, "refresh keeps the shares");
   console.log("✓ refresh button ran and reported");
 
@@ -739,7 +912,8 @@ try {
     await key("x");
     const r = await evaluate(s, `(() => { const r = document.querySelector('#item-${three[2]} .card').getBoundingClientRect(); return { x: r.left + 6, y: r.top + 6 }; })()`);
     const click = async (type) => cdp("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, modifiers: 8 }, s);
-    await click("mousePressed"); await click("mouseReleased");
+    await click("mousePressed");
+    await click("mouseReleased");
     await waitFor(s, `document.querySelectorAll(".swipe.selected").length === 3 && !document.getElementById("selbar").hidden`, "three selected and the bar showing");
     assert.match(await evaluate(s, `document.querySelector("#selbar .sel-n").textContent`), /3/);
     await shoot(`web-select-${LANG}.png`);
@@ -763,7 +937,10 @@ try {
 
     // The undo above took the folder's count back to zero; filing the three again (server-side) makes it quick folder 1.
     assert.equal((await api("/api/folders")).find((f) => f.id === dest).uses, 0, "undo rebalanced the folder's counter");
-    await evaluate(s, `fetch("/api/items/bulk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "move", ids: ${JSON.stringify(three)}, folder: ${JSON.stringify(dest)} }) }).then((r) => r.ok)`);
+    await evaluate(
+      s,
+      `fetch("/api/items/bulk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "move", ids: ${JSON.stringify(three)}, folder: ${JSON.stringify(dest)} }) }).then((r) => r.ok)`,
+    );
     assert.equal((await api("/api/folders")).find((f) => f.id === dest).uses, 3);
     await open();
     await waitFor(s, `document.querySelectorAll(".swipe").length > 0`, "list after reload");
@@ -775,7 +952,11 @@ try {
     assert.equal((await api(`/api/items/${one}`)).category, dest, "key 1 filed the card into the most-used folder");
     console.log("✓ number key 1 filed a card into the most-used folder");
     await key("?");
-    await waitFor(s, `document.getElementById("keys-dlg").open && document.getElementById("ky-body").textContent.includes(${JSON.stringify(folders.find((f) => f.id === dest).label[LANG] ?? "")})`, "legend in the ? dialog");
+    await waitFor(
+      s,
+      `document.getElementById("keys-dlg").open && document.getElementById("ky-body").textContent.includes(${JSON.stringify(folders.find((f) => f.id === dest).label[LANG] ?? "")})`,
+      "legend in the ? dialog",
+    );
     await evaluate(s, `document.getElementById("keys-dlg").close()`);
     await evaluate(s, `document.getElementById("toast").classList.remove("show")`);
   }
@@ -797,7 +978,10 @@ try {
     const b = await center(`.mnode[data-key="f:${target}"]`);
     const mouse = (type, p) => cdp("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, s);
     await mouse("mousePressed", a);
-    for (let k = 1; k <= 12; k++) { await mouse("mouseMoved", { x: a.x + ((b.x - a.x) * k) / 12, y: a.y + ((b.y - a.y) * k) / 12 }); await sleep(16); }
+    for (let k = 1; k <= 12; k++) {
+      await mouse("mouseMoved", { x: a.x + ((b.x - a.x) * k) / 12, y: a.y + ((b.y - a.y) * k) / 12 });
+      await sleep(16);
+    }
     await mouse("mouseReleased", b);
     await waitFor(s, `document.getElementById("toast").classList.contains("show")`, "moved on the map");
     assert.equal((await api(`/api/items/${pick}`)).category, target, "dragging a card onto a folder files it");
@@ -811,14 +995,21 @@ try {
     console.log("✓ mind map: both sides by default, switch to right side and back");
     // Focus mode: double-click a folder, only its subtree renders, breadcrumb and Esc come back; the URL carries it.
     {
-      const sub = await evaluate(s, `(() => { const n = [...document.querySelectorAll(".mnode.folder")].find((x) => x.getAttribute("aria-expanded") === "true" || x.classList.contains("l1")); return n.dataset.key.slice(2); })()`);
+      const sub = await evaluate(
+        s,
+        `(() => { const n = [...document.querySelectorAll(".mnode.folder")].find((x) => x.getAttribute("aria-expanded") === "true" || x.classList.contains("l1")); return n.dataset.key.slice(2); })()`,
+      );
       const allNodes = await evaluate(s, `document.querySelectorAll(".mnode").length`);
       await evaluate(s, `document.querySelector('.mnode[data-key="f:${sub}"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
       await waitFor(s, `!!document.querySelector(".map-crumb") && location.hash === "#focus=" + encodeURIComponent(${JSON.stringify(sub)})`, "focused on a folder");
       assert.ok(await evaluate(s, `document.querySelectorAll(".mnode").length < ${allNodes}`), "focus renders only the subtree");
       assert.ok(await evaluate(s, `!document.querySelector('.mnode[data-key="f:${sub}"]')`), "the focused folder is now the root");
       await evaluate(s, `document.querySelector('.map-crumb [data-map="focus"][data-id=""]').click()`);
-      await waitFor(s, `!document.querySelector(".map-crumb") && document.querySelectorAll(".mnode").length === ${allNodes} && !location.hash.startsWith("#focus=")`, "breadcrumb returns to the full map");
+      await waitFor(
+        s,
+        `!document.querySelector(".map-crumb") && document.querySelectorAll(".mnode").length === ${allNodes} && !location.hash.startsWith("#focus=")`,
+        "breadcrumb returns to the full map",
+      );
       // z undoes while a toast is up (longer text stays longer); let the last one expire so z means "focus".
       await waitFor(s, `!document.getElementById("toast").classList.contains("show")`, "the last toast expired", 12000);
       await evaluate(s, `document.querySelector('.mnode[data-key="f:${sub}"]').focus()`);
@@ -907,7 +1098,11 @@ try {
       const [x, y] = keys.map((k) => Number(k.slice(2)));
       const was = await Promise.all([x, y].map(async (id) => (await api(`/api/items/${id}`)).category));
       const dest = await evaluate(s, `[...document.querySelectorAll(".mnode.folder")].map((n) => n.dataset.key.slice(2)).find((k) => !${JSON.stringify(was)}.includes(k))`);
-      const centre = (key) => evaluate(s, `(() => { const n = document.querySelector('.mnode[data-key="${key}"]'); n.scrollIntoView({ block: "center", inline: "center" }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const centre = (key) =>
+        evaluate(
+          s,
+          `(() => { const n = document.querySelector('.mnode[data-key="${key}"]'); n.scrollIntoView({ block: "center", inline: "center" }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+        );
       await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await centre(keys[0])] }, s);
       await sleep(450);
       await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, s);
@@ -941,24 +1136,43 @@ try {
     assert.equal(await evaluate(s, `document.getElementById("cmd-list").getAttribute("role")`), "listbox");
     await shoot(`web-palette-${LANG}.png`);
     await cdp("Input.insertText", { text: f.label?.[LANG] ?? f.id }, s);
-    await waitFor(s, `!!document.querySelector('#cmd-list [aria-selected="true"]') && document.getElementById("cmd-input").getAttribute("aria-activedescendant") === document.querySelector('#cmd-list [aria-selected="true"]').id`, "a folder is highlighted");
+    await waitFor(
+      s,
+      `!!document.querySelector('#cmd-list [aria-selected="true"]') && document.getElementById("cmd-input").getAttribute("aria-activedescendant") === document.querySelector('#cmd-list [aria-selected="true"]').id`,
+      "a folder is highlighted",
+    );
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, s);
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, s);
-    await waitFor(s, `!document.getElementById("cmd-dlg").open && document.querySelector('[data-field="category"][data-value="${f.id}"]')?.getAttribute("aria-pressed") === "true"`, "Enter jumped to the folder");
+    await waitFor(
+      s,
+      `!document.getElementById("cmd-dlg").open && document.querySelector('[data-field="category"][data-value="${f.id}"]')?.getAttribute("aria-pressed") === "true"`,
+      "Enter jumped to the folder",
+    );
     console.log("✓ command palette: Ctrl+K opens it, a folder name + Enter jumps there");
     // Share as pack: the folder dialog opens the pack dialog, which offers the download (no public address here, so no link).
     await evaluate(s, `openFolderDialog(${JSON.stringify(f.id)})`);
     await waitFor(s, `document.getElementById("folder-dlg").open && !document.getElementById("fd-pack").hidden`, "folder dialog has Share as pack");
     await evaluate(s, `document.getElementById("fd-pack").click()`);
-    await waitFor(s, `document.getElementById("pack-dlg").open && document.getElementById("pk-name").value.length > 0 && document.getElementById("pk-download").textContent.length > 0 && !document.getElementById("pk-nolink").hidden`, "pack dialog open");
+    await waitFor(
+      s,
+      `document.getElementById("pack-dlg").open && document.getElementById("pk-name").value.length > 0 && document.getElementById("pk-download").textContent.length > 0 && !document.getElementById("pk-nolink").hidden`,
+      "pack dialog open",
+    );
     assert.equal(await evaluate(s, `document.getElementById("pk-link-box").hidden`), true, "no link without a public address");
     await evaluate(s, `document.getElementById("pk-close").click()`);
     // Back to everything, then the split view at a wide window: cards on the left, the map on the right.
     await evaluate(s, `document.querySelector('[data-field="view"][data-value="all"]').click()`);
     await waitFor(s, `document.querySelectorAll(".swipe").length > 1`, "all cards");
     await evaluate(s, `document.querySelector("[data-split]").click()`);
-    await waitFor(s, `document.body.classList.contains("split-view") && document.querySelectorAll("#split-list .swipe").length > 1 && !!document.querySelector('#split-map .mnode[data-key="root"]')`, "list and map together");
-    const sides = await evaluate(s, `(() => { const a = document.getElementById("split-list").getBoundingClientRect(), b = document.getElementById("split-map").getBoundingClientRect(); return { listRight: a.right, mapLeft: b.left, w: a.width, mw: b.width }; })()`);
+    await waitFor(
+      s,
+      `document.body.classList.contains("split-view") && document.querySelectorAll("#split-list .swipe").length > 1 && !!document.querySelector('#split-map .mnode[data-key="root"]')`,
+      "list and map together",
+    );
+    const sides = await evaluate(
+      s,
+      `(() => { const a = document.getElementById("split-list").getBoundingClientRect(), b = document.getElementById("split-map").getBoundingClientRect(); return { listRight: a.right, mapLeft: b.left, w: a.width, mw: b.width }; })()`,
+    );
     assert.ok(sides.listRight <= sides.mapLeft + 1 && sides.w > 300 && sides.mw > 400, `list left, map right (${JSON.stringify(sides)})`);
     assert.equal(await evaluate(s, `localStorage.getItem("driftnet-split")`), "1", "the choice is remembered");
     await shoot(`web-split-${LANG}.png`);
@@ -967,12 +1181,20 @@ try {
     const before = (await api(`/api/items/${mv}`)).category;
     const to = folders.find((x) => x.id !== before && x.id !== "other")?.id ?? "other";
     await evaluate(s, `moveItem(${mv}, ${JSON.stringify(to)}, true)`);
-    await waitFor(s, `mapItems.find((i) => i.id === ${mv})?.category === ${JSON.stringify(to)} && document.querySelector("#item-${mv} .badge.folder")?.textContent.length > 0`, "both sides know the move");
+    await waitFor(
+      s,
+      `mapItems.find((i) => i.id === ${mv})?.category === ${JSON.stringify(to)} && document.querySelector("#item-${mv} .badge.folder")?.textContent.length > 0`,
+      "both sides know the move",
+    );
     await evaluate(s, `moveItem(${mv}, ${JSON.stringify(before)}, true)`);
     await waitFor(s, `mapItems.find((i) => i.id === ${mv})?.category === ${JSON.stringify(before)}`, "moved back");
     // Narrower than 1200px: the toggle is hidden and the page falls back to the list alone.
     await viewport(1000, 820, false);
-    await waitFor(s, `!document.querySelector("#split-map") && document.querySelectorAll(".swipe").length > 1 && getComputedStyle(document.querySelector("[data-split]")).display === "none"`, "single view below 1200px");
+    await waitFor(
+      s,
+      `!document.querySelector("#split-map") && document.querySelectorAll(".swipe").length > 1 && getComputedStyle(document.querySelector("[data-split]")).display === "none"`,
+      "single view below 1200px",
+    );
     await viewport(1280, 820, false);
     await waitFor(s, `!!document.querySelector("#split-map")`, "split is back when wide again");
     await evaluate(s, `document.querySelector("[data-split]").click()`);
@@ -982,8 +1204,11 @@ try {
 
   // No password yet: another website's page must not write into (or read) the catalogue.
   {
-    const res = await fetch(`http://127.0.0.1:${port}/api/ingest`, { method: "POST", headers: { origin: "https://evil.test", "content-type": "text/plain" },
-      body: JSON.stringify({ url: "https://evil.test/spam" }) });
+    const res = await fetch(`http://127.0.0.1:${port}/api/ingest`, {
+      method: "POST",
+      headers: { origin: "https://evil.test", "content-type": "text/plain" },
+      body: JSON.stringify({ url: "https://evil.test/spam" }),
+    });
     assert.equal(res.status, 401, "cross-site write refused");
     const read = await fetch(`http://127.0.0.1:${port}/api/items`, { headers: { origin: "https://evil.test" } });
     assert.equal(read.headers.get("access-control-allow-origin"), null, "no CORS: a foreign page can't read responses");
@@ -1017,7 +1242,11 @@ try {
     const key = await evaluate(s, `document.getElementById("ac-key").value`);
     assert.equal((await fetch(`http://127.0.0.1:${port}/llms.txt?key=${key}`, { headers: remote })).status, 200, "the share key reads by URL");
     assert.equal((await fetch(`http://127.0.0.1:${port}/llms.txt?key=${pw}`, { headers: remote })).status, 401, "the admin password never works in a URL");
-    assert.equal((await fetch(`http://127.0.0.1:${port}/api/ingest`, { method: "POST", headers: { ...remote, authorization: `Bearer ${key}`, "content-type": "application/json" }, body: "{}" })).status, 401, "the share key can't write");
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/api/ingest`, { method: "POST", headers: { ...remote, authorization: `Bearer ${key}`, "content-type": "application/json" }, body: "{}" })).status,
+      401,
+      "the share key can't write",
+    );
     await evaluate(s, `document.getElementById("ac-tunnel").click()`);
     await waitFor(s, `document.getElementById("ac-url")?.value === "https://demo-tunnel.trycloudflare.com"`, "public URL shown");
     await evaluate(s, `document.querySelector('[data-tab-btn="access"]').click()`);
@@ -1053,7 +1282,10 @@ try {
     await evaluate(s, `document.querySelector("#nav [data-settings]").click()`);
     await waitFor(s, `document.getElementById("settings-dlg").open && !!document.querySelector("#agent-tokens .tok")`, "agent tokens listed");
     assert.ok((await evaluate(s, `document.getElementById("agent-tokens").innerText`)).includes("Claude Code (laptop)"), "the card mints with the edited name");
-    await evaluate(s, `(() => { document.getElementById("at-name").value = "Dashboard"; document.getElementById("at-scope").value = "read"; document.getElementById("at-create").click(); return 1; })()`);
+    await evaluate(
+      s,
+      `(() => { document.getElementById("at-name").value = "Dashboard"; document.getElementById("at-scope").value = "read"; document.getElementById("at-create").click(); return 1; })()`,
+    );
     await waitFor(s, `!!document.getElementById("ac-newtok")?.value`, "new token shown once");
     await evaluate(s, `document.getElementById("agent-tokens").scrollIntoView({ block: "start" })`);
     await shoot(`web-tokens-${LANG}.png`);
@@ -1061,12 +1293,19 @@ try {
     assert.equal((await asAgent(readToken, "/api/items")).status, 200, "a read token reads");
     assert.equal((await asAgent(readToken, "/api/ingest", { method: "POST", body: "{}" })).status, 401, "a read token can't write");
     assert.equal((await asAgent(cardToken, "/api/agent-tokens")).status, 403, "a token can't manage tokens");
-    await evaluate(s, `document.querySelector('[data-revoke]:not([disabled])') && [...document.querySelectorAll("#agent-tokens .tok")].find((r) => r.innerText.includes("Dashboard")).querySelector("[data-revoke]").click()`);
+    await evaluate(
+      s,
+      `document.querySelector('[data-revoke]:not([disabled])') && [...document.querySelectorAll("#agent-tokens .tok")].find((r) => r.innerText.includes("Dashboard")).querySelector("[data-revoke]").click()`,
+    );
     await waitFor(s, `[...document.querySelectorAll("#agent-tokens .tok.revoked")].some((r) => r.innerText.includes("Dashboard"))`, "token revoked in the list");
     assert.equal((await asAgent(readToken, "/api/items")).status, 401, "a revoked token stops at once");
     assert.equal(await evaluate(s, `!!document.getElementById("ac-newtok")`), false, "the token is not shown a second time");
     // A revoked token can be removed from the list; an active one has no Remove button.
-    assert.equal(await evaluate(s, `[...document.querySelectorAll("#agent-tokens .tok")].filter((r) => !r.classList.contains("revoked")).some((r) => r.querySelector("[data-remove]"))`), false, "active tokens can't be removed");
+    assert.equal(
+      await evaluate(s, `[...document.querySelectorAll("#agent-tokens .tok")].filter((r) => !r.classList.contains("revoked")).some((r) => r.querySelector("[data-remove]"))`),
+      false,
+      "active tokens can't be removed",
+    );
     await evaluate(s, `[...document.querySelectorAll("#agent-tokens .tok.revoked")].find((r) => r.innerText.includes("Dashboard")).querySelector("[data-remove]").click()`);
     await waitFor(s, `![...document.querySelectorAll("#agent-tokens .tok")].some((r) => r.innerText.includes("Dashboard"))`, "revoked token removed from the list");
     await evaluate(s, `document.getElementById("st-cancel").click()`);
@@ -1075,7 +1314,10 @@ try {
     // Unlock a phone: Settings shows a QR for a one-time link; a fresh browser (nothing stored) opens it and is in.
     await evaluate(s, `document.querySelector("#nav [data-settings]").click()`);
     await waitFor(s, `document.getElementById("settings-dlg").open && !!document.getElementById("pr-create")`, "pairing panel");
-    await evaluate(s, `(() => { document.getElementById("pr-name").value = "Test phone"; document.getElementById("pr-scope").value = "write"; document.getElementById("pr-create").click(); return 1; })()`);
+    await evaluate(
+      s,
+      `(() => { document.getElementById("pr-name").value = "Test phone"; document.getElementById("pr-scope").value = "write"; document.getElementById("pr-create").click(); return 1; })()`,
+    );
     await waitFor(s, `!!document.getElementById("pair-link")?.value && !!document.querySelector("#pair-out svg")`, "QR and link shown");
     const pairLink = await evaluate(s, `document.getElementById("pair-link").value`);
     assert.ok(pairLink.startsWith("https://demo-tunnel.trycloudflare.com/#pair="), "the link uses the public URL, code in the fragment");
@@ -1094,7 +1336,11 @@ try {
     assert.equal((await asAgent(phoneToken, "/api/ingest", { method: "POST", body: "{}" })).status, 200, "the phone writes");
     assert.equal((await asAgent(phoneToken, "/api/pair", { method: "POST", body: JSON.stringify({ name: "x", scope: "write" }) })).status, 403, "a device can't pair more devices");
     const code = pairLink.split("#pair=")[1];
-    assert.equal((await fetch(`http://127.0.0.1:${port}/api/pair/claim`, { method: "POST", headers: { ...remote, "content-type": "application/json" }, body: JSON.stringify({ code }) })).status, 404, "a code works once");
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/api/pair/claim`, { method: "POST", headers: { ...remote, "content-type": "application/json" }, body: JSON.stringify({ code }) })).status,
+      404,
+      "a code works once",
+    );
     // Back on the computer: the device is listed by name and can be revoked.
     await waitFor(s, `[...document.querySelectorAll("#agent-tokens .tok")].some((r) => r.innerText.includes("Test phone"))`, "device listed after pairing");
     await evaluate(s, `[...document.querySelectorAll("#agent-tokens .tok")].find((r) => r.innerText.includes("Test phone")).querySelector("[data-revoke]").click()`);
@@ -1161,7 +1407,9 @@ try {
     `;
     await new Promise((resolve, reject) => {
       const p = spawn(join(SERVER, "../../node_modules/.bin/tsx"), ["--eval", extra], {
-        cwd: SERVER, stdio: "inherit", env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_ITEMS: JSON.stringify(demo) },
+        cwd: SERVER,
+        stdio: "inherit",
+        env: { ...process.env, DEMO_DB: join(home, "driftnet.db"), DEMO_ITEMS: JSON.stringify(demo) },
       });
       p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("paging seeding failed"))));
     });
@@ -1181,7 +1429,7 @@ try {
     const first = await evaluate(s, `document.querySelector(".swipe").dataset.id`);
     await evaluate(s, `document.querySelector("#page-more [data-page-more]").click()`);
     await waitFor(s, `document.querySelectorAll(".swipe").length === ${Math.min(120, total)}`, "the next page is appended");
-    assert.ok((await evaluate(s, `document.querySelectorAll(".swipe")[60] !== undefined`)), "card 61 is there");
+    assert.ok(await evaluate(s, `document.querySelectorAll(".swipe")[60] !== undefined`), "card 61 is there");
     assert.equal(await evaluate(s, `document.querySelector(".swipe").dataset.mark`), "kept", "page 1 was not rebuilt");
     assert.equal(await evaluate(s, `document.querySelector(".swipe").dataset.id`), first);
     assert.equal(await evaluate(s, `new Set([...document.querySelectorAll(".swipe")].map((e) => e.dataset.id)).size`), Math.min(120, total), "no card twice");

@@ -24,8 +24,7 @@ import { shareBase, token } from "./access.ts";
  * by ticking a box before it can be approved at all.
  */
 
-export const oauthEnabled = (env: NodeJS.ProcessEnv): boolean =>
-  env.DRIFTNET_OAUTH === "1" && !!token(env);
+export const oauthEnabled = (env: NodeJS.ProcessEnv): boolean => env.DRIFTNET_OAUTH === "1" && !!token(env);
 
 /**
  * Public origin advertised in OAuth metadata (falls back to the request origin). `asked`: the
@@ -101,12 +100,19 @@ export function isValidRedirectUri(raw: string): boolean {
 /** A callback on a known connector host, a loopback app on this machine, or a host the owner listed. */
 export function isTrustedRedirect(raw: string, env: NodeJS.ProcessEnv = process.env): boolean {
   let u: URL;
-  try { u = new URL(raw); } catch { return false; }
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
   const host = u.hostname.toLowerCase();
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(host);
   if (u.protocol !== "https:") return false;
   if (TRUSTED_REDIRECT_PREFIXES.some((p) => u.href.startsWith(p) && u.href.length > p.length && !u.username && !u.password && !u.port)) return true;
-  const extra = (env.DRIFTNET_OAUTH_REDIRECT_ALLOWLIST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const extra = (env.DRIFTNET_OAUTH_REDIRECT_ALLOWLIST ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
   return [...TRUSTED_REDIRECT_HOSTS, ...extra].some((h) => host === h || host.endsWith(`.${h}`));
 }
 
@@ -119,8 +125,7 @@ export function verifyPkceS256(verifier: string, challenge: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /** Oldest first out, so a flood cannot grow memory without bound. */
 function pruneMap<K, V extends { expiresAt?: number }>(map: Map<K, V>, max: number, now: number): void {
@@ -199,9 +204,7 @@ export class OAuthState {
       }
       uris.push(u);
     }
-    const name = typeof obj.client_name === "string" && obj.client_name.trim()
-      ? obj.client_name.trim().slice(0, 80)
-      : "MCP client";
+    const name = typeof obj.client_name === "string" && obj.client_name.trim() ? obj.client_name.trim().slice(0, 80) : "MCP client";
     const client: RegisteredClient = {
       client_id: `dn_client_${randomBytes(16).toString("base64url")}`,
       client_name: name,
@@ -220,7 +223,11 @@ export class OAuthState {
     const cached = this.cimd.get(clientId);
     if (cached && cached.expiresAt > now) return cached.client;
     let u: URL;
-    try { u = new URL(clientId); } catch { return null; }
+    try {
+      u = new URL(clientId);
+    } catch {
+      return null;
+    }
     // The spec wants a path, no fragment, no credentials.
     if (u.pathname === "/" || u.hash || u.username || u.password || clientId.length > 500) return null;
     try {
@@ -276,18 +283,21 @@ export class OAuthState {
     const csrf = randomBytes(24).toString("base64url");
     pruneMap(this.pending, MAX_PENDING - 1, now);
     this.pending.set(csrf, {
-      csrf, clientId, clientName: client.client_name, redirectUri, codeChallenge: challenge,
-      state, trusted, origin, expiresAt: now + AUTH_TTL_MS,
+      csrf,
+      clientId,
+      clientName: client.client_name,
+      redirectUri,
+      codeChallenge: challenge,
+      state,
+      trusted,
+      origin,
+      expiresAt: now + AUTH_TTL_MS,
     });
     // Read is what is offered first; write is pre-selected only for a connector the owner can recognise.
     return { ok: true, html: renderConsentHtml(client.client_name, redirectUri, csrf, trusted && wantsWrite ? "write" : "read", trusted, signedInAs) };
   }
 
-  approveAuthorize(
-    form: URLSearchParams,
-    passwordOk: boolean,
-    now = Date.now(),
-  ): { ok: true; redirect: string } | { ok: false; status: number; error: string } {
+  approveAuthorize(form: URLSearchParams, passwordOk: boolean, now = Date.now()): { ok: true; redirect: string } | { ok: false; status: number; error: string } {
     const csrf = form.get("csrf") ?? "";
     const p = this.pending.get(csrf);
     if (!p || p.expiresAt <= now) {
@@ -314,8 +324,13 @@ export class OAuthState {
     const code = randomBytes(32).toString("base64url");
     pruneMap(this.codes, MAX_PENDING - 1, now);
     this.codes.set(code, {
-      code, clientId: p.clientId, clientName: p.clientName, redirectUri: p.redirectUri,
-      codeChallenge: p.codeChallenge, scope: chosen, expiresAt: now + CODE_TTL_MS,
+      code,
+      clientId: p.clientId,
+      clientName: p.clientName,
+      redirectUri: p.redirectUri,
+      codeChallenge: p.codeChallenge,
+      scope: chosen,
+      expiresAt: now + CODE_TTL_MS,
     });
     return { ok: true, redirect: back((u) => u.searchParams.set("code", code)) };
   }
@@ -411,11 +426,13 @@ function renderConsentHtml(clientName: string, redirectUri: string, csrf: string
         <option value="write"${defaultScope === "write" ? " selected" : ""}>Read &amp; write (save, file, note, vote)</option>
       </select>
     </label>
-    ${signedInAs
-      ? `<p>Signed in as <strong>${esc(signedInAs)}</strong>.</p>`
-      : `<label>Admin password (DRIFTNET_TOKEN)
+    ${
+      signedInAs
+        ? `<p>Signed in as <strong>${esc(signedInAs)}</strong>.</p>`
+        : `<label>Admin password (DRIFTNET_TOKEN)
       <input type="password" name="password" required autocomplete="current-password" autofocus>
-    </label>`}
+    </label>`
+    }
     <div class="row">
       <button type="submit" name="action" value="deny" formnovalidate>Deny</button>
       <button type="submit" name="action" value="approve" class="primary">Approve</button>

@@ -30,7 +30,10 @@ const SHOTS = process.env.SCREENSHOTS;
 const ZH = process.env.SHOT_LANG === "zh-TW";
 const SUMMARY = ZH
   ? { oneLiner: "以 pi 為核心、會依你的習慣調整的輕量 agentic IDE", highlights: ["每個任務一個 git worktree 工作區", "活規格（SPEC.md）讓 agent 記得專案意圖", "內建終端機、diff 檢視與 PR 流程"] }
-  : { oneLiner: "A lightweight agentic IDE built around pi", highlights: ["A git-worktree workspace per task", "Living specs (SPEC.md) the agent keeps up to date", "Terminals, diffs and the PR flow built in"] };
+  : {
+      oneLiner: "A lightweight agentic IDE built around pi",
+      highlights: ["A git-worktree workspace per task", "Living specs (SPEC.md) the agent keeps up to date", "Terminals, diffs and the PR flow built in"],
+    };
 
 // ── A fake driftnet: records what the extension sends ───────────────────────
 const received = [];
@@ -42,10 +45,21 @@ const api = createServer(async (req, res) => {
   if (req.url === "/api/ui") return res.end(JSON.stringify({ locale: "en", categories: { "coding-agent": { en: "Coding agents", "zh-TW": "AI 寫程式" } } }));
   if (req.url === "/api/ingest" && req.method === "POST") {
     received.push({ auth: req.headers.authorization, body: JSON.parse(raw) });
-    return res.end(JSON.stringify([{ cached: false, item: {
-      id: 42, title: "ThinkRail", category: "coding-agent", worth: "must-see", url: "https://github.com/jetbrains/thinkrail",
-      summary: { name: "ThinkRail", ...SUMMARY },
-    } }]));
+    return res.end(
+      JSON.stringify([
+        {
+          cached: false,
+          item: {
+            id: 42,
+            title: "ThinkRail",
+            category: "coding-agent",
+            worth: "must-see",
+            url: "https://github.com/jetbrains/thinkrail",
+            summary: { name: "ThinkRail", ...SUMMARY },
+          },
+        },
+      ]),
+    );
   }
   res.statusCode = 404;
   res.end("{}");
@@ -99,13 +113,22 @@ const fixturePort = await listen(fixtures);
 
 // ── Chrome with the extension ───────────────────────────────────────────────
 const profile = mkdtempSync(join(tmpdir(), "driftnet-e2e-"));
-const chrome = spawn(CHROME, [
-  "--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--lang=en-US",
-  `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`,
-  // macOS takes the UI language from AppleLanguages, not --lang. Chrome also reads
-  // the "(en)" as the start page, so it must be the only positional argument.
-  ...(process.platform === "darwin" ? ["-AppleLanguages", ZH ? "(zh-TW)" : "(en)"] : ["about:blank"]),
-], { stdio: ["ignore", "ignore", "pipe"] });
+const chrome = spawn(
+  CHROME,
+  [
+    "--headless=new",
+    `--user-data-dir=${profile}`,
+    "--remote-debugging-port=0",
+    "--no-first-run",
+    "--lang=en-US",
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    // macOS takes the UI language from AppleLanguages, not --lang. Chrome also reads
+    // the "(en)" as the start page, so it must be the only positional argument.
+    ...(process.platform === "darwin" ? ["-AppleLanguages", ZH ? "(zh-TW)" : "(en)"] : ["about:blank"]),
+  ],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
 const wsUrl = await new Promise((resolve, reject) => {
   let err = "";
   chrome.stderr.on("data", (d) => {
@@ -171,8 +194,16 @@ try {
   let extId;
   for (let i = 0; i < 50 && !extId; i++) {
     const { targetInfos } = await cdp("Target.getTargets");
-    // Ours is the one whose worker is background.js (Chrome has built-in component extensions too).
-    extId = targetInfos.find((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url))?.url.split("/")[2];
+    // Chrome's built-in component extensions have a background.js worker too: ours is the one that ships collect.js.
+    for (const t of targetInfos.filter((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url))) {
+      const { sessionId } = await cdp("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+      const ours = await evaluate(sessionId, `fetch(chrome.runtime.getURL("collect.js")).then((r) => r.ok, () => false)`).catch(() => false);
+      await cdp("Target.detachFromTarget", { sessionId }).catch(() => {});
+      if (ours) {
+        extId = t.url.split("/")[2];
+        break;
+      }
+    }
     if (!extId) await sleep(200);
   }
   assert.ok(extId, "extension did not load");
@@ -181,10 +212,13 @@ try {
   // 1. Settings page: point it at the fake server and test the connection.
   const options = await open(`chrome-extension://${extId}/options.html`);
   await waitFor(options, `document.getElementById("save").textContent`, "options page");
-  await evaluate(options, `
+  await evaluate(
+    options,
+    `
     document.getElementById("serverUrl").value = "http://127.0.0.1:${apiPort}";
     document.getElementById("token").value = "secret-token";
-    document.getElementById("save").click();`);
+    document.getElementById("save").click();`,
+  );
   const saved = await waitFor(options, `document.getElementById("result").textContent`, "settings result");
   assert.match(saved, /7 (items|則)/); // the UI follows the browser language: en or zh-TW
   console.log("✓ settings saved and tested:", saved);
@@ -195,7 +229,12 @@ try {
   await sleep(500);
   const tabId = await evaluate(options, `chrome.tabs.query({ url: "http://127.0.0.1:${pagePort}/*" }).then((t) => t[0].id)`);
   const popup = await open(`chrome-extension://${extId}/popup.html?tab=${tabId}`);
-  const status = await waitFor(popup, `(() => { const s = document.getElementById("status"); return /Saved|Could not|Already|已收錄|傳送失敗|之前收錄/.test(s.textContent) && s.textContent; })()`, "popup result", 20000);
+  const status = await waitFor(
+    popup,
+    `(() => { const s = document.getElementById("status"); return /Saved|Could not|Already|已收錄|傳送失敗|之前收錄/.test(s.textContent) && s.textContent; })()`,
+    "popup result",
+    20000,
+  );
   assert.match(status, /^(Saved|已收錄)$/);
 
   // 3. What the server received.
@@ -229,11 +268,14 @@ try {
     await sleep(400);
     const id = await evaluate(options, `chrome.tabs.query({ url: "http://127.0.0.1:${fixturePort}/${name}.html" }).then((t) => t[0].id)`);
     void tab;
-    return evaluate(options, `(async () => {
+    return evaluate(
+      options,
+      `(async () => {
       const { collectPage } = await import(chrome.runtime.getURL("collect.js"));
       const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: ${id} }, func: collectPage, args: [null, ${JSON.stringify(site)}] });
       return result;
-    })()`);
+    })()`,
+    );
   };
 
   const th = await capture("threads", "threads");
@@ -279,7 +321,12 @@ try {
   // 6. driftnet not running: a plain message with a link to the quick start, not "Failed to fetch".
   await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:9" }).then(() => 1)`);
   const popup3 = await open(`chrome-extension://${extId}/popup.html?tab=${tabId}`);
-  const down = await waitFor(popup3, `(() => { const s = document.getElementById("status"); return /Can't reach driftnet|連不到/.test(s.textContent) && s.textContent; })()`, "unreachable message", 20000);
+  const down = await waitFor(
+    popup3,
+    `(() => { const s = document.getElementById("status"); return /Can't reach driftnet|連不到/.test(s.textContent) && s.textContent; })()`,
+    "unreachable message",
+    20000,
+  );
   assert.doesNotMatch(down, /Failed to fetch/);
   assert.match(await evaluate(popup3, `document.querySelector("#status a").href`), /README(\.zh-TW)?\.md#-/);
   console.log("✓ driftnet not running reported:", down);

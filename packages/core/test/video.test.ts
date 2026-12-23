@@ -4,9 +4,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import {
-  SECTIONS_CAP, THIN_TOKENS, TIMEOUTS, YTDLP_STALE_DAYS, assertPublicVideoUrl, checkYtdlp, composeSections, dedupeLines, defaultSpawn, enrichFromVideo,
-  isThin, isVideoUrl, parseSubtitles, pickSubtitleTrack, resetVideoCaches, scrubbedEnv, videoTitle, videoTools, wantsVideo, ytdlpAdvice, ytdlpAgeDays,
-  type RunOptions, type RunResult, type SpawnFn, type VideoTools,
+  SECTIONS_CAP,
+  THIN_TOKENS,
+  TIMEOUTS,
+  YTDLP_STALE_DAYS,
+  assertPublicVideoUrl,
+  checkYtdlp,
+  composeSections,
+  dedupeLines,
+  defaultSpawn,
+  enrichFromVideo,
+  isThin,
+  isVideoUrl,
+  parseSubtitles,
+  pickSubtitleTrack,
+  resetVideoCaches,
+  scrubbedEnv,
+  videoTitle,
+  videoTools,
+  wantsVideo,
+  ytdlpAdvice,
+  ytdlpAgeDays,
+  type RunOptions,
+  type RunResult,
+  type SpawnFn,
+  type VideoTools,
 } from "../src/extractors/video.ts";
 import type { Digest } from "../src/types.ts";
 
@@ -17,9 +39,17 @@ const REEL = "https://instagram.com/reel/Cabc123/";
 const digest = (over: Partial<Digest> = {}): Digest => ({ url: REEL, kind: "post", title: "instagram.com", text: "", outlinks: [], meta: {}, ...over });
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 
-interface Call { bin: string; args: string[]; opts: RunOptions }
+interface Call {
+  bin: string;
+  args: string[];
+  opts: RunOptions;
+}
 interface Script {
-  captions?: string; info?: Record<string, unknown>; video?: boolean; ocr?: string[]; speech?: string;
+  captions?: string;
+  info?: Record<string, unknown>;
+  video?: boolean;
+  ocr?: string[];
+  speech?: string;
   /** Step name whose call never finishes in time. */
   timeoutOn?: "captions" | "download" | "frames" | "ocr" | "speech";
   /** yt-dlp answers "Unsupported URL" (a photo post): not a video. */
@@ -85,20 +115,39 @@ function fake(script: Script): { spawn: SpawnFn; calls: Call[] } {
 const run = (d: Digest, script: Script, extra: { tools?: VideoTools; env?: NodeJS.ProcessEnv } = {}) => {
   const f = fake(script);
   const tmpRoot = mkdtempSync(join(tmpdir(), "dn-video-test-"));
-  return enrichFromVideo(d, { tools: extra.tools ?? TOOLS, spawn: f.spawn, tmpRoot, resolveHost: publicHost, env: extra.env ?? {} })
-    .then((r) => ({ ...r, calls: f.calls, tmpRoot }));
+  return enrichFromVideo(d, { tools: extra.tools ?? TOOLS, spawn: f.spawn, tmpRoot, resolveHost: publicHost, env: extra.env ?? {} }).then((r) => ({ ...r, calls: f.calls, tmpRoot }));
 };
 
 beforeEach(() => resetVideoCaches());
 
 test("which links count as video: known hosts and shapes only", () => {
   for (const u of [
-    "https://youtube.com/shorts/abc123XYZ_-", "https://youtube.com/watch?v=abcdefghijk", "https://instagram.com/reel/C1/", "https://www.instagram.com/p/C1/",
-    "https://facebook.com/reel/123", "https://facebook.com/watch?v=1", "https://facebook.com/share/v/AbC/", "https://fb.watch/xyz/",
-    "https://threads.net/@a/post/C1", "https://tiktok.com/@a/video/123", "https://vm.tiktok.com/ZM1/", "https://x.com/a/status/123",
-    "https://douyin.com/video/123", "https://xiaohongshu.com/explore/abc", "https://xhslink.com/a/b",
-  ]) assert.equal(isVideoUrl(u), true, u);
-  for (const u of ["https://example.com/reel/1", "https://github.com/a/b", "https://instagram.com/someone/", "https://x.com/someone", "https://youtube.com/@channel", "ftp://tiktok.com/@a/video/1", "not a url"]) {
+    "https://youtube.com/shorts/abc123XYZ_-",
+    "https://youtube.com/watch?v=abcdefghijk",
+    "https://instagram.com/reel/C1/",
+    "https://www.instagram.com/p/C1/",
+    "https://facebook.com/reel/123",
+    "https://facebook.com/watch?v=1",
+    "https://facebook.com/share/v/AbC/",
+    "https://fb.watch/xyz/",
+    "https://threads.net/@a/post/C1",
+    "https://tiktok.com/@a/video/123",
+    "https://vm.tiktok.com/ZM1/",
+    "https://x.com/a/status/123",
+    "https://douyin.com/video/123",
+    "https://xiaohongshu.com/explore/abc",
+    "https://xhslink.com/a/b",
+  ])
+    assert.equal(isVideoUrl(u), true, u);
+  for (const u of [
+    "https://example.com/reel/1",
+    "https://github.com/a/b",
+    "https://instagram.com/someone/",
+    "https://x.com/someone",
+    "https://youtube.com/@channel",
+    "ftp://tiktok.com/@a/video/1",
+    "not a url",
+  ]) {
     assert.equal(isVideoUrl(u), false, u);
   }
 });
@@ -134,22 +183,22 @@ test("tools: found on PATH, overridable, none when off", () => {
 });
 
 test("subtitle parsing drops timing, tags and scrolling repeats", () => {
-  const vtt = "WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000 align:start\nHello <c.color>there</c>\n\n00:00:02.000 --> 00:00:04.000\nHello there\nthis is Cursor\n\n00:00:04.000 --> 00:00:05.000\nthis is Cursor\n";
+  const vtt =
+    "WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000 align:start\nHello <c.color>there</c>\n\n00:00:02.000 --> 00:00:04.000\nHello there\nthis is Cursor\n\n00:00:04.000 --> 00:00:05.000\nthis is Cursor\n";
   assert.equal(parseSubtitles(vtt), "Hello there this is Cursor");
 });
 
 test("OCR dedupe: repeated, partial and junk lines go; the fuller read stays", () => {
-  const out = dedupeLines([
-    "Install with npm\n~~ // ::\nTRY IT FREE\n",
-    "install with npm\nTRY IT FREE\nTry it fr\n",
-    "Install with npm i -g cursor-agent\n\nok\n",
-    "你好 世界工具\n",
-  ]);
+  const out = dedupeLines(["Install with npm\n~~ // ::\nTRY IT FREE\n", "install with npm\nTRY IT FREE\nTry it fr\n", "Install with npm i -g cursor-agent\n\nok\n", "你好 世界工具\n"]);
   assert.deepEqual(out, ["Install with npm i -g cursor-agent", "TRY IT FREE", "你好 世界工具"]);
 });
 
 test("sections are labelled and the whole stays within the cap", () => {
-  const text = composeSections([{ label: "captions", text: "a".repeat(5000) }, { label: "on-screen text", text: "b".repeat(5000) }, { label: "speech", text: "c" }]);
+  const text = composeSections([
+    { label: "captions", text: "a".repeat(5000) },
+    { label: "on-screen text", text: "b".repeat(5000) },
+    { label: "speech", text: "c" },
+  ]);
   assert.ok(text.length <= SECTIONS_CAP, String(text.length));
   assert.ok(text.startsWith("[captions]\n"));
   assert.ok(text.includes("[on-screen text]\n"));
@@ -162,7 +211,11 @@ test("captions are enough: no download, no OCR, no whisper", async () => {
   assert.match(r.digest.text, /^\[captions\]\nword0 /);
   assert.deepEqual(r.flags, ["video-read", "video-captions"]);
   assert.equal(r.digest.title, "Cursor agent demo", "an untitled page takes the video's title");
-  assert.deepEqual(r.calls.map((c) => c.bin), ["/t/yt-dlp", "/t/yt-dlp"], "info, then the one subtitle track");
+  assert.deepEqual(
+    r.calls.map((c) => c.bin),
+    ["/t/yt-dlp", "/t/yt-dlp"],
+    "info, then the one subtitle track",
+  );
   const subs = r.calls[1]!.args;
   assert.ok(subs.includes("--load-info-json") && subs.includes("--write-subs") && !subs.includes("--write-auto-subs"), "a track written by a person is fetched as such");
   assert.equal(subs[subs.indexOf("--sub-langs") + 1], "en", "one language, never a list");
@@ -200,28 +253,48 @@ test("a YouTube page that is not thin still gets its captions, and nothing more"
   assert.equal(wantsVideo(yt, {}), true);
   const r = await run(yt, { info: { title: "A talk" }, captions: `WEBVTT\n\n00:00:00.000 --> 00:00:09.000\nwhat the speaker actually says\n`, video: true, ocr: ["never"] });
   assert.deepEqual(r.flags, ["video-read", "video-captions"]);
-  assert.deepEqual(r.calls.map((c) => c.bin), ["/t/yt-dlp", "/t/yt-dlp"], "no download for a page that already says plenty");
+  assert.deepEqual(
+    r.calls.map((c) => c.bin),
+    ["/t/yt-dlp", "/t/yt-dlp"],
+    "no download for a page that already says plenty",
+  );
   assert.equal(r.digest.title, "A talk");
 });
 
 test("thin captions: OCR runs, then speech; steps and sections recorded in order", async () => {
   const r = await run(digest(), {
-    info: { title: "x", description: "" }, captions: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nhi\n", video: true,
-    ocr: ["Cursor", "Cursor\nnpm i -g cursor-agent"], speech: "This tool is called Cursor agent and it edits your repo from the terminal.",
+    info: { title: "x", description: "" },
+    captions: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nhi\n",
+    video: true,
+    ocr: ["Cursor", "Cursor\nnpm i -g cursor-agent"],
+    speech: "This tool is called Cursor agent and it edits your repo from the terminal.",
   });
   assert.deepEqual(r.flags, ["video-read", "video-captions", "video-ocr", "video-speech"]);
   const parts = r.digest.text.split(/\n\n(?=\[)/);
-  assert.deepEqual(parts.map((p) => p.split("\n")[0]), ["[captions]", "[on-screen text]", "[speech]"]);
+  assert.deepEqual(
+    parts.map((p) => p.split("\n")[0]),
+    ["[captions]", "[on-screen text]", "[speech]"],
+  );
   assert.ok(r.digest.text.includes("npm i -g cursor-agent"));
 });
 
 test("DRIFTNET_VIDEO=captions: thin captions still stop after yt-dlp, no download, OCR or speech", async () => {
-  const r = await run(digest(), {
-    info: { title: "x", description: "" }, captions: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nhi\n", video: true,
-    ocr: ["Cursor"], speech: "This tool is called Cursor agent.",
-  }, { env: { DRIFTNET_VIDEO: "captions" } });
+  const r = await run(
+    digest(),
+    {
+      info: { title: "x", description: "" },
+      captions: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nhi\n",
+      video: true,
+      ocr: ["Cursor"],
+      speech: "This tool is called Cursor agent.",
+    },
+    { env: { DRIFTNET_VIDEO: "captions" } },
+  );
   assert.deepEqual(r.flags, ["video-read", "video-captions"]);
-  assert.deepEqual(r.calls.map((c) => c.bin), ["/t/yt-dlp", "/t/yt-dlp"]);
+  assert.deepEqual(
+    r.calls.map((c) => c.bin),
+    ["/t/yt-dlp", "/t/yt-dlp"],
+  );
 });
 
 test("plenty of on-screen text skips speech", async () => {
@@ -269,7 +342,10 @@ test("the temp dir is deleted after success, on a timeout, on a crash and when n
   }
   const tmpRoot = mkdtempSync(join(tmpdir(), "dn-video-test-"));
   const dirs: string[] = [];
-  const boom: SpawnFn = async (_b, _a, o) => { dirs.push(o.cwd); throw new Error("spawn exploded"); };
+  const boom: SpawnFn = async (_b, _a, o) => {
+    dirs.push(o.cwd);
+    throw new Error("spawn exploded");
+  };
   const r = await enrichFromVideo(digest(), { tools: TOOLS, spawn: boom, tmpRoot, resolveHost: publicHost, env: {} });
   assert.equal(r.digest.text, "");
   assert.deepEqual(r.flags, []);
@@ -318,8 +394,9 @@ test("one video job at a time, process-wide", async () => {
     return ok();
   };
   const tmpRoot = mkdtempSync(join(tmpdir(), "dn-video-test-"));
-  const results = await Promise.all([1, 2, 3, 4].map((i) =>
-    enrichFromVideo(digest({ url: `https://instagram.com/reel/C${i}/` }), { tools: { ytdlp: "/t/yt-dlp" }, spawn, tmpRoot, resolveHost: publicHost, env: {} })));
+  const results = await Promise.all(
+    [1, 2, 3, 4].map((i) => enrichFromVideo(digest({ url: `https://instagram.com/reel/C${i}/` }), { tools: { ytdlp: "/t/yt-dlp" }, spawn, tmpRoot, resolveHost: publicHost, env: {} })),
+  );
   assert.equal(peak, 1);
   assert.ok(results.every((r) => r.digest.text.includes("[description]")));
 });
@@ -394,7 +471,11 @@ test("an old yt-dlp is noticed once per binary and named when a video can't be r
   console.warn = (...a: unknown[]) => void warnings.push(a.join(" "));
   try {
     let versions = 0;
-    const spawn: SpawnFn = async (_bin, args) => { versions++; assert.deepEqual(args, ["--version"]); return ok("2026.03.17\n"); };
+    const spawn: SpawnFn = async (_bin, args) => {
+      versions++;
+      assert.deepEqual(args, ["--version"]);
+      return ok("2026.03.17\n");
+    };
     assert.equal(await checkYtdlp("/t/yt-dlp", spawn, {}), "2026.03.17");
     assert.equal(await checkYtdlp("/t/yt-dlp", spawn, {}), "2026.03.17");
     assert.equal(versions, 1, "once per binary");

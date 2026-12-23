@@ -5,6 +5,7 @@ import { setMediaSecret } from "@driftnet/core";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
+import { startBackupSweep } from "./backup.ts";
 import { Paddle } from "./billing.ts";
 import { startDigestSweep } from "./digests.ts";
 import { startReleaseSweep } from "./releases.ts";
@@ -23,6 +24,9 @@ import { logger } from "../logger.ts";
  *   DRIFTNET_CLOUD_MEDIA_SECRET  signs picture links for all catalogues; set it so links survive a restart
  *   DRIFTNET_CLOUD_MAX_OPEN    catalogues kept open at once (default 50)
  *   RESEND_API_KEY + DRIFTNET_CLOUD_MAIL_FROM  send sign-in links; without them they are printed
+ *
+ *   DRIFTNET_CLOUD_BACKUP_DIR  folder for snapshots of every database (off when unset); put it on other storage
+ *   DRIFTNET_CLOUD_BACKUP_HOURS / _KEEP  hours between snapshots (default 24) and how many to keep (default 7)
  *
  *   DRIFTNET_CLOUD_AI_DAILY    model calls a day for a new account (default 0: no AI until a plan sets it)
  *   DRIFTNET_CLOUD_MEDIA_MB    picture cache per account (default 100)
@@ -67,8 +71,14 @@ setMediaSecret(env.DRIFTNET_CLOUD_MEDIA_SECRET ?? randomBytes(32).toString("base
 const control = new ControlDb(join(dataDir, "control.db"));
 const hosted = { signOut: `${scheme}://${domain}/logout`, signIn: `${scheme}://${domain}/` };
 const pool = new TenantPool({
-  dataDir, platformEnv: env, maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50), signOutUrl: hosted.signOut, signInUrl: hosted.signIn,
-  aiGate: (userId) => () => { if (!control.useAi(userId)) throw new Error("this account's AI allowance for today is used up"); },
+  dataDir,
+  platformEnv: env,
+  maxOpen: Number(env.DRIFTNET_CLOUD_MAX_OPEN ?? 50),
+  signOutUrl: hosted.signOut,
+  signInUrl: hosted.signIn,
+  aiGate: (userId) => () => {
+    if (!control.useAi(userId)) throw new Error("this account's AI allowance for today is used up");
+  },
 });
 const shell = createShell(dataDir, env, hosted);
 const mailer = env.RESEND_API_KEY && env.DRIFTNET_CLOUD_MAIL_FROM ? resendMailer(env.RESEND_API_KEY, env.DRIFTNET_CLOUD_MAIL_FROM) : consoleMailer;
@@ -94,8 +104,26 @@ const billing = paddleSet.length
       proAiDaily,
     }
   : undefined;
-const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) }) : undefined;
-const server = createServer(createFront({ control, pool, mailer, domain, scheme, shell, env, telegram, social, billing, onSignUp: (u) => { if (aiDaily > 0) control.setAiDaily(u.id, aiDaily); } }));
+const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN
+  ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) })
+  : undefined;
+const server = createServer(
+  createFront({
+    control,
+    pool,
+    mailer,
+    domain,
+    scheme,
+    shell,
+    env,
+    telegram,
+    social,
+    billing,
+    onSignUp: (u) => {
+      if (aiDaily > 0) control.setAiDaily(u.id, aiDaily);
+    },
+  }),
+);
 // A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;
@@ -103,6 +131,18 @@ const PORT = Number(env.PORT ?? 8790);
 const HOST = env.DRIFTNET_CLOUD_HOST ?? "127.0.0.1";
 const stopDigests = startDigestSweep(control, pool, tenantUrl);
 const stopReleases = startReleaseSweep(control, pool, tenantUrl);
-const stop = () => { stopDigests(); stopReleases(); telegram?.stop(); pool.closeAll(); control.close(); process.exit(0); };
+// Snapshots of every database; see cloud/backup.ts for what they do and do not protect against.
+const backupDir = env.DRIFTNET_CLOUD_BACKUP_DIR;
+if (!backupDir) console.warn("⚠️  DRIFTNET_CLOUD_BACKUP_DIR is not set: no snapshots of accounts and catalogues are being taken");
+const stopBackups = backupDir ? startBackupSweep({ dataDir, backupDir, everyHours: Number(env.DRIFTNET_CLOUD_BACKUP_HOURS ?? 24), keep: Number(env.DRIFTNET_CLOUD_BACKUP_KEEP ?? 7) }) : () => {};
+const stop = () => {
+  stopBackups();
+  stopDigests();
+  stopReleases();
+  telegram?.stop();
+  pool.closeAll();
+  control.close();
+  process.exit(0);
+};
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 server.listen(PORT, HOST, () => console.log(`driftnet cloud on http://${HOST}:${PORT} for ${scheme}://${domain}`));

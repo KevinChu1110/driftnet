@@ -44,7 +44,10 @@ test("the password makes a code; the code becomes a working device token once", 
   assert.equal(dev.name, "📱 Kevin's phone");
   assert.equal(dev.scope, "write");
   assert.match(dev.token, /^dn_/);
-  assert.ok(store.listAgentTokens().some((t) => t.id === dev.id && t.name === dev.name), "listed like any token");
+  assert.ok(
+    store.listAgentTokens().some((t) => t.id === dev.id && t.name === dev.name),
+    "listed like any token",
+  );
 
   // It authenticates as a write agent: admin for the page, not the password.
   const asDevice = req({ auth: dev.token });

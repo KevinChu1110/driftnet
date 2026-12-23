@@ -77,7 +77,15 @@ export function createHandler(opts: AppOptions): RequestHandler {
   const { dn, env } = opts;
   const port = opts.port ?? Number(env.PORT ?? 8787);
   // Signs picture paths so <img> works on a private catalogue (see publicMedia).
-  if (!opts.hosted) setMediaSecret(dn.store.getState("media_secret") ?? (() => { const s = randomBytes(32).toString("base64url"); dn.store.setState("media_secret", s); return s; })());
+  if (!opts.hosted)
+    setMediaSecret(
+      dn.store.getState("media_secret") ??
+        (() => {
+          const s = randomBytes(32).toString("base64url");
+          dn.store.setState("media_secret", s);
+          return s;
+        })(),
+    );
 
   /**
    * Writes. Never for another website's page: with no password set everyone is
@@ -112,7 +120,11 @@ export function createHandler(opts: AppOptions): RequestHandler {
     return !!m && cardSigOk(dn.store, Number(m[1]), sig);
   }
   const readOk = (req: IncomingMessage, path: string, url: URL) =>
-    canRead(req, env, dn.store) || isTrustedLocal(req, env) || signedMedia(path, url.searchParams.get("s")) || signedPack(path, url.searchParams.get("s")) || signedCard(path, url.searchParams.get("s"));
+    canRead(req, env, dn.store) ||
+    isTrustedLocal(req, env) ||
+    signedMedia(path, url.searchParams.get("s")) ||
+    signedPack(path, url.searchParams.get("s")) ||
+    signedCard(path, url.searchParams.get("s"));
 
   /**
    * Guessing passwords: after 20 refused attempts that carried a password or key,
@@ -120,13 +132,19 @@ export function createHandler(opts: AppOptions): RequestHandler {
    */
   const misses = new Map<string, { n: number; since: number }>();
   const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || /[?&]key=/.test(req.url ?? ""));
-  const guessKey = (req: IncomingMessage) => { const label = markOf(req)?.label; return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env); };
+  const guessKey = (req: IncomingMessage) => {
+    const label = markOf(req)?.label;
+    return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env);
+  };
   const throttled = (req: IncomingMessage): boolean => {
     if (markOf(req)?.owner) return false;
     const key = guessKey(req);
     const m = misses.get(key);
     if (!m) return false;
-    if (Date.now() - m.since > 15 * 60_000) { misses.delete(key); return false; }
+    if (Date.now() - m.since > 15 * 60_000) {
+      misses.delete(key);
+      return false;
+    }
     return m.n >= 20;
   };
   const miss = (req: IncomingMessage) => {
@@ -139,7 +157,10 @@ export function createHandler(opts: AppOptions): RequestHandler {
       const now = Date.now();
       for (const [k, v] of misses) if (now - v.since > 15 * 60_000) misses.delete(k);
       // Still too many live addresses: drop the oldest, so a flood can't grow memory without bound.
-      for (const k of misses.keys()) { if (misses.size <= 10_000) break; misses.delete(k); }
+      for (const k of misses.keys()) {
+        if (misses.size <= 10_000) break;
+        misses.delete(k);
+      }
     }
   };
 
@@ -152,7 +173,9 @@ export function createHandler(opts: AppOptions): RequestHandler {
   }
 
   const app: App = {
-    dn, env, port,
+    dn,
+    env,
+    port,
     hosted: opts.hosted,
     settings: opts.settings ?? new Settings(env, new Set(Object.keys(env).filter((k) => env[k] !== undefined))),
     tunnel: opts.tunnel ?? new Tunnel(port),
@@ -177,7 +200,10 @@ export function createHandler(opts: AppOptions): RequestHandler {
       "/locales/ko.js": [asset("locales/ko.js", env), "text/javascript; charset=utf-8"],
       "/locales/es.js": [asset("locales/es.js", env), "text/javascript; charset=utf-8"],
     },
-    authorized, settingsShape, throttled, miss,
+    authorized,
+    settingsShape,
+    throttled,
+    miss,
   };
 
   return async (req, res) => {
@@ -197,7 +223,10 @@ export function createHandler(opts: AppOptions): RequestHandler {
       for (const r of routes) {
         if (!methodMatches(r, method)) continue;
         m = typeof r.pattern === "string" ? (r.pattern === path ? ([path] as RegExpExecArray) : null) : r.pattern.exec(path);
-        if (m) { route = r; break; }
+        if (m) {
+          route = r;
+          break;
+        }
       }
       // A signed chat webhook arrives under whatever address its platform was given; its signature is the guard.
       const signedWebhook = route?.access === "public" && path.startsWith("/webhooks/");
@@ -218,7 +247,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
       if (route?.access !== "public" && (method === "GET" || route?.access === "read") && !readOk(req, path, url)) return send(res, 401, { error: "unauthorized" });
       if (!route) return send(res, 404, { error: "not found" });
       if (route.access === "write" && !authorized(req)) return send(res, 401, { error: route.denied ?? "unauthorized" });
-      if (route.access === "password" && !passwordOk(req)) return send(res, 403, { error: token(env) ? "unauthorized" : route.noPasswordHint ?? "unauthorized" });
+      if (route.access === "password" && !passwordOk(req)) return send(res, 403, { error: token(env) ? "unauthorized" : (route.noPasswordHint ?? "unauthorized") });
       await run();
     } catch (err) {
       if (err instanceof BadRequest) {

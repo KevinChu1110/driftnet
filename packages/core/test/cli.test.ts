@@ -68,8 +68,7 @@ test("claude-cli errors (usage limit, auth) are not retryable", async () => {
 });
 
 test("gemini-cli locks tools down, sends its own system prompt and parses noisy output", async () => {
-  const noisy = 'Ripgrep is not available. Falling back to GrepTool.\n' +
-    JSON.stringify({ session_id: "x", response: '```json\n{"name": "paperclip"}\n```', stats: {} }, null, 2);
+  const noisy = "Ripgrep is not available. Falling back to GrepTool.\n" + JSON.stringify({ session_id: "x", response: '```json\n{"name": "paperclip"}\n```', stats: {} }, null, 2);
   const cli = fakeCli("gemini", noisy);
   const out = await new CliProvider({ kind: "gemini", bin: cli.bin, model: "gemini-3.5-flash-lite" }).complete(req);
   assert.deepEqual(out, { name: "paperclip" });
@@ -93,11 +92,14 @@ test("gemini-cli: an empty reply is retryable, a missing binary is not", async (
 
 test("calls are serialised by default", async () => {
   const bin = join(dir, "slow");
-  writeFileSync(bin, `#!/usr/bin/env node
+  writeFileSync(
+    bin,
+    `#!/usr/bin/env node
 const fs = require("fs"); const log = ${JSON.stringify(join(dir, "slow.log"))};
 fs.appendFileSync(log, "start\\n");
 setTimeout(() => { fs.appendFileSync(log, "end\\n"); process.stdout.write(JSON.stringify({ is_error: false, structured_output: { name: "x" } })); }, 150);
-`);
+`,
+  );
   chmodSync(bin, 0o755);
   const p = new CliProvider({ kind: "claude", bin });
   await Promise.all([p.complete(req), p.complete(req)]);

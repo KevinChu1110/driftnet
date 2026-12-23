@@ -93,7 +93,13 @@ test("code exchange: PKCE, single use, short-lived token with a rotating refresh
   assert.ok(start.ok);
   const ap = o.approveAuthorize(new URLSearchParams({ csrf: csrfOf(start.html), action: "approve", scope: "write" }), true);
   assert.ok(ap.ok);
-  const ok = o.exchangeCode(store, { grant_type: "authorization_code", code: new URL(ap.redirect).searchParams.get("code")!, client_id: reg2.client.client_id, redirect_uri: redirect, code_verifier: verifier });
+  const ok = o.exchangeCode(store, {
+    grant_type: "authorization_code",
+    code: new URL(ap.redirect).searchParams.get("code")!,
+    client_id: reg2.client.client_id,
+    redirect_uri: redirect,
+    code_verifier: verifier,
+  });
   assert.ok(ok.ok);
   assert.equal(ok.body.expires_in, 3600);
   assert.ok(store.findAgentToken(hashToken(ok.body.access_token)), "the access token works now");
@@ -127,7 +133,10 @@ test("a client ID metadata document is fetched, checked against its own URL, and
   const id = "https://app.example/client.json";
   const doc = { client_id: id, client_name: "Some App", redirect_uris: ["https://app.example/cb"] };
   let calls = 0;
-  const o = new OAuthState(async () => { calls++; return new Response(JSON.stringify(doc)); });
+  const o = new OAuthState(async () => {
+    calls++;
+    return new Response(JSON.stringify(doc));
+  });
   const start = await o.startAuthorize(store, authorizeUrl(id, "https://app.example/cb"), ORIGIN, {});
   assert.ok(start.ok);
   assert.match(start.html, /Some App/);
@@ -137,7 +146,9 @@ test("a client ID metadata document is fetched, checked against its own URL, and
 
   const liar = new OAuthState(async () => new Response(JSON.stringify({ ...doc, client_id: "https://other.example/c.json" })));
   assert.equal((await liar.startAuthorize(store, authorizeUrl(id, "https://app.example/cb"), ORIGIN, {})).ok, false);
-  const down = new OAuthState(async () => { throw new Error("blocked"); });
+  const down = new OAuthState(async () => {
+    throw new Error("blocked");
+  });
   assert.equal((await down.startAuthorize(store, authorizeUrl(id, "https://app.example/cb"), ORIGIN, {})).ok, false);
 });
 

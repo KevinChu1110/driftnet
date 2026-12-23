@@ -7,16 +7,16 @@
 const SHELLS = "sh|bash|zsh|fish|dash|ksh|csh|python[0-9.]*|perl|ruby|node|deno|bun|php|sudo|doas|su|iex|invoke-expression|powershell|pwsh|cmd|eval|xargs|source";
 
 const DANGEROUS: RegExp[] = [
-  new RegExp(`\\|\\s*(?:env\\s+\\S+=\\S+\\s+)?(?:${SHELLS})\\b`, "i"),            // … | sh
-  new RegExp(`\\b(?:${SHELLS})\\b[^|;&\\n]*<\\s*\\(`, "i"),                        // sh <(curl …)
-  /\b(?:curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^\n]*\|/i,         // a download piped anywhere
+  new RegExp(`\\|\\s*(?:env\\s+\\S+=\\S+\\s+)?(?:${SHELLS})\\b`, "i"), // … | sh
+  new RegExp(`\\b(?:${SHELLS})\\b[^|;&\\n]*<\\s*\\(`, "i"), // sh <(curl …)
+  /\b(?:curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b[^\n]*\|/i, // a download piped anywhere
   /\b(?:iex|invoke-expression)\b/i,
   /\bbase64\b[^\n]*(?:-d|--decode|-D)\b/i,
-  /\$\(|`/,                                                                         // command substitution
-  /;\s*\S/,                                                                         // a second command after ;
-  /\|\|\s*\S/,                                                                      // fallback chains
+  /\$\(|`/, // command substitution
+  /;\s*\S/, // a second command after ;
+  /\|\|\s*\S/, // fallback chains
   /(?:^|[\s;&|])(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|mkfs|dd\s+if=|chmod\s+-R\s+7|:\(\)\s*\{)/i,
-  /\bcurl\b[^\n]*(?:-o|--output)\b[^\n]*&&[^\n]*\b(?:chmod|sh|bash|\.\/)/i,         // download, then run
+  /\bcurl\b[^\n]*(?:-o|--output)\b[^\n]*&&[^\n]*\b(?:chmod|sh|bash|\.\/)/i, // download, then run
   />\s*\/(?:etc|dev|usr|bin)\b/,
 ];
 

@@ -69,12 +69,23 @@ export function socialProviders(env: NodeJS.ProcessEnv, endpoints: SocialEndpoin
       name: "Google",
       authorizeUrl: ({ state, verifier, redirectUri }) =>
         `${endpoints.googleAuthorize}?${new URLSearchParams({
-          client_id: g.id!, redirect_uri: redirectUri, response_type: "code", scope: "openid email",
-          state, code_challenge: challengeOf(verifier), code_challenge_method: "S256", prompt: "select_account",
+          client_id: g.id!,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          scope: "openid email",
+          state,
+          code_challenge: challengeOf(verifier),
+          code_challenge_method: "S256",
+          prompt: "select_account",
         })}`,
       async emailFor({ code, verifier, redirectUri }) {
         const tok = await postForm(endpoints.googleToken, {
-          code, client_id: g.id!, client_secret: g.secret!, redirect_uri: redirectUri, grant_type: "authorization_code", code_verifier: verifier,
+          code,
+          client_id: g.id!,
+          client_secret: g.secret!,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+          code_verifier: verifier,
         });
         if (typeof tok?.access_token !== "string") return null;
         const me = await getJson(endpoints.googleUserinfo, tok.access_token);
@@ -89,12 +100,21 @@ export function socialProviders(env: NodeJS.ProcessEnv, endpoints: SocialEndpoin
       name: "GitHub",
       authorizeUrl: ({ state, verifier, redirectUri }) =>
         `${endpoints.githubAuthorize}?${new URLSearchParams({
-          client_id: h.id!, redirect_uri: redirectUri, scope: "user:email", state,
-          code_challenge: challengeOf(verifier), code_challenge_method: "S256", allow_signup: "true",
+          client_id: h.id!,
+          redirect_uri: redirectUri,
+          scope: "user:email",
+          state,
+          code_challenge: challengeOf(verifier),
+          code_challenge_method: "S256",
+          allow_signup: "true",
         })}`,
       async emailFor({ code, verifier, redirectUri }) {
         const tok = await postForm(endpoints.githubToken, {
-          code, client_id: h.id!, client_secret: h.secret!, redirect_uri: redirectUri, code_verifier: verifier,
+          code,
+          client_id: h.id!,
+          client_secret: h.secret!,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
         });
         if (typeof tok?.access_token !== "string") return null;
         // The profile's public email may be unverified or someone else's: only the primary, verified one.

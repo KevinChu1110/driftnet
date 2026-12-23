@@ -41,8 +41,7 @@ export const videoMode = (env: NodeJS.ProcessEnv = process.env): VideoMode => {
 };
 
 /** DRIFTNET_VIDEO_FRAMES=vision: attach up to 8 frames to the summary request (opt-in; the model must accept images). */
-export const framesMode = (env: NodeJS.ProcessEnv = process.env): "off" | "vision" =>
-  env.DRIFTNET_VIDEO_FRAMES?.trim().toLowerCase() === "vision" ? "vision" : "off";
+export const framesMode = (env: NodeJS.ProcessEnv = process.env): "off" | "vision" => (env.DRIFTNET_VIDEO_FRAMES?.trim().toLowerCase() === "vision" ? "vision" : "off");
 
 // --- limits ------------------------------------------------------------------------------------
 
@@ -97,7 +96,11 @@ export function isVideoUrl(url: string): boolean {
 
 /** Hashtags, mentions and links carry no meaning for "is there anything to summarise?". */
 export function substance(text: string): string {
-  return text.replace(/https?:\/\/\S+/g, " ").replace(/[#@][\p{L}\p{N}_]+/gu, " ").replace(/\s+/g, " ").trim();
+  return text
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[#@][\p{L}\p{N}_]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export const isThin = (text: string): boolean => estimateTokens(substance(text)) < THIN_TOKENS;
@@ -203,7 +206,9 @@ export function videoTools(env: NodeJS.ProcessEnv = process.env): VideoTools {
 
 /** "yt-dlp, ffmpeg, tesseract" (or "none"), for a startup line. */
 export function describeVideoTools(tools: VideoTools): string {
-  const names = [tools.ytdlp && `yt-dlp${tools.jsRuntime ? ` (js: ${tools.jsRuntime.name})` : ""}`, tools.ffmpeg && "ffmpeg", tools.tesseract && "tesseract", tools.whisper && "whisper"].filter(Boolean);
+  const names = [tools.ytdlp && `yt-dlp${tools.jsRuntime ? ` (js: ${tools.jsRuntime.name})` : ""}`, tools.ffmpeg && "ffmpeg", tools.tesseract && "tesseract", tools.whisper && "whisper"].filter(
+    Boolean,
+  );
   return names.length ? names.join(", ") : "none";
 }
 
@@ -237,8 +242,12 @@ export const defaultSpawn: SpawnFn = (bin, args, opts) =>
       clearTimeout(timer);
       resolve({ code, stdout, stderr, timedOut });
     };
-    child.stdout.on("data", (d) => { if (stdout.length < 2_000_000) stdout += d; });
-    child.stderr.on("data", (d) => { if (stderr.length < 100_000) stderr += d; });
+    child.stdout.on("data", (d) => {
+      if (stdout.length < 2_000_000) stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      if (stderr.length < 100_000) stderr += d;
+    });
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child.pid);
@@ -276,7 +285,10 @@ export function parseSubtitles(raw: string): string {
   for (const line of raw.split(/\r?\n/)) {
     const t = line
       .replace(/<[^>]*>/g, "")
-      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
       .trim();
     if (!t || /^WEBVTT/.test(t) || /^(Kind|Language|NOTE|STYLE):?/.test(t) || /-->/.test(t) || /^\d+$/.test(t)) continue;
     if (out[out.length - 1] === t || out.slice(-3).includes(t)) continue;
@@ -441,7 +453,12 @@ const SUB_PREFERRED = ["en", "zh-Hant", "zh-TW", "zh-Hans", "zh-CN", "zh", "ja",
 
 /** What yt-dlp's info.json says about a video; everything is optional and untrusted. */
 export interface VideoInfo {
-  title?: unknown; description?: unknown; duration?: unknown; language?: unknown; subtitles?: unknown; automatic_captions?: unknown;
+  title?: unknown;
+  description?: unknown;
+  duration?: unknown;
+  language?: unknown;
+  subtitles?: unknown;
+  automatic_captions?: unknown;
 }
 
 /**
@@ -471,11 +488,21 @@ export function pickSubtitleTrack(info: VideoInfo): { lang: string; auto: boolea
 
 /** "119K views · 2.4K reactions | caption…" (how Facebook titles a reel) → the caption's first line, at most 120 characters. */
 export function videoTitle(raw: string): string {
-  const line = raw.replace(/^[^|\n]*(?:views|觀看|reactions|心情)[^|\n]*\|\s*/i, "").split("\n")[0]!.trim();
+  const line = raw
+    .replace(/^[^|\n]*(?:views|觀看|reactions|心情)[^|\n]*\|\s*/i, "")
+    .split("\n")[0]!
+    .trim();
   return line.length > 120 ? line.slice(0, 117) + "…" : line;
 }
 
-const lastLine = (s: string) => s.trim().split("\n").map((l) => l.trim()).filter(Boolean).pop()?.slice(0, 200) ?? "";
+const lastLine = (s: string) =>
+  s
+    .trim()
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .pop()
+    ?.slice(0, 200) ?? "";
 const HAS_CJK = /[぀-ヿ㐀-鿿가-힯]/;
 
 const FILTER_SCALE = `fps=1/${FRAME_EVERY_SECONDS},scale='min(960,iw)':-2`;
@@ -502,7 +529,18 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
   const cookies = deps.env.DRIFTNET_YTDLP_COOKIES?.trim();
   // DRIFTNET_YTDLP_IMPERSONATE: a browser for yt-dlp to look like (chrome, safari, firefox…); needs curl_cffi next to yt-dlp.
   const impersonate = deps.env.DRIFTNET_YTDLP_IMPERSONATE?.trim();
-  const base = ["--ignore-config", "--no-playlist", "--no-progress", "--socket-timeout", "15", "--retries", "1", ...(cookies ? ["--cookies", cookies] : []), ...(impersonate ? ["--impersonate", impersonate] : []), ...(tools.jsRuntime?.flag ? ["--js-runtimes", tools.jsRuntime.flag] : [])];
+  const base = [
+    "--ignore-config",
+    "--no-playlist",
+    "--no-progress",
+    "--socket-timeout",
+    "15",
+    "--retries",
+    "1",
+    ...(cookies ? ["--cookies", cookies] : []),
+    ...(impersonate ? ["--impersonate", impersonate] : []),
+    ...(tools.jsRuntime?.flag ? ["--js-runtimes", tools.jsRuntime.flag] : []),
+  ];
   const out = ["-o", join(dir, "meta.%(ext)s"), "--", url];
 
   // 1. title, description, duration and the list of subtitle tracks: no download, one request.
@@ -531,10 +569,23 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
   // 1b. one subtitle track, chosen from that list; --load-info-json spares the page a second read.
   const track = info ? pickSubtitleTrack(info) : undefined;
   if (track) {
-    const subs = await spawn(ytdlp, [
-      ...base, "--ignore-errors", "--skip-download", "--load-info-json", infoPath, track.auto ? "--write-auto-subs" : "--write-subs",
-      "--sub-langs", track.lang, "--sub-format", "vtt/srt/best", ...out,
-    ], { cwd: dir, env, timeoutMs: TIMEOUTS.captions });
+    const subs = await spawn(
+      ytdlp,
+      [
+        ...base,
+        "--ignore-errors",
+        "--skip-download",
+        "--load-info-json",
+        infoPath,
+        track.auto ? "--write-auto-subs" : "--write-subs",
+        "--sub-langs",
+        track.lang,
+        "--sub-format",
+        "vtt/srt/best",
+        ...out,
+      ],
+      { cwd: dir, env, timeoutMs: TIMEOUTS.captions },
+    );
     const subFile = readdirSync(dir).find((f) => /^meta\..+\.(vtt|srt)$/.test(f));
     const captions = subFile ? parseSubtitles(readFileSync(join(dir, subFile), "utf8")) : "";
     if (captions) {
@@ -555,10 +606,14 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
   // 2. the video itself, lowest quality that is still legible (>= 360p when offered), capped in size and length.
   // The length cap makes yt-dlp stream through ffmpeg, which is slow; a clip known to be short is fetched whole.
   const sections = duration !== undefined && duration <= MAX_SECONDS ? [] : ["--download-sections", `*0-${MAX_SECONDS}`];
-  const dl = await spawn(ytdlp, [
-    ...base, ...ffArgs, "-f", "worst[height>=360]/worst", "--max-filesize", String(MAX_BYTES), ...sections, "-o", join(dir, "video.%(ext)s"), "--", url,
-  ], { cwd: dir, env, timeoutMs: TIMEOUTS.download });
-  const found = readdirSync(dir).map((f) => join(dir, f)).find((f) => /\/video\.[^/]+$/.test(f) && !/\.(part|ytdl|json)$/.test(f));
+  const dl = await spawn(ytdlp, [...base, ...ffArgs, "-f", "worst[height>=360]/worst", "--max-filesize", String(MAX_BYTES), ...sections, "-o", join(dir, "video.%(ext)s"), "--", url], {
+    cwd: dir,
+    env,
+    timeoutMs: TIMEOUTS.download,
+  });
+  const found = readdirSync(dir)
+    .map((f) => join(dir, f))
+    .find((f) => /\/video\.[^/]+$/.test(f) && !/\.(part|ytdl|json)$/.test(f));
   const video = found && statSync(found).size <= MAX_BYTES ? found : undefined;
   if (!video) {
     reading.reason ??= dl.timedOut ? `download took longer than ${TIMEOUTS.download / 1000} s` : lastLine(dl.stderr) || "no video file came back";
@@ -585,8 +640,13 @@ export async function readVideo(url: string, page: string, dir: string, deps: Re
 
 /** 4. Still thin after every local step: let the model see it. Watch beats frames; frames are the fallback. Never reached when `have()` is enough. */
 async function withWatch(
-  reading: VideoReading, ytUrl: string | undefined, video: string | undefined, wantWatch: boolean, wantVision: boolean,
-  have: () => number, frames?: () => Promise<Attachment[]>,
+  reading: VideoReading,
+  ytUrl: string | undefined,
+  video: string | undefined,
+  wantWatch: boolean,
+  wantVision: boolean,
+  have: () => number,
+  frames?: () => Promise<Attachment[]>,
 ): Promise<VideoReading> {
   if (have() >= ENOUGH_TOKENS) return reading;
   if (wantWatch) {
@@ -618,12 +678,37 @@ async function visionFrames(video: string, dir: string, ctx: Ctx, env: NodeJS.Pr
   const out = join(dir, "vframes");
   mkdirSync(out);
   const thumbs = join(dir, "thumbs.raw");
-  await ctx.spawn(ctx.tools.ffmpeg!, [
-    "-nostdin", "-v", "error", "-t", String(MAX_SECONDS), "-i", video,
-    "-vf", VISION_SCALE, "-q:v", "6", "-frames:v", String(MAX_FRAMES), join(out, "v%03d.jpg"),
-    "-vf", THUMB_SCALE, "-frames:v", String(MAX_FRAMES), "-f", "rawvideo", thumbs,
-  ], { cwd: dir, env, timeoutMs: TIMEOUTS.frames });
-  const files = readdirSync(out).filter((f) => f.endsWith(".jpg")).sort().slice(0, MAX_FRAMES);
+  await ctx.spawn(
+    ctx.tools.ffmpeg!,
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-t",
+      String(MAX_SECONDS),
+      "-i",
+      video,
+      "-vf",
+      VISION_SCALE,
+      "-q:v",
+      "6",
+      "-frames:v",
+      String(MAX_FRAMES),
+      join(out, "v%03d.jpg"),
+      "-vf",
+      THUMB_SCALE,
+      "-frames:v",
+      String(MAX_FRAMES),
+      "-f",
+      "rawvideo",
+      thumbs,
+    ],
+    { cwd: dir, env, timeoutMs: TIMEOUTS.frames },
+  );
+  const files = readdirSync(out)
+    .filter((f) => f.endsWith(".jpg"))
+    .sort()
+    .slice(0, MAX_FRAMES);
   let picks: number[];
   try {
     picks = pickDistinctFrames(readFileSync(thumbs)).filter((i) => i < files.length);
@@ -652,7 +737,11 @@ async function ocrLanguages(bin: string, spawn: SpawnFn, cwd: string, env: NodeJ
   return langs || undefined;
 }
 /** Tests only. */
-export const resetVideoCaches = (): void => { langCache = new Map(); ytdlpChecked = new Map(); staleYtdlp = undefined; };
+export const resetVideoCaches = (): void => {
+  langCache = new Map();
+  ytdlpChecked = new Map();
+  staleYtdlp = undefined;
+};
 
 // --- yt-dlp age ---------------------------------------------------------------------------------
 
@@ -675,15 +764,18 @@ let staleYtdlp: string | undefined;
 export function checkYtdlp(bin: string, spawn: SpawnFn = defaultSpawn, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   let p = ytdlpChecked.get(bin);
   if (!p) {
-    p = spawn(bin, ["--version"], { cwd: tmpdir(), env: scrubbedEnv(env), timeoutMs: 10_000 }).then((r) => {
-      const version = r.code === 0 ? (r.stdout.trim().split("\n")[0] ?? "") : "";
-      const days = ytdlpAgeDays(version);
-      if (days !== undefined && days > YTDLP_STALE_DAYS) {
-        staleYtdlp = `yt-dlp ${version} is ${Math.round(days / 30)} months old; sites change often, so update it (brew upgrade yt-dlp / pip install -U yt-dlp)`;
-        console.warn(`[driftnet] ${staleYtdlp}`);
-      }
-      return version || undefined;
-    }, () => undefined);
+    p = spawn(bin, ["--version"], { cwd: tmpdir(), env: scrubbedEnv(env), timeoutMs: 10_000 }).then(
+      (r) => {
+        const version = r.code === 0 ? (r.stdout.trim().split("\n")[0] ?? "") : "";
+        const days = ytdlpAgeDays(version);
+        if (days !== undefined && days > YTDLP_STALE_DAYS) {
+          staleYtdlp = `yt-dlp ${version} is ${Math.round(days / 30)} months old; sites change often, so update it (brew upgrade yt-dlp / pip install -U yt-dlp)`;
+          console.warn(`[driftnet] ${staleYtdlp}`);
+        }
+        return version || undefined;
+      },
+      () => undefined,
+    );
     ytdlpChecked.set(bin, p);
   }
   return p;
@@ -707,11 +799,15 @@ async function onScreenText(video: string, dir: string, ctx: Ctx, env: NodeJS.Pr
   }
   const framesDir = join(dir, "frames");
   mkdirSync(framesDir);
-  await spawn(tools.ffmpeg!, [
-    "-nostdin", "-v", "error", "-t", String(MAX_SECONDS), "-i", video,
-    "-vf", FILTER_SCALE, "-frames:v", String(MAX_FRAMES), join(framesDir, "f%03d.png"),
-  ], { cwd: dir, env, timeoutMs: TIMEOUTS.frames });
-  const frames = readdirSync(framesDir).filter((f) => f.endsWith(".png")).sort().slice(0, MAX_FRAMES);
+  await spawn(tools.ffmpeg!, ["-nostdin", "-v", "error", "-t", String(MAX_SECONDS), "-i", video, "-vf", FILTER_SCALE, "-frames:v", String(MAX_FRAMES), join(framesDir, "f%03d.png")], {
+    cwd: dir,
+    env,
+    timeoutMs: TIMEOUTS.frames,
+  });
+  const frames = readdirSync(framesDir)
+    .filter((f) => f.endsWith(".png"))
+    .sort()
+    .slice(0, MAX_FRAMES);
   if (!frames.length) return "";
   const deadline = Date.now() + TIMEOUTS.ocr;
   const chunks: string[] = [];
@@ -731,9 +827,11 @@ async function onScreenText(video: string, dir: string, ctx: Ctx, env: NodeJS.Pr
 async function transcribe(video: string, dir: string, ctx: Ctx, env: NodeJS.ProcessEnv): Promise<string> {
   const { spawn, tools } = ctx;
   const wav = join(dir, "audio.wav");
-  const ff = await spawn(tools.ffmpeg!, [
-    "-nostdin", "-v", "error", "-t", String(MAX_SECONDS), "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", wav,
-  ], { cwd: dir, env, timeoutMs: TIMEOUTS.audio });
+  const ff = await spawn(tools.ffmpeg!, ["-nostdin", "-v", "error", "-t", String(MAX_SECONDS), "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", wav], {
+    cwd: dir,
+    env,
+    timeoutMs: TIMEOUTS.audio,
+  });
   if (ff.code !== 0) return "";
   const w = tools.whisper!;
   // openai-whisper decodes through the ffmpeg on its PATH.
@@ -745,7 +843,9 @@ async function transcribe(video: string, dir: string, ctx: Ctx, env: NodeJS.Proc
     return r.code === 0 ? r.stdout.replace(/\s+/g, " ").trim() : "";
   }
   const r = await spawn(w.bin, [wav, "--model", model || "base", "--output_format", "txt", "--output_dir", dir, "--fp16", "False", "--verbose", "False"], {
-    cwd: dir, env: wenv, timeoutMs: TIMEOUTS.speech,
+    cwd: dir,
+    env: wenv,
+    timeoutMs: TIMEOUTS.speech,
   });
   if (r.code !== 0) {
     // A broken install (missing library, no model) should be visible, not silently "no speech".

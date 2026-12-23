@@ -19,9 +19,7 @@ function hasBinOnPath(name: string, env: NodeJS.ProcessEnv): boolean {
   const pathVar = env.PATH ?? env.Path ?? "";
   if (!pathVar) return false;
   const dirs = pathVar.split(delimiter).filter(Boolean);
-  const exts = process.platform === "win32"
-    ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
-    : [""];
+  const exts = process.platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean) : [""];
   for (const dir of dirs) {
     for (const ext of exts) {
       const full = join(dir, ext ? `${name}${ext}` : name);
@@ -84,11 +82,7 @@ async function probeLmStudio(fetchFn: typeof fetch): Promise<DetectedAi[]> {
   }
 }
 
-export async function detectLocalAi(opts?: {
-  env?: NodeJS.ProcessEnv;
-  fetch?: typeof fetch;
-  hasBin?: (name: string) => boolean;
-}): Promise<DetectedAi[]> {
+export async function detectLocalAi(opts?: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; hasBin?: (name: string) => boolean }): Promise<DetectedAi[]> {
   const env = opts?.env ?? process.env;
   const fetchFn = opts?.fetch ?? globalThis.fetch;
   const hasBin = opts?.hasBin ?? ((name: string) => hasBinOnPath(name, env));

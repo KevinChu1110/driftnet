@@ -58,7 +58,13 @@ export function isLocalUrl(url: string): boolean {
     const h = new URL(url).hostname.replace(/^\[|\]$/g, "");
     if (h === "localhost" || h === "::1") return true;
     const m = /^127((?:\.\d{1,3}){3})$/.exec(h);
-    return !!m && m[1]!.slice(1).split(".").every((o) => Number(o) <= 255);
+    return (
+      !!m &&
+      m[1]!
+        .slice(1)
+        .split(".")
+        .every((o) => Number(o) <= 255)
+    );
   } catch {
     return false;
   }
@@ -66,7 +72,9 @@ export function isLocalUrl(url: string): boolean {
 
 /** What identifies an embedder's wiring: a change in any part (even the key) means a fresh embedder. The key is only hashed. */
 const fingerprint = (provider: string, base: string, local: boolean, model: string, key = ""): string =>
-  createHash("sha256").update([provider, base, local ? 1 : 0, model, createHash("sha256").update(key).digest("hex")].join("\n")).digest("hex");
+  createHash("sha256")
+    .update([provider, base, local ? 1 : 0, model, createHash("sha256").update(key).digest("hex")].join("\n"))
+    .digest("hex");
 
 /**
  * nomic-embed-text is trained with task prefixes; without them quality drops noticeably. EmbeddingGemma documents its
@@ -99,10 +107,19 @@ export function openaiEmbedder(o: { baseUrl: string; model: string; apiKey?: str
   const base = o.baseUrl.replace(/\/+$/, "");
   const f = o.fetch ?? fetch;
   return {
-    label: `openai:${o.model} @ ${new URL(base).host}`, model: o.model, fingerprint: fingerprint("openai", base, isLocalUrl(base), o.model, o.apiKey), floor: defaultFloor(o.model), local: isLocalUrl(base),
+    label: `openai:${o.model} @ ${new URL(base).host}`,
+    model: o.model,
+    fingerprint: fingerprint("openai", base, isLocalUrl(base), o.model, o.apiKey),
+    floor: defaultFloor(o.model),
+    local: isLocalUrl(base),
     async embed(texts, kind, timeoutMs = 30_000) {
-      const data = (await post(f, `${base}/embeddings`, o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : {},
-        { model: o.model, input: texts.map((t) => prompt(o.model, kind, t)), encoding_format: "float" }, timeoutMs)) as { data?: { index?: number; embedding?: number[] }[] };
+      const data = (await post(
+        f,
+        `${base}/embeddings`,
+        o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : {},
+        { model: o.model, input: texts.map((t) => prompt(o.model, kind, t)), encoding_format: "float" },
+        timeoutMs,
+      )) as { data?: { index?: number; embedding?: number[] }[] };
       const rows = [...(data.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
       return asVectors(rows, texts.length);
     },
@@ -113,7 +130,11 @@ export function ollamaEmbedder(o: { baseUrl: string; model: string; fetch?: Fetc
   const base = o.baseUrl.replace(/\/+$/, "");
   const f = o.fetch ?? fetch;
   return {
-    label: `ollama:${o.model}`, model: o.model, fingerprint: fingerprint("ollama", base, isLocalUrl(base), o.model), floor: defaultFloor(o.model), local: isLocalUrl(base),
+    label: `ollama:${o.model}`,
+    model: o.model,
+    fingerprint: fingerprint("ollama", base, isLocalUrl(base), o.model),
+    floor: defaultFloor(o.model),
+    local: isLocalUrl(base),
     async embed(texts, kind, timeoutMs = 30_000) {
       const data = (await post(f, `${base}/api/embed`, {}, { model: o.model, input: texts.map((t) => prompt(o.model, kind, t)) }, timeoutMs)) as { embeddings?: number[][] };
       return asVectors(data.embeddings, texts.length);
@@ -124,15 +145,30 @@ export function ollamaEmbedder(o: { baseUrl: string; model: string; fetch?: Fetc
 export function geminiEmbedder(o: { apiKey: string; model: string; fetch?: FetchLike }): Embedder {
   const f = o.fetch ?? fetch;
   return {
-    label: `gemini:${o.model}`, model: o.model, fingerprint: fingerprint("gemini", GEMINI_HOST, false, o.model, o.apiKey), floor: defaultFloor(o.model), local: false,
+    label: `gemini:${o.model}`,
+    model: o.model,
+    fingerprint: fingerprint("gemini", GEMINI_HOST, false, o.model, o.apiKey),
+    floor: defaultFloor(o.model),
+    local: false,
     async embed(texts, kind, timeoutMs = 30_000) {
-      const data = (await post(f, `${GEMINI_HOST}/v1beta/models/${encodeURIComponent(o.model)}:batchEmbedContents`, { "x-goog-api-key": o.apiKey }, {
-        requests: texts.map((t) => ({
-          model: `models/${o.model}`, content: { parts: [{ text: t }] },
-          taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT", outputDimensionality: GEMINI_DIMS,
-        })),
-      }, timeoutMs)) as { embeddings?: { values?: number[] }[] };
-      return asVectors((data.embeddings ?? []).map((e) => e.values), texts.length);
+      const data = (await post(
+        f,
+        `${GEMINI_HOST}/v1beta/models/${encodeURIComponent(o.model)}:batchEmbedContents`,
+        { "x-goog-api-key": o.apiKey },
+        {
+          requests: texts.map((t) => ({
+            model: `models/${o.model}`,
+            content: { parts: [{ text: t }] },
+            taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+            outputDimensionality: GEMINI_DIMS,
+          })),
+        },
+        timeoutMs,
+      )) as { embeddings?: { values?: number[] }[] };
+      return asVectors(
+        (data.embeddings ?? []).map((e) => e.values),
+        texts.length,
+      );
     },
   };
 }
@@ -193,7 +229,9 @@ export async function createEmbedder(env: NodeJS.ProcessEnv, opts: { fetch?: Fet
       if (models?.some((m) => m.name === want || m.name === `${want}:latest` || m.name?.startsWith(`${want}:`))) {
         return ollamaEmbedder({ baseUrl: base, model: want, ...withBase({}) });
       }
-    } catch { /* nothing local answered */ }
+    } catch {
+      /* nothing local answered */
+    }
   }
   return undefined;
 }

@@ -69,13 +69,19 @@ export function parseHtml(html: string): ImportEntry[] {
   // A linear walk (html.ts): a bookmark file is the reader's own, but a tag that never closes should still not stall the server.
   const scan = new Tags(html);
   const closers = { "</h3>": new Needle(scan.lower, "</h3>"), "</a>": new Needle(scan.lower, "</a>") };
-  const upTo = (closer: keyof typeof closers, from: number) => { const end = closers[closer].find(from); return html.slice(from, end < 0 ? from : end); };
+  const upTo = (closer: keyof typeof closers, from: number) => {
+    const end = closers[closer].find(from);
+    return html.slice(from, end < 0 ? from : end);
+  };
   const ddEnd = /<(dt|\/dl|dd|h3)\b/gi;
   for (let t = scan.next(0); t; t = scan.next(t.end)) {
     const { name: tag, closing: close } = t;
     if (tag === "dl" || tag === "ul") {
       if (close) stack.pop();
-      else { stack.push(pending); pending = null; }
+      else {
+        stack.push(pending);
+        pending = null;
+      }
     } else if (tag === "h3") {
       if (close) continue;
       const name = text(upTo("</h3>", t.end));
@@ -117,13 +123,20 @@ export function parseCsv(src: string): string[][] {
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     if (quoted) {
-      if (c === '"') { if (s[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
-      else field += c;
+      if (c === '"') {
+        if (s[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else quoted = false;
+      } else field += c;
     } else if (c === '"' && field === "") quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
+    else if (c === ",") {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
-      row.push(field); field = "";
+      row.push(field);
+      field = "";
       if (row.some((x) => x !== "")) rows.push(row);
       row = [];
     } else field += c;
@@ -165,7 +178,11 @@ export function parseCsvBookmarks(src: string): ImportEntry[] {
 /** A list of objects, or `{ items: [...] }`: the shape the items API and exports use. A folder is `folderPath: []`, or `folder` / `path` as "A › B" or "A/B". */
 export function parseJson(src: string): ImportEntry[] {
   let data: unknown;
-  try { data = JSON.parse(src); } catch { return []; }
+  try {
+    data = JSON.parse(src);
+  } catch {
+    return [];
+  }
   const list = Array.isArray(data) ? data : Array.isArray((data as { items?: unknown })?.items) ? (data as { items: unknown[] }).items : [];
   const out: ImportEntry[] = [];
   for (const raw of list) {
@@ -177,8 +194,7 @@ export function parseJson(src: string): ImportEntry[] {
     const summary = o.summary && typeof o.summary === "object" ? (o.summary as { name?: unknown }) : undefined;
     const title = clean(o.title) ?? clean(summary?.name);
     const note = clean(o.note);
-    const fp = Array.isArray(o.folderPath) ? o.folderPath.map(clean).filter((x): x is string => !!x)
-      : (clean(o.folder) ?? clean(o.path))?.split(/\s*[›/>]\s*/).filter(Boolean) ?? [];
+    const fp = Array.isArray(o.folderPath) ? o.folderPath.map(clean).filter((x): x is string => !!x) : ((clean(o.folder) ?? clean(o.path))?.split(/\s*[›/>]\s*/).filter(Boolean) ?? []);
     const at = isoTime(o.addedAt ?? o.savedAt ?? o.createdAt ?? o.created_at ?? o.added);
     out.push({ url, ...(title ? { title } : {}), ...(note ? { note } : {}), ...(fp.length ? { folderPath: fp } : {}), ...(at ? { addedAt: at } : {}) });
   }
@@ -207,10 +223,16 @@ export function detectFormat(src: string): ImportFormat {
       // Omnivore's metadata_*.json: a list of articles with a slug and a savedAt.
       const first = Array.isArray(data) ? data[0] : undefined;
       return first && typeof first === "object" && "slug" in first && "savedAt" in first ? "omnivore" : "json";
-    } catch { /* maybe text that starts with a bracket */ }
+    } catch {
+      /* maybe text that starts with a bracket */
+    }
   }
   if (/<(dt|a)\b[^>]*>/i.test(head.slice(0, 200_000)) && /<a\b[^>]*\bhref\s*=/i.test(head)) return /\btime_added\s*=/i.test(head) ? "pocket" : "html";
-  const first = head.split(/\r?\n/, 1)[0]!.toLowerCase().split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+  const first = head
+    .split(/\r?\n/, 1)[0]!
+    .toLowerCase()
+    .split(",")
+    .map((h) => h.trim().replace(/^"|"$/g, ""));
   if (first.length > 1 && first.includes("url")) {
     return first.includes("time_added") ? "pocket" : first.includes("saved date") || first.includes("document tags") ? "readwise" : "raindrop";
   }
@@ -223,11 +245,17 @@ export function parseImport(content: string, format: ImportFormat | "auto" = "au
     const pack = parsePack(content);
     return { format: f, pack, entries: pack.pack.items.map((p) => ({ url: p.url, title: p.name, folderPath: p.folder, pack: p })) };
   }
-  const entries = f === "json" || f === "omnivore" ? parseJson(content)
-    : f === "html" ? parseHtml(content)
-    : f === "text" ? parseText(content)
-    // Pocket and Raindrop each come as CSV or (Pocket) HTML.
-    : /<a\b[^>]*\bhref\s*=/i.test(content) ? parseHtml(content) : parseCsvBookmarks(content);
+  const entries =
+    f === "json" || f === "omnivore"
+      ? parseJson(content)
+      : f === "html"
+        ? parseHtml(content)
+        : f === "text"
+          ? parseText(content)
+          : // Pocket and Raindrop each come as CSV or (Pocket) HTML.
+            /<a\b[^>]*\bhref\s*=/i.test(content)
+            ? parseHtml(content)
+            : parseCsvBookmarks(content);
   return { format: f, entries };
 }
 
@@ -252,14 +280,29 @@ function privateHost(url: string): boolean {
 export function planImport(store: Pick<Store, "findByUrl">, parsed: ImportEntry[], cap = IMPORT_CAP): ImportPlan {
   const seen = new Set<string>();
   const entries: ImportPlan["entries"] = [];
-  let duplicates = 0, skipped = 0, capped = false;
+  let duplicates = 0,
+    skipped = 0,
+    capped = false;
   for (const e of parsed) {
     const url = canonicalize(e.url);
-    if (!url || privateHost(url)) { skipped++; continue; }
-    if (seen.has(url)) { duplicates++; continue; }
+    if (!url || privateHost(url)) {
+      skipped++;
+      continue;
+    }
+    if (seen.has(url)) {
+      duplicates++;
+      continue;
+    }
     seen.add(url);
-    if (store.findByUrl(url)) { duplicates++; continue; }
-    if (entries.length >= cap) { skipped++; capped = true; continue; }
+    if (store.findByUrl(url)) {
+      duplicates++;
+      continue;
+    }
+    if (entries.length >= cap) {
+      skipped++;
+      capped = true;
+      continue;
+    }
     entries.push({ ...e, url });
   }
   return { entries, duplicates, skipped, capped };
@@ -311,11 +354,15 @@ export async function runImport(
       try {
         const note = [e.title, e.note].filter(Boolean).join(" — ").slice(0, 600);
         const r = await dn.pipeline.ingest(e.url, { platform: "import", chatId: "import", ...(note ? { note } : {}) });
-        if (r.cached) progress.already++; else progress.added++;
+        if (r.cached) progress.already++;
+        else progress.added++;
         if (keep && e.folderPath?.length) {
           const key = e.folderPath.join("\u0000");
           let id = folderIds.get(key);
-          if (!id) { id = importFolder(dn.store, e.folderPath); folderIds.set(key, id); }
+          if (!id) {
+            id = importFolder(dn.store, e.folderPath);
+            folderIds.set(key, id);
+          }
           // The reader's own placement: automatic sorting leaves it alone.
           dn.store.moveItems([r.item.id], id, "import");
         }
@@ -370,7 +417,10 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
     for (let i = 0; i < path.length; i++) {
       const key = path.slice(0, i + 1).join("\u0000");
       let next = ids.get(key);
-      if (!next) { next = findOrMake(store, id, path[i]!, "") ?? id; ids.set(key, next); }
+      if (!next) {
+        next = findOrMake(store, id, path[i]!, "") ?? id;
+        ids.set(key, next);
+      }
       id = next;
     }
     return id;
@@ -380,7 +430,10 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
       progress.done++;
       try {
         const url = canonicalize(p.url);
-        if (!url || privateHost(url)) { progress.failed++; continue; }
+        if (!url || privateHost(url)) {
+          progress.failed++;
+          continue;
+        }
         const folder = folderFor(p.folder);
         const existing = store.findByUrl(url);
         if (existing) {
@@ -390,13 +443,24 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
         }
         const hasSummary = !!(p.one_liner || p.highlights.length);
         const item = store.upsert({
-          url, aliases: [], title: p.name,
+          url,
+          aliases: [],
+          title: p.name,
           judgement: { isAiTool: 0.5, category: folder, kind: p.kind, worth: p.worth, engine: "pack", confidence: 1 },
-          summary: hasSummary ? {
-            name: p.name, oneLiner: p.one_liner, highlights: p.highlights, useCases: [], tags: p.tags,
-            ...(p.demo ? { demo: p.demo } : {}), ...(p.why ? { why: p.why } : {}), ...(p.try_it ? { tryIt: p.try_it } : {}),
-          } : null,
-          flags: [], source: "pack",
+          summary: hasSummary
+            ? {
+                name: p.name,
+                oneLiner: p.one_liner,
+                highlights: p.highlights,
+                useCases: [],
+                tags: p.tags,
+                ...(p.demo ? { demo: p.demo } : {}),
+                ...(p.why ? { why: p.why } : {}),
+                ...(p.try_it ? { tryIt: p.try_it } : {}),
+              }
+            : null,
+          flags: [],
+          source: "pack",
           ...(p.media?.length ? { media: p.media } : {}),
         });
         store.moveItems([item.id], folder, "pack");

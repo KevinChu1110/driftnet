@@ -3,7 +3,6 @@ import { fetchText, metaTags } from "./http.ts";
 import { clipTokens, digestBudget } from "../digest.ts";
 import { extractUrls } from "../url.ts";
 
-
 export function matchYoutube(url: string): string | null {
   return /^https:\/\/youtube\.com\/watch\?(?:.*&)?v=([\w-]{6,})/.exec(url)?.[1] ?? null;
 }
@@ -20,7 +19,7 @@ export async function extractYoutube(url: string): Promise<Digest | null> {
   const meta = metaTags(page.body);
   // The full description lives in the player JSON; meta only has the first ~160 chars.
   const full = /"shortDescription":"((?:[^"\\]|\\.)*)"/.exec(page.body)?.[1];
-  const description = full ? (JSON.parse(`"${full}"`) as string) : meta["og:description"] ?? "";
+  const description = full ? (JSON.parse(`"${full}"`) as string) : (meta["og:description"] ?? "");
   const channel = /"ownerChannelName":"((?:[^"\\]|\\.)*)"/.exec(page.body)?.[1] ?? "";
 
   return {
@@ -28,7 +27,9 @@ export async function extractYoutube(url: string): Promise<Digest | null> {
     kind: "video",
     title: meta["og:title"] ?? meta["title"] ?? id,
     text: clipTokens(description, digestBudget()),
-    outlinks: extractUrls(description).filter((u) => !u.includes("youtube.com")).slice(0, 10),
+    outlinks: extractUrls(description)
+      .filter((u) => !u.includes("youtube.com"))
+      .slice(0, 10),
     meta: { channel },
     media: [youtubeThumbnail(id)],
   };

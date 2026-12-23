@@ -5,11 +5,21 @@ import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../diges
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
 import { attrs, bodyBlock, firstBlock, stripBlocks, stripTags, Tags } from "../html.ts";
 
-
 /** Sites that hide the post behind a login wall for anonymous fetches. */
 const SOCIAL_HOSTS = [
-  "threads.net", "threads.com", "facebook.com", "fb.watch", "instagram.com", "x.com", "twitter.com",
-  "linkedin.com", "tiktok.com", "xiaohongshu.com", "xhslink.com", "douyin.com", "iesdouyin.com",
+  "threads.net",
+  "threads.com",
+  "facebook.com",
+  "fb.watch",
+  "instagram.com",
+  "x.com",
+  "twitter.com",
+  "linkedin.com",
+  "tiktok.com",
+  "xiaohongshu.com",
+  "xhslink.com",
+  "douyin.com",
+  "iesdouyin.com",
 ];
 
 export function isSocial(url: string): boolean {
@@ -64,20 +74,14 @@ export async function extractWeb(url: string): Promise<Digest | null> {
 
   // Facebook no longer puts the caption in og:title for anonymous readers; the slug of og:url still carries it.
   const fallbackTitle = social && !caption && !short && /(^|\.)facebook\.com$/.test(hostOf(url)) ? slugTitle(meta["og:url"]) : "";
-  const kind: Kind = social
-    ? (meta["og:type"]?.startsWith("video") ? "video" : "post")
-    : meta["og:type"]?.startsWith("video") ? "video"
-    : meta["og:type"] === "article" ? "article"
-    : "product";
+  const kind: Kind = social ? (meta["og:type"]?.startsWith("video") ? "video" : "post") : meta["og:type"]?.startsWith("video") ? "video" : meta["og:type"] === "article" ? "article" : "product";
 
   return {
     url: canonicalize(page.url) ?? url,
     kind,
-    title: firstLine(social ? caption || short || fallbackTitle : meta["og:title"] ?? meta["twitter:title"] ?? meta["title"] ?? "") || hostOf(url),
+    title: firstLine(social ? caption || short || fallbackTitle : (meta["og:title"] ?? meta["twitter:title"] ?? meta["title"] ?? "")) || hostOf(url),
     text,
-    outlinks: [...new Set([...extractUrls(text), ...(social ? [] : contentLinks(page.body, page.url))])]
-      .filter((u) => hostOf(u) !== hostOf(url))
-      .slice(0, 10),
+    outlinks: [...new Set([...extractUrls(text), ...(social ? [] : contentLinks(page.body, page.url))])].filter((u) => hostOf(u) !== hostOf(url)).slice(0, 10),
     meta: { site: meta["og:site_name"] ?? hostOf(url) },
     media: pageImages(page.body, page.url, meta, kind === "video", social),
   };
@@ -105,7 +109,8 @@ export function hackerNewsComment(html: string, url: string): { text: string; li
       if (depth !== 0) continue;
       const body = html.slice(start, next.end);
       const text = decodeEntities(stripTags(stripBlocks(body, ["script", "style"]).replace(/<br\s*\/?>|<\/p>/gi, " ")))
-        .replace(/\s+/g, " ").trim();
+        .replace(/\s+/g, " ")
+        .trim();
       return { text, links: contentLinks(body, url) };
     }
     break;
@@ -116,7 +121,10 @@ export function hackerNewsComment(html: string, url: string): { text: string; li
 /** A page the server already sent as Markdown: the first `# ` heading is the title, the body goes through the usual token budget. */
 export function markdownDigest(url: string, finalUrl: string, md: string): Digest {
   const body = md.replace(/^---\n[\s\S]*?\n---\n/, ""); // YAML front matter
-  const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.replace(/[#*_`]/g, "").trim();
+  const heading = /^#\s+(.+)$/m
+    .exec(body)?.[1]
+    ?.replace(/[#*_`]/g, "")
+    .trim();
   const text = outlineMarkdown(body, digestBudget());
   return {
     url: canonicalize(finalUrl) ?? url,
@@ -136,7 +144,9 @@ export function pageImages(html: string, base: string, meta: Record<string, stri
     try {
       const u = new URL(decodeEntities(src.trim()), base);
       return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   };
   const out: MediaRef[] = [];
   for (const key of ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]) {
@@ -152,7 +162,8 @@ export function pageImages(html: string, base: string, meta: Record<string, stri
       const a = attrs(t.raw);
       const src = a["src"];
       if (!src || src.startsWith("data:") || JUNK_IMG.test(src)) continue;
-      const w = pixels(a["width"]), h = pixels(a["height"]);
+      const w = pixels(a["width"]),
+        h = pixels(a["height"]);
       if (w < 300 || h < 150) continue; // unknown size (NaN) passes
       const url = abs(src);
       if (url) {
@@ -194,7 +205,16 @@ function contentLinks(html: string, base: string): string[] {
  */
 export function slugTitle(ogUrl: string | undefined): string {
   if (!ogUrl || !URL.canParse(ogUrl)) return "";
-  const segments = new URL(ogUrl).pathname.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  const segments = new URL(ogUrl).pathname
+    .split("/")
+    .filter(Boolean)
+    .map((p) => {
+      try {
+        return decodeURIComponent(p);
+      } catch {
+        return p;
+      }
+    });
   const slug = segments.filter((p) => /\p{L}/u.test(p) && /-|[぀-ヿ㐀-鿿가-힯]/u.test(p)).sort((a, b) => b.length - a.length)[0] ?? "";
   return slug.replace(/-+/g, " ").trim();
 }

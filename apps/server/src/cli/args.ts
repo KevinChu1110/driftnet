@@ -25,7 +25,10 @@ export function parseArgs(argv: string[], spec: ArgSpec = {}): Parsed {
   const out: Parsed = { positional: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === "--") { out.positional.push(...argv.slice(i + 1)); break; }
+    if (a === "--") {
+      out.positional.push(...argv.slice(i + 1));
+      break;
+    }
     let name: string | undefined;
     let inline: string | undefined;
     if (a.startsWith("--")) {

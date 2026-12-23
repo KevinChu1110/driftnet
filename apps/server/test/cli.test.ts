@@ -13,18 +13,31 @@ import { HANDLERS, formatItem, type Ctx } from "../src/cli/commands.ts";
 const tmp = () => mkdtempSync(join(tmpdir(), "driftnet-cli-"));
 
 function makeCtx(env: NodeJS.ProcessEnv, over: Partial<Ctx> = {}) {
-  const out: string[] = [], err: string[] = [], opened: string[] = [];
+  const out: string[] = [],
+    err: string[] = [],
+    opened: string[] = [];
   const bytes: Uint8Array[] = [];
   const ctx: Ctx = {
     env: { DRIFTNET_HOME: tmp(), ...env },
-    out: (s) => out.push(s), err: (s) => err.push(s), writeBytes: (b) => bytes.push(b),
-    fetch, isTTY: false, confirm: async () => true, open: (u) => opened.push(u), sleep: async () => {},
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    writeBytes: (b) => bytes.push(b),
+    fetch,
+    isTTY: false,
+    confirm: async () => true,
+    open: (u) => opened.push(u),
+    sleep: async () => {},
     ...over,
   };
   return { ctx, out, err, opened, bytes };
 }
 
-interface Seen { method: string; url: string; headers: IncomingMessage["headers"]; body: string }
+interface Seen {
+  method: string;
+  url: string;
+  headers: IncomingMessage["headers"];
+  body: string;
+}
 async function mock(handler: (req: Seen) => [number, unknown, Record<string, string>?]): Promise<{ url: string; seen: Seen[]; close: () => void }> {
   const seen: Seen[] = [];
   const server: Server = createServer((req, res) => {
@@ -56,10 +69,7 @@ test("cli args: flags, =, short, errors", () => {
 test("cli connection: flags beat env beat .env; default port", () => {
   const home = tmp();
   writeFileSync(join(home, ".env"), "DRIFTNET_TOKEN=fromfile\nPORT=9999\n");
-  assert.deepEqual(
-    [resolveConnection({}, { DRIFTNET_HOME: home }).url, resolveConnection({}, { DRIFTNET_HOME: home }).token],
-    ["http://127.0.0.1:9999", "fromfile"],
-  );
+  assert.deepEqual([resolveConnection({}, { DRIFTNET_HOME: home }).url, resolveConnection({}, { DRIFTNET_HOME: home }).token], ["http://127.0.0.1:9999", "fromfile"]);
   const c = resolveConnection({}, { DRIFTNET_HOME: home, DRIFTNET_TOKEN: "fromenv", DRIFTNET_URL: "http://h:1/" });
   assert.equal(c.token, "fromenv");
   assert.equal(c.url, "http://h:1");
@@ -87,7 +97,9 @@ test("cli search: formatting, query params, headers, --json", async () => {
     assert.equal(new URL(m.url + m.seen[1]!.url).searchParams.get("limit"), "10");
     const bad = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.search!(bad.ctx, ["--kind", "nope"]), 2);
-  } finally { m.close(); }
+  } finally {
+    m.close();
+  }
 });
 
 test("cli search/export: no server falls back to the database", async () => {
@@ -108,7 +120,7 @@ test("cli search/export: no server falls back to the database", async () => {
 });
 
 test("cli add: prints card link; refusal and no-server exit 1", async () => {
-  const m = await mock((r) => r.body.includes("blocked") ? [422, { error: "address not allowed" }] : [200, [{ item: item(3, "Gamma", "neat") , cached: false }]]);
+  const m = await mock((r) => (r.body.includes("blocked") ? [422, { error: "address not allowed" }] : [200, [{ item: item(3, "Gamma", "neat"), cached: false }]]));
   try {
     const { ctx, out } = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.add!(ctx, ["https://g.test", "--note", "later"]), 0);
@@ -117,7 +129,9 @@ test("cli add: prints card link; refusal and no-server exit 1", async () => {
     const r = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.add!(r.ctx, ["http://blocked.test"]), 1);
     assert.deepEqual(r.err, ["driftnet: address not allowed"]);
-  } finally { m.close(); }
+  } finally {
+    m.close();
+  }
   const down = makeCtx({ DRIFTNET_URL: "http://127.0.0.1:1" });
   assert.equal(await HANDLERS.add!(down.ctx, ["https://g.test"]), 1);
   assert.match(down.err[0]!, /npx driftnet/);
@@ -155,21 +169,25 @@ test("cli import: preview, --yes, progress, done; refusal without --yes; 409", a
     const before = m.seen.length;
     assert.equal(await HANDLERS.import!(tty.ctx, [file]), 1);
     assert.equal(m.seen.length, before + 1, "declined: only the dry run was sent");
-  } finally { m.close(); }
+  } finally {
+    m.close();
+  }
 
-  const busy = await mock((r) => r.method === "POST" && !JSON.parse(r.body).dryRun ? [409, { error: "an import is already running" }] : [200, { total: 1, duplicates: 0, skipped: 0 }]);
+  const busy = await mock((r) => (r.method === "POST" && !JSON.parse(r.body).dryRun ? [409, { error: "an import is already running" }] : [200, { total: 1, duplicates: 0, skipped: 0 }]));
   try {
     const { ctx, err } = makeCtx({ DRIFTNET_URL: busy.url });
     assert.equal(await HANDLERS.import!(ctx, [file, "--yes"]), 1);
     assert.match(err[0]!, /already running/);
-  } finally { busy.close(); }
+  } finally {
+    busy.close();
+  }
   const down = makeCtx({ DRIFTNET_URL: "http://127.0.0.1:1" });
   assert.equal(await HANDLERS.import!(down.ctx, [file, "--yes"]), 1);
   assert.match(down.err[0]!, /npx driftnet/);
 });
 
 test("cli export: server formats, -o file, vault needs -o", async () => {
-  const m = await mock((r) => r.url.startsWith("/api/export") ? [200, "# md body"] : [200, [item(1, "A")], { "X-Total-Count": "1" }]);
+  const m = await mock((r) => (r.url.startsWith("/api/export") ? [200, "# md body"] : [200, [item(1, "A")], { "X-Total-Count": "1" }]));
   try {
     const a = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.export!(a.ctx, []), 0);
@@ -183,7 +201,9 @@ test("cli export: server formats, -o file, vault needs -o", async () => {
     assert.equal(JSON.parse(new TextDecoder().decode(j.bytes[0]!))[0].id, 1);
     const v = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.export!(v.ctx, ["--format", "vault"]), 2);
-  } finally { m.close(); }
+  } finally {
+    m.close();
+  }
 });
 
 test("cli status, open and completion", async () => {
@@ -195,7 +215,9 @@ test("cli status, open and completion", async () => {
     const o = makeCtx({ DRIFTNET_URL: m.url });
     await HANDLERS.open!(o.ctx, ["12"]);
     assert.deepEqual(o.opened, [`${m.url}/#item-12`]);
-  } finally { m.close(); }
+  } finally {
+    m.close();
+  }
   const down = makeCtx({ DRIFTNET_URL: "http://127.0.0.1:1" });
   assert.equal(await HANDLERS.status!(down.ctx, []), 1);
   assert.match(down.out[0]!, /not running/);

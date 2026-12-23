@@ -8,10 +8,15 @@ test("web pages ask for Markdown first and use it when the server sends it", asy
   const server = createServer((req, res) => {
     seen.push(String(req.headers.accept));
     if (req.url === "/md") {
-      return res.writeHead(200, { "content-type": "text/markdown; charset=utf-8" })
-        .end("# Agent Friendly Page\n\nThis paragraph is long enough to be kept in the digest of the page.\n\n## Part two\n\nAnother paragraph that is long enough to be kept as well, with a link to https://example.org/more.\n");
+      return res
+        .writeHead(200, { "content-type": "text/markdown; charset=utf-8" })
+        .end(
+          "# Agent Friendly Page\n\nThis paragraph is long enough to be kept in the digest of the page.\n\n## Part two\n\nAnother paragraph that is long enough to be kept as well, with a link to https://example.org/more.\n",
+        );
     }
-    res.writeHead(200, { "content-type": "text/html" }).end("<html><head><title>Plain HTML</title><meta property='og:title' content='Plain HTML'></head><body><p>hello world this is a body</p></body></html>");
+    res
+      .writeHead(200, { "content-type": "text/html" })
+      .end("<html><head><title>Plain HTML</title><meta property='og:title' content='Plain HTML'></head><body><p>hello world this is a body</p></body></html>");
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
@@ -24,7 +29,10 @@ test("web pages ask for Markdown first and use it when the server sends it", asy
     assert.deepEqual(md?.outlinks, ["https://example.org/more"]);
     const html = await extractWeb(`http://127.0.0.1:${port}/html`);
     assert.equal(html?.title, "Plain HTML");
-    assert.ok(seen.every((a) => a.startsWith("text/markdown, text/html;q=0.9")), seen.join("|"));
+    assert.ok(
+      seen.every((a) => a.startsWith("text/markdown, text/html;q=0.9")),
+      seen.join("|"),
+    );
   } finally {
     delete process.env.DRIFTNET_ALLOW_PRIVATE_URLS;
     server.close();
@@ -37,7 +45,9 @@ test("a loopback address is still refused without the private-URL override (safe
   const { port } = server.address() as { port: number };
   try {
     await assert.rejects(() => extractWeb(`http://127.0.0.1:${port}/`));
-  } finally { server.close(); }
+  } finally {
+    server.close();
+  }
 });
 
 test("Hacker News comments exclude navigation and other comments but retain links in the requested comment", () => {

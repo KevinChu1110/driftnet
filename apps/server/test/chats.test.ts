@@ -19,13 +19,15 @@ const LINE_TOKEN = "A".repeat(120) + "=";
 function fakes() {
   const log: string[] = [];
   const reports: Record<string, Report> = {};
-  const make = (name: string) => (_dn: Driftnet, ...args: unknown[]) => {
-    const report = args.at(-1) as Report;
-    const id = `${name}:${String(args[0]).slice(0, 3)}`;
-    log.push(`start ${id}`);
-    reports[name] = report;
-    return () => log.push(`stop ${id}`);
-  };
+  const make =
+    (name: string) =>
+    (_dn: Driftnet, ...args: unknown[]) => {
+      const report = args.at(-1) as Report;
+      const id = `${name}:${String(args[0]).slice(0, 3)}`;
+      log.push(`start ${id}`);
+      reports[name] = report;
+      return () => log.push(`stop ${id}`);
+    };
   const starters: Starters = { telegram: make("telegram"), discord: make("discord"), slack: make("slack") };
   return { log, reports, starters };
 }
@@ -41,8 +43,14 @@ function settingsAt(env: NodeJS.ProcessEnv = {}, locked: string[] = []) {
 test("settings: chat tokens are accepted, write-only, and refused when they don't look like one", () => {
   const { env, settings } = settingsAt();
   settings.update({
-    TELEGRAM_BOT_TOKEN: TG, DRIFTNET_TELEGRAM_CHATS: "-1001234567890, 42", DISCORD_BOT_TOKEN: DISCORD, DISCORD_CHANNELS: "123456789012345678",
-    SLACK_APP_TOKEN: "xapp-1-A0-123-abcdef", SLACK_BOT_TOKEN: "xoxb-123-456-abcdef", LINE_CHANNEL_SECRET: LINE_SECRET, LINE_CHANNEL_ACCESS_TOKEN: LINE_TOKEN,
+    TELEGRAM_BOT_TOKEN: TG,
+    DRIFTNET_TELEGRAM_CHATS: "-1001234567890, 42",
+    DISCORD_BOT_TOKEN: DISCORD,
+    DISCORD_CHANNELS: "123456789012345678",
+    SLACK_APP_TOKEN: "xapp-1-A0-123-abcdef",
+    SLACK_BOT_TOKEN: "xoxb-123-456-abcdef",
+    LINE_CHANNEL_SECRET: LINE_SECRET,
+    LINE_CHANNEL_ACCESS_TOKEN: LINE_TOKEN,
   });
   assert.equal(env.TELEGRAM_BOT_TOKEN, TG);
   const view = settings.view();
@@ -52,14 +60,24 @@ test("settings: chat tokens are accepted, write-only, and refused when they don'
   assert.equal("value" in row, false);
   for (const secret of [TG, DISCORD, LINE_SECRET, LINE_TOKEN, "xoxb-123-456-abcdef"]) assert.ok(!JSON.stringify(view).includes(secret));
   for (const bad of [
-    { TELEGRAM_BOT_TOKEN: "hello" }, { TELEGRAM_BOT_TOKEN: "Bot " + TG }, { DISCORD_BOT_TOKEN: "client-secret-abc" },
-    { SLACK_APP_TOKEN: "xoxb-123-456-abcdef" }, { SLACK_BOT_TOKEN: "xapp-1-A0-123-abcdef" }, { SLACK_SIGNING_SECRET: "nope" },
-    { LINE_CHANNEL_SECRET: "short" }, { LINE_CHANNEL_ACCESS_TOKEN: "x" }, { DRIFTNET_TELEGRAM_CHATS: "my group" }, { DISCORD_CHANNELS: "general" },
+    { TELEGRAM_BOT_TOKEN: "hello" },
+    { TELEGRAM_BOT_TOKEN: "Bot " + TG },
+    { DISCORD_BOT_TOKEN: "client-secret-abc" },
+    { SLACK_APP_TOKEN: "xoxb-123-456-abcdef" },
+    { SLACK_BOT_TOKEN: "xapp-1-A0-123-abcdef" },
+    { SLACK_SIGNING_SECRET: "nope" },
+    { LINE_CHANNEL_SECRET: "short" },
+    { LINE_CHANNEL_ACCESS_TOKEN: "x" },
+    { DRIFTNET_TELEGRAM_CHATS: "my group" },
+    { DISCORD_CHANNELS: "general" },
   ]) {
     assert.throws(() => settings.update(bad), SettingsError, JSON.stringify(bad));
   }
   // The refusal never repeats the value.
-  assert.throws(() => settings.update({ TELEGRAM_BOT_TOKEN: "secret-but-wrong" }), (e: Error) => !e.message.includes("secret-but-wrong"));
+  assert.throws(
+    () => settings.update({ TELEGRAM_BOT_TOKEN: "secret-but-wrong" }),
+    (e: Error) => !e.message.includes("secret-but-wrong"),
+  );
   settings.update({ TELEGRAM_BOT_TOKEN: null });
   assert.equal(env.TELEGRAM_BOT_TOKEN, undefined);
 });
@@ -88,7 +106,8 @@ test("manager: starts a bot, restarts it when its keys change, and stops it when
   delete env.DRIFTNET_TELEGRAM_CHATS;
   m.sync();
   reports.telegram!("connected", "@drift_bot");
-  log.length = 0; log.push("start telegram:123");
+  log.length = 0;
+  log.push("start telegram:123");
 
   assert.deepEqual(m.sync(), [], "nothing changed: nothing restarts");
   env.DISCORD_BOT_TOKEN = DISCORD; // another platform: telegram is left alone
@@ -137,13 +156,24 @@ test("manager: errors are shown without the token; webhook platforms and half-fi
   assert.ok(log.includes("start slack:xap"));
 
   // A starter that throws is an error, not a crash.
-  const broken = new ChatManager(dn, { DISCORD_BOT_TOKEN: DISCORD }, { ...starters, discord: () => { throw new Error("boom"); } });
+  const broken = new ChatManager(
+    dn,
+    { DISCORD_BOT_TOKEN: DISCORD },
+    {
+      ...starters,
+      discord: () => {
+        throw new Error("boom");
+      },
+    },
+  );
   broken.sync();
   assert.deepEqual(broken.status().discord, { state: "error", error: "boom" });
 });
 
 const servers: Server[] = [];
-after(() => { for (const s of servers) s.close(); });
+after(() => {
+  for (const s of servers) s.close();
+});
 
 test("PUT /api/settings restarts the changed bot at once; GET shows the status, never the token", async () => {
   const PASSWORD = "chats-test-password-1A!";
@@ -161,7 +191,7 @@ test("PUT /api/settings restarts the changed bot at once; GET shows the status, 
 
   let res = await put({ TELEGRAM_BOT_TOKEN: TG });
   assert.equal(res.status, 200);
-  let body = await res.json() as { chats: Record<string, { state: string }> };
+  let body = (await res.json()) as { chats: Record<string, { state: string }> };
   assert.equal(body.chats.telegram!.state, "starting");
   assert.deepEqual(log, ["start telegram:123"]);
   assert.ok(!JSON.stringify(body).includes(TG));
@@ -174,7 +204,7 @@ test("PUT /api/settings restarts the changed bot at once; GET shows the status, 
   assert.equal(res.status, 200);
   assert.deepEqual(log, ["start telegram:123", "stop telegram:123"]);
 
-  body = await (await fetch(`${base}/api/settings`, { headers })).json() as typeof body;
+  body = (await (await fetch(`${base}/api/settings`, { headers })).json()) as typeof body;
   assert.equal(body.chats.telegram!.state, "off");
   // Without the password the status is not readable either.
   assert.equal((await fetch(`${base}/api/settings`, { headers: { "x-forwarded-for": "203.0.113.10" } })).status, 403);

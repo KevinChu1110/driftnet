@@ -1,5 +1,27 @@
 import { join } from "node:path";
-import { BlockedUrl, FactCheckError, checkClaim, HistoryError, ItemError, RefreshBusy, RefreshTooSoon, canonicalize, extractUrls, FolderError, HEALTH, healthFor, type Health, suggestionsFor, driftnetHome, WORTH, publicItem, type Kind, type IngestResult, type PageContent, type Worth } from "@driftnet/core";
+import {
+  BlockedUrl,
+  FactCheckError,
+  checkClaim,
+  HistoryError,
+  ItemError,
+  RefreshBusy,
+  RefreshTooSoon,
+  canonicalize,
+  extractUrls,
+  FolderError,
+  HEALTH,
+  healthFor,
+  type Health,
+  suggestionsFor,
+  driftnetHome,
+  WORTH,
+  publicItem,
+  type Kind,
+  type IngestResult,
+  type PageContent,
+  type Worth,
+} from "@driftnet/core";
 import { bulkAction, bulkUndo } from "../bulk.ts";
 import { agentBrief, leaseRow } from "../brief.ts";
 import { actorOf, canRead, isAdmin, isShareOwner, isTrustedLocal, token } from "../access.ts";
@@ -17,7 +39,9 @@ const NEEDS_PASSWORD = "unauthorized (set an admin password)";
 /** Cards: listing, one card, its picture, and what the reader or an agent does to it. */
 export const routes: Route[] = [
   {
-    method: "GET", pattern: "/api/items", access: "read",
+    method: "GET",
+    pattern: "/api/items",
+    access: "read",
     handler: async ({ req, url, send, app: { dn, env } }) => {
       const p = url.searchParams;
       const owner = isShareOwner(req, env, dn.store);
@@ -26,22 +50,25 @@ export const routes: Route[] = [
       const minWorth = p.get("minWorth");
       const healthFilter = (p.get("health") ?? "").split(",").filter((h): h is Health => (HEALTH as readonly string[]).includes(h));
       const counted: { total?: number; corrected?: string; suggested?: string } = {};
-      const list = dn.store.list({
-        excludeShareNotes: !owner,
-        ...(semantic ? { semantic } : {}),
-        ...(p.get("q") ? { q: p.get("q")! } : {}),
-        ...(p.get("category") ? { category: p.get("category")! } : {}),
-        ...(p.get("kind") ? { kind: p.get("kind") as Kind } : {}),
-        ...(minWorth && (WORTH as readonly string[]).includes(minWorth) ? { minWorth: minWorth as Worth } : {}),
-        ...(p.get("since") ? { since: p.get("since")! } : {}),
-        ...(p.get("view") === "favorites" || p.get("view") === "trash" || p.get("view") === "inbox" ? { view: p.get("view") as "favorites" | "trash" | "inbox" } : {}),
-        ...(healthFilter.length ? { health: healthFilter } : {}),
-        ...(["best", "newest", "shared"].includes(p.get("sort") ?? "") ? { sort: p.get("sort") as "best" | "newest" | "shared" } : {}),
-        clean: p.get("all") !== "1",
-        ...(p.get("fuzzy") === "0" ? { fuzzy: false } : {}),
-        limit: Number(p.get("limit") ?? 200),
-        offset: Number(p.get("offset") ?? 0),
-      }, counted);
+      const list = dn.store.list(
+        {
+          excludeShareNotes: !owner,
+          ...(semantic ? { semantic } : {}),
+          ...(p.get("q") ? { q: p.get("q")! } : {}),
+          ...(p.get("category") ? { category: p.get("category")! } : {}),
+          ...(p.get("kind") ? { kind: p.get("kind") as Kind } : {}),
+          ...(minWorth && (WORTH as readonly string[]).includes(minWorth) ? { minWorth: minWorth as Worth } : {}),
+          ...(p.get("since") ? { since: p.get("since")! } : {}),
+          ...(p.get("view") === "favorites" || p.get("view") === "trash" || p.get("view") === "inbox" ? { view: p.get("view") as "favorites" | "trash" | "inbox" } : {}),
+          ...(healthFilter.length ? { health: healthFilter } : {}),
+          ...(["best", "newest", "shared"].includes(p.get("sort") ?? "") ? { sort: p.get("sort") as "best" | "newest" | "shared" } : {}),
+          clean: p.get("all") !== "1",
+          ...(p.get("fuzzy") === "0" ? { fuzzy: false } : {}),
+          limit: Number(p.get("limit") ?? 200),
+          offset: Number(p.get("offset") ?? 0),
+        },
+        counted,
+      );
       // Tools found inside each item (repos a post named or linked), by name.
       const names = new Map(list.map((i) => [i.id, i.summary?.name ?? i.title]));
       const found = new Map<number, { id: number; name: string }[]>();
@@ -54,14 +81,25 @@ export const routes: Route[] = [
       const said = owner ? dn.store.chatNotes(list.map((i) => i.id)) : new Map<number, string[]>();
       // The Inbox offers each card its best folders (the stored picks, or keyword overlap when there are none).
       const choices = p.get("view") === "inbox" ? dn.categories : null;
-      return send(200, list.map((i) => ({ ...publicItem(i), ...(choices ? { suggestions: suggestionsFor(i, choices) } : {}), found: found.get(i.id) ?? [], said: said.get(i.id) ?? [] })),
+      return send(
+        200,
+        list.map((i) => ({ ...publicItem(i), ...(choices ? { suggestions: suggestionsFor(i, choices) } : {}), found: found.get(i.id) ?? [], said: said.get(i.id) ?? [] })),
         // A misspelt query that matched nothing was searched as X-Search-Corrected instead (URI-encoded: it may hold CJK);
         // a query that did match still offers a "did you mean" spelling in X-Search-Suggested.
-        undefined, { "X-Total-Count": String(counted.total ?? list.length), ...(counted.corrected ? { "X-Search-Corrected": encodeURIComponent(counted.corrected) } : {}), ...(counted.suggested ? { "X-Search-Suggested": encodeURIComponent(counted.suggested) } : {}) });
+        undefined,
+        {
+          "X-Total-Count": String(counted.total ?? list.length),
+          ...(counted.corrected ? { "X-Search-Corrected": encodeURIComponent(counted.corrected) } : {}),
+          ...(counted.suggested ? { "X-Search-Suggested": encodeURIComponent(counted.suggested) } : {}),
+        },
+      );
     },
   },
   {
-    method: "GET", pattern: /^\/api\/items\/(\d+)$/, example: "/api/items/1", access: "read",
+    method: "GET",
+    pattern: /^\/api\/items\/(\d+)$/,
+    example: "/api/items/1",
+    access: "read",
     handler: ({ req, m, send, app: { dn, env } }) => {
       const item = dn.store.get(Number(m[1]));
       if (!item) return send(404, { error: "not found" });
@@ -78,24 +116,35 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "GET", pattern: /^\/api\/items\/(\d+)\/shares$/, example: "/api/items/1/shares", access: "password",
+    method: "GET",
+    pattern: /^\/api\/items\/(\d+)\/shares$/,
+    example: "/api/items/1/shares",
+    access: "password",
     handler: ({ req, m, send, app: { dn, env } }) => {
       if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
       const id = Number(m[1]);
       if (!dn.store.get(id)) return send(404, { error: "not found" });
-      const entries = dn.store.sourceGroupIds(id).flatMap((cardId) => {
-        const card = dn.store.get(cardId);
-        if (!card || card.trashedAt || card.flags.includes("injection")) return [];
-        return dn.store.shareTimeline(cardId).map((event) => ({ ...event, cardId, cardTitle: card.summary?.name ?? card.title }));
-      }).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
+      const entries = dn.store
+        .sourceGroupIds(id)
+        .flatMap((cardId) => {
+          const card = dn.store.get(cardId);
+          if (!card || card.trashedAt || card.flags.includes("injection")) return [];
+          return dn.store.shareTimeline(cardId).map((event) => ({ ...event, cardId, cardTitle: card.summary?.name ?? card.title }));
+        })
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, 100);
       return send(200, entries, undefined, { "cache-control": "no-store" });
     },
   },
   {
-    method: ["GET", "POST", "DELETE"], pattern: /^\/api\/items\/(\d+)\/source-links$/, example: "/api/items/1/source-links", access: "password",
+    method: ["GET", "POST", "DELETE"],
+    pattern: /^\/api\/items\/(\d+)\/source-links$/,
+    example: "/api/items/1/source-links",
+    access: "password",
     handler: async ({ req, m, json, send, app: { dn, env } }) => {
       if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
-      const id = Number(m[1]), item = dn.store.get(id);
+      const id = Number(m[1]),
+        item = dn.store.get(id);
       if (!item || item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
       if (req.method !== "GET") {
         const body = await json<{ itemId?: unknown }>();
@@ -103,16 +152,30 @@ export const routes: Route[] = [
         const other = dn.store.get(body.itemId);
         if (!other || other.trashedAt || other.flags.includes("injection")) return send(404, { error: "not found" });
         if (req.method === "POST") {
-          try { dn.store.linkSources(id, body.itemId); }
-          catch (err) { if (err instanceof ItemError) throw new BadRequest(err.message); throw err; }
+          try {
+            dn.store.linkSources(id, body.itemId);
+          } catch (err) {
+            if (err instanceof ItemError) throw new BadRequest(err.message);
+            throw err;
+          }
         } else if (!dn.store.unlinkSources(id, body.itemId)) return send(404, { error: "link not found" });
       }
-      return send(200, dn.store.sourceLinks(id).filter((card) => !card.trashedAt && !card.flags.includes("injection"))
-        .map((card) => ({ id: card.id, title: card.summary?.name ?? card.title })), undefined, { "cache-control": "no-store" });
+      return send(
+        200,
+        dn.store
+          .sourceLinks(id)
+          .filter((card) => !card.trashedAt && !card.flags.includes("injection"))
+          .map((card) => ({ id: card.id, title: card.summary?.name ?? card.title })),
+        undefined,
+        { "cache-control": "no-store" },
+      );
     },
   },
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/check-claim$/, example: "/api/items/1/check-claim", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/check-claim$/,
+    example: "/api/items/1/check-claim",
+    access: "write",
     handler: async ({ m, json, send, app: { dn, env } }) => {
       const item = dn.store.get(Number(m[1]));
       if (!item || item.trashedAt || item.flags.includes("injection")) return send(404, { error: "not found" });
@@ -121,7 +184,11 @@ export const routes: Route[] = [
       const source = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
       if (!claim || claim.length > 500 || !source || source.length > 2000) throw new BadRequest("claim and sourceUrl are required");
       let url: URL;
-      try { url = new URL(source); } catch { throw new BadRequest("sourceUrl must be an http(s) URL"); }
+      try {
+        url = new URL(source);
+      } catch {
+        throw new BadRequest("sourceUrl must be an http(s) URL");
+      }
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new BadRequest("sourceUrl must be an http(s) URL without credentials");
       if (!dn.llm) return send(409, { error: "needs an AI model (Settings → AI)" });
       try {
@@ -134,7 +201,10 @@ export const routes: Route[] = [
     },
   },
   {
-    method: ["GET", "PUT"], pattern: /^\/api\/items\/(\d+)\/releases$/, example: "/api/items/1/releases", access: "password",
+    method: ["GET", "PUT"],
+    pattern: /^\/api\/items\/(\d+)\/releases$/,
+    example: "/api/items/1/releases",
+    access: "password",
     handler: async ({ req, m, json, send, app: { dn, env } }) => {
       if (!isShareOwner(req, env, dn.store)) return send(403, { error: "owner only" });
       const item = dn.store.get(Number(m[1]));
@@ -147,24 +217,39 @@ export const routes: Route[] = [
         dn.store.setReleaseWatch(item.id, body.enabled ? repo : null);
       }
       const watch = dn.store.releaseWatch(item.id);
-      return send(200, {
-        supported: !!repo, enabled: !!watch, repo: watch?.repo ?? repo,
-        initialized: !!watch?.initialized, checkedAt: watch?.checkedAt ?? null, error: watch?.lastError ?? null,
-        events: watch ? dn.store.releaseEvents(item.id) : [],
-      }, undefined, { "cache-control": "no-store" });
+      return send(
+        200,
+        {
+          supported: !!repo,
+          enabled: !!watch,
+          repo: watch?.repo ?? repo,
+          initialized: !!watch?.initialized,
+          checkedAt: watch?.checkedAt ?? null,
+          error: watch?.lastError ?? null,
+          events: watch ? dn.store.releaseEvents(item.id) : [],
+        },
+        undefined,
+        { "cache-control": "no-store" },
+      );
     },
   },
   // A card's picture, through the proxy (same read rule as the card itself). The stored URL never reaches the page.
   {
-    method: "GET", pattern: /^\/api\/media\/(\d+)\/(\d+)$/, example: "/api/media/1/0", access: "read",
+    method: "GET",
+    pattern: /^\/api\/media\/(\d+)\/(\d+)$/,
+    example: "/api/media/1/0",
+    access: "read",
     handler: async ({ m, res, send, app: { dn, env } }) => {
       const ref = dn.store.get(Number(m[1]))?.media?.[Number(m[2])];
       if (!ref) return send(404, { error: "not found" });
       try {
         const media = await loadMedia(join(driftnetHome(env), "media"), ref.url, { blockDomains: env.DRIFTNET_BLOCK_DOMAINS, capBytes: mediaCacheBytes(env) });
         res.writeHead(200, {
-          "content-type": media.type, "content-length": media.bytes.length, "cache-control": "private, max-age=86400",
-          "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'",
+          "content-type": media.type,
+          "content-length": media.bytes.length,
+          "cache-control": "private, max-age=86400",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'",
         });
         return res.end(media.bytes);
       } catch (err) {
@@ -176,7 +261,10 @@ export const routes: Route[] = [
   },
   // Many cards at once (multi-select in the page); each call is one transaction and returns what undo needs.
   {
-    method: "POST", pattern: /^\/api\/items\/bulk(\/undo)?$/, example: "/api/items/bulk", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/bulk(\/undo)?$/,
+    example: "/api/items/bulk",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const body = await json<unknown>();
       const out = !m[1] ? bulkAction(dn.store, body, actorOf(req, env, dn.store)) : bulkUndo(dn.store, body, Date.now(), actorOf(req, env, dn.store));
@@ -185,7 +273,10 @@ export const routes: Route[] = [
   },
   // Fetch a card's page again and redo its summary; the reader's note, stars, shares and chosen folder stay.
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/refresh$/, example: "/api/items/1/refresh", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/refresh$/,
+    example: "/api/items/1/refresh",
+    access: "write",
     handler: async ({ m, send, app: { dn } }) => {
       const id = Number(m[1]);
       if (!dn.store.get(id)) return send(404, { error: "not found" });
@@ -203,7 +294,10 @@ export const routes: Route[] = [
   },
   // Re-extract only the card's pictures (no summary, no model): the cheap way to backfill older cards.
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/media\/refresh$/, example: "/api/items/1/media/refresh", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/media\/refresh$/,
+    example: "/api/items/1/media/refresh",
+    access: "write",
     handler: async ({ m, send, app: { dn } }) => {
       const id = Number(m[1]);
       try {
@@ -218,7 +312,10 @@ export const routes: Route[] = [
   },
   // Check one card's link now (dead / archived / stale / moved / ok); the weekly job does the same in batches.
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/health$/, example: "/api/items/1/health", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/health$/,
+    example: "/api/items/1/health",
+    access: "write",
     handler: async ({ m, send, app: { dn } }) => {
       const item = dn.store.get(Number(m[1]));
       if (!item) return send(404, { error: "not found" });
@@ -227,13 +324,14 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/move$/, example: "/api/items/1/move", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/move$/,
+    example: "/api/items/1/move",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const { folder } = await json<{ folder?: string }>();
       try {
-        return dn.store.moveItem(Number(m[1]), String(folder ?? ""), actorOf(req, env, dn.store))
-          ? send(200, publicItem(dn.store.get(Number(m[1]))!))
-          : send(404, { error: "not found" });
+        return dn.store.moveItem(Number(m[1]), String(folder ?? ""), actorOf(req, env, dn.store)) ? send(200, publicItem(dn.store.get(Number(m[1]))!)) : send(404, { error: "not found" });
       } catch (err) {
         if (err instanceof FolderError) return send(400, { error: err.message });
         throw err;
@@ -241,7 +339,10 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "PUT", pattern: /^\/api\/items\/(\d+)\/note$/, example: "/api/items/1/note", access: "write",
+    method: "PUT",
+    pattern: /^\/api\/items\/(\d+)\/note$/,
+    example: "/api/items/1/note",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const { note } = await json<{ note?: string }>();
       const id = Number(m[1]);
@@ -250,7 +351,10 @@ export const routes: Route[] = [
   },
   // The tag list is replaced as a whole ([] clears it).
   {
-    method: "PUT", pattern: /^\/api\/items\/(\d+)\/tags$/, example: "/api/items/1/tags", access: "write",
+    method: "PUT",
+    pattern: /^\/api\/items\/(\d+)\/tags$/,
+    example: "/api/items/1/tags",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const { tags } = await json<{ tags?: unknown }>();
       if (!Array.isArray(tags)) throw new BadRequest("tags must be an array of strings");
@@ -265,7 +369,10 @@ export const routes: Route[] = [
   },
   // Delete a card for good: only from the trash, and its history goes with it.
   {
-    method: "DELETE", pattern: /^\/api\/items\/(\d+)$/, example: "/api/items/1", access: "write",
+    method: "DELETE",
+    pattern: /^\/api\/items\/(\d+)$/,
+    example: "/api/items/1",
+    access: "write",
     handler: ({ m, send, app: { dn } }) => {
       try {
         return dn.store.purgeItem(Number(m[1])) ? send(200, { ok: true }) : send(404, { error: "not found" });
@@ -277,33 +384,47 @@ export const routes: Route[] = [
   },
   // Empty the trash: every trashed card, in one transaction.
   {
-    method: "DELETE", pattern: "/api/trash", access: "write",
+    method: "DELETE",
+    pattern: "/api/trash",
+    access: "write",
     handler: ({ send, app: { dn } }) => send(200, { ok: true, removed: dn.store.purgeTrash() }),
   },
   // What this card looked like before each of its last 20 changes (same read rule as the card), and putting one back.
   {
-    method: "GET", pattern: /^\/api\/items\/(\d+)\/history$/, example: "/api/items/1/history", access: "read",
+    method: "GET",
+    pattern: /^\/api\/items\/(\d+)\/history$/,
+    example: "/api/items/1/history",
+    access: "read",
     handler: ({ req, m, send, app: { dn, env } }) => {
       const id = Number(m[1]);
       if (!dn.store.get(id)) return send(404, { error: "not found" });
       // The reader's private note is for admins only; a read key sees what else changed.
       const admin = isAdmin(req, env, dn.store);
-      return send(200, dn.store.history(id).map((h) => {
-        if (admin || !("note" in h.before)) return h;
-        const { note: _note, ...before } = h.before;
-        return { ...h, before };
-      }));
+      return send(
+        200,
+        dn.store.history(id).map((h) => {
+          if (admin || !("note" in h.before)) return h;
+          const { note: _note, ...before } = h.before;
+          return { ...h, before };
+        }),
+      );
     },
   },
   {
-    method: "DELETE", pattern: /^\/api\/items\/(\d+)\/history$/, example: "/api/items/1/history", access: "write",
+    method: "DELETE",
+    pattern: /^\/api\/items\/(\d+)\/history$/,
+    example: "/api/items/1/history",
+    access: "write",
     handler: ({ m, send, app: { dn } }) => {
       const id = Number(m[1]);
       return dn.store.get(id) ? send(200, { ok: true, removed: dn.store.forgetHistory(id) }) : send(404, { error: "not found" });
     },
   },
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/history\/(\d+)\/restore$/, example: "/api/items/1/history/1/restore", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/history\/(\d+)\/restore$/,
+    example: "/api/items/1/history/1/restore",
+    access: "write",
     handler: ({ req, m, send, app: { dn, env } }) => {
       try {
         return send(200, publicItem(dn.store.restoreVersion(Number(m[1]), Number(m[2]), actorOf(req, env, dn.store))));
@@ -314,7 +435,10 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/feedback$/, example: "/api/items/1/feedback", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/feedback$/,
+    example: "/api/items/1/feedback",
+    access: "write",
     handler: async ({ req, m, send, json, app: { dn, env } }) => {
       const id = Number(m[1]);
       if (!dn.store.get(id)) return send(404, { error: "not found" });
@@ -327,23 +451,30 @@ export const routes: Route[] = [
   },
   // Library actions from the web page: trash / restore / favorite / unfavorite.
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/(trash|restore|favorite|unfavorite)$/, example: "/api/items/1/trash", access: "write",
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/(trash|restore|favorite|unfavorite)$/,
+    example: "/api/items/1/trash",
+    access: "write",
     handler: ({ req, m, send, app: { dn, env } }) => {
       const id = Number(m[1]);
       const action = m[2];
       const actor = actorOf(req, env, dn.store);
-      const ok =
-        action === "trash" || action === "restore"
-          ? dn.store.setTrashed(id, action === "trash", actor)
-          : dn.store.setFavorite(id, action === "favorite", actor);
+      const ok = action === "trash" || action === "restore" ? dn.store.setTrashed(id, action === "trash", actor) : dn.store.setFavorite(id, action === "favorite", actor);
       return ok ? send(200, publicItem(dn.store.get(id)!)) : send(404, { error: "not found" });
     },
   },
   {
-    method: "POST", pattern: "/api/ingest", access: "write",
+    method: "POST",
+    pattern: "/api/ingest",
+    access: "write",
     handler: async ({ send, json, app: { dn } }) => {
       const body = await json<{
-        text?: string; url?: string; note?: string; chat?: string; platform?: string; page?: PageContent;
+        text?: string;
+        url?: string;
+        note?: string;
+        chat?: string;
+        platform?: string;
+        page?: PageContent;
       }>();
       const ctx = {
         platform: /^[a-z0-9-]{1,32}$/.test(body.platform ?? "") ? body.platform! : "http",
@@ -386,7 +517,10 @@ export const routes: Route[] = [
   },
   // The agent queue. Always needs the password: taking work leases items.
   {
-    method: "POST", pattern: "/api/pending", access: "write", denied: NEEDS_PASSWORD,
+    method: "POST",
+    pattern: "/api/pending",
+    access: "write",
+    denied: NEEDS_PASSWORD,
     handler: async ({ req, send, json, app: { dn, env } }) => {
       if (!token(env)) return send(401, { error: NEEDS_PASSWORD });
       const body = await json<{ limit?: number; agent?: string }>();
@@ -404,7 +538,11 @@ export const routes: Route[] = [
     },
   },
   {
-    method: "POST", pattern: /^\/api\/items\/(\d+)\/enrich$/, example: "/api/items/1/enrich", access: "write", denied: NEEDS_PASSWORD,
+    method: "POST",
+    pattern: /^\/api\/items\/(\d+)\/enrich$/,
+    example: "/api/items/1/enrich",
+    access: "write",
+    denied: NEEDS_PASSWORD,
     handler: async ({ m, send, json, app: { dn, env } }) => {
       if (!token(env)) return send(401, { error: NEEDS_PASSWORD });
       const body = await json<Record<string, unknown>>();

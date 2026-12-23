@@ -13,10 +13,7 @@ const resultSchema = z.object({
 export class FactCheckError extends Error {}
 
 /** Compare a user-supplied claim against a user-selected source, never asserting that the source is official. */
-export async function checkClaim(
-  llm: LlmProvider, claim: string, sourceUrl: string, language: string,
-  fetchPage: (url: string) => Promise<Digest | null> = extractWeb,
-) {
+export async function checkClaim(llm: LlmProvider, claim: string, sourceUrl: string, language: string, fetchPage: (url: string) => Promise<Digest | null> = extractWeb) {
   const page = await fetchPage(sourceUrl);
   if (!page?.text.trim()) throw new FactCheckError("the source did not return readable text");
   const text = page.text.slice(0, 8000);
@@ -38,11 +35,11 @@ export async function checkClaim(
   const quote = normalize(result.quote);
   const matched = quote.length >= 8 && normalize(text).includes(quote);
   return {
-    claim, sourceUrl: page.url, checkedAt: new Date().toISOString(),
+    claim,
+    sourceUrl: page.url,
+    checkedAt: new Date().toISOString(),
     verdict: result.verdict !== "unknown" && matched ? result.verdict : "unknown",
-    explanation: result.verdict !== "unknown" && !matched
-      ? "The model did not provide a matching source quotation; its conclusion was not accepted."
-      : result.explanation,
+    explanation: result.verdict !== "unknown" && !matched ? "The model did not provide a matching source quotation; its conclusion was not accepted." : result.explanation,
     quote: matched ? quote : "",
   };
 }

@@ -26,8 +26,9 @@ if (process.argv.includes("--icons")) {
     const png = join(tmp, `${size}.png`);
     const data = readFileSync(join(root, "assets", svg), "base64");
     writeFileSync(page, `<!doctype html><body style="margin:0;background:transparent"><img src="data:image/svg+xml;base64,${data}" width="${size}" height="${size}" style="display:block"></body>`);
-    execFileSync(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--default-background-color=00000000",
-      `--window-size=${size},${size}`, `--screenshot=${png}`, `file://${page}`], { stdio: "ignore" });
+    execFileSync(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--default-background-color=00000000", `--window-size=${size},${size}`, `--screenshot=${png}`, `file://${page}`], {
+      stdio: "ignore",
+    });
     renameSync(png, join(src, "icons", `${size}.png`));
   }
   rmSync(tmp, { recursive: true, force: true });

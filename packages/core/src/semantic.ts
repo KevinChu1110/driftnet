@@ -15,15 +15,25 @@ export const EMBED_TEXT_MAX = 400;
 export function embedText(item: Item, opts: { includeNote: boolean; folder?: string }): string {
   const s = item.summary;
   let host = "";
-  try { host = new URL(item.url).hostname.replace(/^www\./, ""); } catch { /* not a URL */ }
+  try {
+    host = new URL(item.url).hostname.replace(/^www\./, "");
+  } catch {
+    /* not a URL */
+  }
   const name = s?.name || item.title;
   // Contextual prefix: where the card sits and what it is in one sentence, so a short card is not judged on its words alone.
   // The one-liner moves into the prefix instead of being said twice.
   const lead = s?.oneLiner ?? "";
   const prefix = opts.folder !== undefined ? [opts.folder && lead ? `${opts.folder}: ${lead}` : opts.folder || lead] : [];
   const parts = [
-    ...prefix, name, ...(opts.folder !== undefined ? [] : [s?.oneLiner]), s?.tags?.length ? s.tags.join(", ") : "", ...(s?.highlights ?? []).slice(0, 3),
-    item.title !== name ? item.title : "", host, opts.includeNote ? (item.note ?? "").slice(0, 120) : "",
+    ...prefix,
+    name,
+    ...(opts.folder !== undefined ? [] : [s?.oneLiner]),
+    s?.tags?.length ? s.tags.join(", ") : "",
+    ...(s?.highlights ?? []).slice(0, 3),
+    item.title !== name ? item.title : "",
+    host,
+    opts.includeNote ? (item.note ?? "").slice(0, 120) : "",
   ].filter((p): p is string => !!p?.trim());
   return parts.join(". ").replace(/\s+/g, " ").slice(0, EMBED_TEXT_MAX);
 }
@@ -75,7 +85,10 @@ export class Semantic {
   private contextual = false;
   private locale: Locale = "en";
 
-  constructor(private readonly store: Store, opts: SemanticOptions = {}) {
+  constructor(
+    private readonly store: Store,
+    opts: SemanticOptions = {},
+  ) {
     this.opts = { queryTimeoutMs: 1500, batch: 16, cacheSize: 200, cooldownMs: 30_000, queriesPerMinute: 30, ...opts };
     this.tokens = this.opts.queriesPerMinute;
     store.onIndexed = (id) => this.enqueue(id);
@@ -84,10 +97,16 @@ export class Semantic {
   /** True once configure() has run (the server started it); reconfigure() then keeps it in step with the settings. */
   configured = false;
 
-  get enabled(): boolean { return !!this.embedder; }
-  get label(): string { return this.embedder?.label ?? "off"; }
+  get enabled(): boolean {
+    return !!this.embedder;
+  }
+  get label(): string {
+    return this.embedder?.label ?? "off";
+  }
   /** Cosine similarity a vector-only hit needs to join a search (setting, else the model's default). */
-  get floor(): number { return this.floorOverride ?? this.embedder?.floor ?? DEFAULT_FLOOR; }
+  get floor(): number {
+    return this.floorOverride ?? this.embedder?.floor ?? DEFAULT_FLOOR;
+  }
 
   /** Cards like this one: vectors need to be this similar (0.15 stricter than a search hit). */
   related(id: number, limit = 5): { id: number; name: string }[] {
@@ -99,8 +118,12 @@ export class Semantic {
     this.configured = true;
     let embedder: Embedder | undefined;
     let problem = "";
-    try { embedder = await createEmbedder(env, this.opts.fetch ? { fetch: this.opts.fetch } : {}); }
-    catch (e) { if (!(e instanceof EmbedConfigError)) throw e; problem = e.message; }
+    try {
+      embedder = await createEmbedder(env, this.opts.fetch ? { fetch: this.opts.fetch } : {});
+    } catch (e) {
+      if (!(e instanceof EmbedConfigError)) throw e;
+      problem = e.message;
+    }
     const f = Number(env.DRIFTNET_EMBED_FLOOR);
     this.floorOverride = env.DRIFTNET_EMBED_FLOOR && f > 0 && f < 1 ? f : undefined;
     // Saving an unrelated setting must not throw away the cache or restart the backfill.
@@ -111,7 +134,7 @@ export class Semantic {
     this.syncRecipe();
     return embedder
       ? `semantic search: on (${embedder.label}${embedder.local ? ", local" : ""}); ${this.store.vectors.count()} items embedded, the rest in the background`
-      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : " (no local embedding model found; see docs/how-it-works.md \"Search by meaning\")"}`;
+      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : ' (no local embedding model found; see docs/how-it-works.md "Search by meaning")'}`;
   }
 
   /** Install an embedder (tests, plugins). Vectors of another model are dropped, then the backfill starts. */
@@ -120,7 +143,9 @@ export class Semantic {
     this.generation++;
     this.cache.clear();
     this.queue.clear();
-    this.coolUntil = 0; this.failures = 0; this.retryAt = 0;
+    this.coolUntil = 0;
+    this.failures = 0;
+    this.retryAt = 0;
     this.store.vectors.setModel(embedder?.model ?? null);
     if (!embedder) return;
     for (const id of this.store.vectors.missing(1_000_000)) this.queue.add(id);
@@ -174,7 +199,15 @@ export class Semantic {
   private kick(): void {
     if (this.running || !this.queue.size || !this.embedder || Date.now() < this.retryAt) return;
     // setImmediate: never on the caller's stack, so ingest returns first.
-    this.running = new Promise<void>((resolve) => setImmediate(() => { void this.drain().finally(() => { this.running = null; resolve(); this.kick(); }); }));
+    this.running = new Promise<void>((resolve) =>
+      setImmediate(() => {
+        void this.drain().finally(() => {
+          this.running = null;
+          resolve();
+          this.kick();
+        });
+      }),
+    );
   }
 
   private async drain(): Promise<void> {
@@ -197,9 +230,14 @@ export class Semantic {
       }
       if (!work.length) continue;
       try {
-        const vecs = await embedder.embed(work.map((w) => w.text), "document");
+        const vecs = await embedder.embed(
+          work.map((w) => w.text),
+          "document",
+        );
         if (gen !== this.generation) return;
-        work.forEach((w, i) => { if (this.store.get(w.id)) this.store.vectors.put(w.id, embedder.model, w.hash, vecs[i]!); }); // a card purged mid-flight gets no vector
+        work.forEach((w, i) => {
+          if (this.store.get(w.id)) this.store.vectors.put(w.id, embedder.model, w.hash, vecs[i]!);
+        }); // a card purged mid-flight gets no vector
         this.failures = 0;
       } catch (e) {
         if (gen !== this.generation) return;
@@ -227,7 +265,11 @@ export class Semantic {
     if (!embedder || [...text].length < 2 || this.store.vectors.count() === 0) return null;
     const key = `${embedder.model}\n${text.toLowerCase()}`;
     const hit = this.cache.get(key);
-    if (hit) { this.cache.delete(key); this.cache.set(key, hit); return { vec: hit, floor: this.floor }; }
+    if (hit) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+      return { vec: hit, floor: this.floor };
+    }
     if (Date.now() < this.coolUntil) return null;
     // One request per distinct query at a time: concurrent identical searches share it.
     const running = this.inflight.get(key);
@@ -235,12 +277,17 @@ export class Semantic {
     if (!this.takeToken()) return null; // over the budget: keyword-only, no provider call
     const p = this.fetchQuery(embedder, key, text);
     this.inflight.set(key, p);
-    try { return await p; } finally { this.inflight.delete(key); }
+    try {
+      return await p;
+    } finally {
+      this.inflight.delete(key);
+    }
   }
 
   /** Token bucket (queriesPerMinute, refilled continuously) so a loop of searches cannot run up the embedding bill. */
   private takeToken(): boolean {
-    const cap = this.opts.queriesPerMinute, now = Date.now();
+    const cap = this.opts.queriesPerMinute,
+      now = Date.now();
     this.tokens = Math.min(cap, this.tokens + ((now - this.refilled) / 60_000) * cap);
     this.refilled = now;
     if (this.tokens < 1) return false;
@@ -254,7 +301,9 @@ export class Semantic {
     try {
       const vec = await Promise.race([
         embedder.embed([text], "query", budget).then((v) => v[0]!),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), budget); }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timed out")), budget);
+        }),
       ]);
       if (embedder !== this.embedder) return null;
       this.cache.set(key, vec);

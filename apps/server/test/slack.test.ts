@@ -63,8 +63,7 @@ test("Slack Socket Mode: connect, ack, reply in thread, reconnect on disconnect"
     await until(() => sockets.length === 1);
     assert.deepEqual(opens, ["Bearer xapp-test"]);
 
-    const event = (id: string, ev: object) =>
-      sockets.at(-1)!.send(JSON.stringify({ type: "events_api", envelope_id: id, payload: { type: "event_callback", event: ev } }));
+    const event = (id: string, ev: object) => sockets.at(-1)!.send(JSON.stringify({ type: "events_api", envelope_id: id, payload: { type: "event_callback", event: ev } }));
     // Slack wraps links as <url|label>.
     event("env-1", { type: "message", channel: "C1", user: "U1", ts: "171.0001", text: "look <https://slack.test/a|slack.test/a>" });
     event("env-2", { type: "message", subtype: "bot_message", bot_id: "B1", channel: "C1", ts: "171.0002", text: "https://slack.test/b" });

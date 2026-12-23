@@ -15,15 +15,58 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm version:check
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm build:npm
+
+  # The web page and the Chrome extension, driven in a real browser.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chrome for Testing
+        # The extension test loads an unpacked extension, which branded Chrome no longer allows.
+        run: |
+          chrome=$(npx --yes @puppeteer/browsers@3.3.3 install chrome@stable --path "$RUNNER_TEMP/chrome" | tail -1 | cut -d' ' -f2-)
+          test -x "$chrome"
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          # Ubuntu 24.04 blocks the unprivileged user namespaces Chrome's sandbox needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm e2e:web
+      - run: pnpm e2e:extension
+
+  # The cloud server's image builds and the container answers its health check.
+  cloud-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -f deploy/cloud/Dockerfile -t driftnet-cloud .
+      - name: Start it and wait until healthy
+        run: |
+          docker run -d --name cloud --network host \
+            -e DRIFTNET_CLOUD_DOMAIN=localhost:8790 -e DRIFTNET_CLOUD_SCHEME=http -e DRIFTNET_CLOUD_BACKUP_DIR=/data/backups driftnet-cloud
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' cloud)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs cloud
+          [ "$status" = healthy ]
+          curl --fail --silent --show-error http://localhost:8790/healthz
+          docker exec cloud sh -c 'ls /data/backups/*/control.db'

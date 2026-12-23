@@ -41,9 +41,41 @@ export const LINK_MINUTES = 10;
 
 /** Subdomains that are not anyone's catalogue. */
 const RESERVED = new Set([
-  "www", "app", "api", "admin", "mail", "smtp", "imap", "ftp", "ns1", "ns2", "mx", "cdn", "static", "assets",
-  "status", "help", "docs", "blog", "support", "billing", "auth", "login", "signup", "account", "dashboard",
-  "mcp", "oauth", "webhooks", "cloud", "driftnet", "root", "test", "dev", "staging", "beta",
+  "www",
+  "app",
+  "api",
+  "admin",
+  "mail",
+  "smtp",
+  "imap",
+  "ftp",
+  "ns1",
+  "ns2",
+  "mx",
+  "cdn",
+  "static",
+  "assets",
+  "status",
+  "help",
+  "docs",
+  "blog",
+  "support",
+  "billing",
+  "auth",
+  "login",
+  "signup",
+  "account",
+  "dashboard",
+  "mcp",
+  "oauth",
+  "webhooks",
+  "cloud",
+  "driftnet",
+  "root",
+  "test",
+  "dev",
+  "staging",
+  "beta",
 ]);
 
 /** 3–30 of a-z, 0-9 and inner dashes: what a DNS label and a readable URL both accept. */
@@ -159,8 +191,7 @@ export class ControlDb {
 
   createUser(email: string, handle: string): User {
     const id = randomBytes(12).toString("hex");
-    this.db.prepare("INSERT INTO users (id, email, handle, tenant_secret, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(id, normalizeEmail(email), handle, newSecret(), new Date().toISOString());
+    this.db.prepare("INSERT INTO users (id, email, handle, tenant_secret, created_at) VALUES (?, ?, ?, ?, ?)").run(id, normalizeEmail(email), handle, newSecret(), new Date().toISOString());
     return this.userById(id)!;
   }
 
@@ -175,9 +206,7 @@ export class ControlDb {
     const limit = (this.db.prepare("SELECT ai_daily FROM users WHERE id = ?").get(userId) as { ai_daily: number } | undefined)?.ai_daily ?? 0;
     if (limit <= 0) return false;
     // One statement, so two calls at once can't both take the last one.
-    const r = this.db.prepare(
-      "INSERT INTO ai_usage (user_id, day, calls) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET calls = calls + 1 WHERE calls < ?",
-    ).run(userId, day, limit);
+    const r = this.db.prepare("INSERT INTO ai_usage (user_id, day, calls) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET calls = calls + 1 WHERE calls < ?").run(userId, day, limit);
     if (Math.random() < 0.01) this.db.prepare("DELETE FROM ai_usage WHERE day < ?").run(new Date(now - 40 * 86_400_000).toISOString().slice(0, 10));
     return r.changes > 0;
   }
@@ -208,7 +237,10 @@ export class ControlDb {
     const r = this.db.prepare("SELECT user_id, expires_at FROM link_codes WHERE hash = ?").get(hash(clean)) as { user_id: string; expires_at: string } | undefined;
     if (!r || r.expires_at < new Date(now).toISOString()) return null;
     if (!this.db.prepare("DELETE FROM link_codes WHERE hash = ?").run(hash(clean)).changes) return null;
-    this.db.prepare("INSERT INTO chat_links (platform, chat_id, user_id, title, linked_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(platform, chat_id) DO UPDATE SET user_id = excluded.user_id, title = excluded.title, linked_at = excluded.linked_at")
+    this.db
+      .prepare(
+        "INSERT INTO chat_links (platform, chat_id, user_id, title, linked_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(platform, chat_id) DO UPDATE SET user_id = excluded.user_id, title = excluded.title, linked_at = excluded.linked_at",
+      )
       .run(platform, chatId, r.user_id, title.slice(0, 100), new Date(now).toISOString());
     return this.userById(r.user_id);
   }
@@ -219,8 +251,14 @@ export class ControlDb {
   }
 
   chatsOf(userId: string): { platform: string; chatId: string; title: string; linkedAt: string }[] {
-    return (this.db.prepare("SELECT platform, chat_id, title, linked_at FROM chat_links WHERE user_id = ? ORDER BY linked_at").all(userId) as
-      { platform: string; chat_id: string; title: string; linked_at: string }[]).map((r) => ({ platform: r.platform, chatId: r.chat_id, title: r.title, linkedAt: r.linked_at }));
+    return (
+      this.db.prepare("SELECT platform, chat_id, title, linked_at FROM chat_links WHERE user_id = ? ORDER BY linked_at").all(userId) as {
+        platform: string;
+        chat_id: string;
+        title: string;
+        linked_at: string;
+      }[]
+    ).map((r) => ({ platform: r.platform, chatId: r.chat_id, title: r.title, linkedAt: r.linked_at }));
   }
 
   /** Unties a chat; with userId, only if it is that account's. Returns whether one was removed. */
@@ -243,7 +281,9 @@ export class ControlDb {
 
   subscriptionOf(userId: string): Subscription | null {
     const r = this.db.prepare("SELECT * FROM subscriptions WHERE user_id = ?").get(userId) as Record<string, string | null> | undefined;
-    return r ? { userId, provider: r.provider!, customerId: r.customer_id!, subscriptionId: r.subscription_id!, status: r.status!, periodEnd: r.period_end, cancelAt: r.cancel_at, at: r.updated_at! } : null;
+    return r
+      ? { userId, provider: r.provider!, customerId: r.customer_id!, subscriptionId: r.subscription_id!, status: r.status!, periodEnd: r.period_end, cancelAt: r.cancel_at, at: r.updated_at! }
+      : null;
   }
 
   /** Stores a subscription's state unless a newer one is already stored; returns whether it was. */
@@ -252,10 +292,13 @@ export class ControlDb {
     if (cur && cur.subscriptionId === s.subscriptionId && cur.at > s.at) return false;
     // A different, older subscription of this account (one that was replaced) doesn't take over again.
     if (cur && cur.subscriptionId !== s.subscriptionId && cur.at > s.at) return false;
-    this.db.prepare(`INSERT INTO subscriptions (user_id, provider, customer_id, subscription_id, status, period_end, cancel_at, updated_at)
+    this.db
+      .prepare(
+        `INSERT INTO subscriptions (user_id, provider, customer_id, subscription_id, status, period_end, cancel_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET provider = excluded.provider, customer_id = excluded.customer_id, subscription_id = excluded.subscription_id,
-        status = excluded.status, period_end = excluded.period_end, cancel_at = excluded.cancel_at, updated_at = excluded.updated_at`)
+        status = excluded.status, period_end = excluded.period_end, cancel_at = excluded.cancel_at, updated_at = excluded.updated_at`,
+      )
       .run(s.userId, s.provider, s.customerId, s.subscriptionId, s.status, s.periodEnd, s.cancelAt, s.at);
     return true;
   }
@@ -265,7 +308,8 @@ export class ControlDb {
   }
 
   setCustomer(userId: string, provider: string, customerId: string): void {
-    this.db.prepare("INSERT INTO billing_customers (user_id, provider, customer_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET provider = excluded.provider, customer_id = excluded.customer_id")
+    this.db
+      .prepare("INSERT INTO billing_customers (user_id, provider, customer_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET provider = excluded.provider, customer_id = excluded.customer_id")
       .run(userId, provider, customerId);
   }
 
@@ -298,7 +342,8 @@ export class ControlDb {
   createLoginCode(email: string, handle: string | null, browser: string | null = null, next: string | null = null, now = Date.now()): string {
     const code = newSecret();
     this.db.prepare("DELETE FROM login_codes WHERE expires_at < ?").run(new Date(now).toISOString());
-    this.db.prepare("INSERT INTO login_codes (hash, email, handle, expires_at, browser, next) VALUES (?, ?, ?, ?, ?, ?)")
+    this.db
+      .prepare("INSERT INTO login_codes (hash, email, handle, expires_at, browser, next) VALUES (?, ?, ?, ?, ?, ?)")
       .run(hash(code), normalizeEmail(email), handle, new Date(now + LOGIN_MINUTES * 60_000).toISOString(), browser ? hash(browser) : null, next);
     return code;
   }
@@ -323,8 +368,7 @@ export class ControlDb {
   createSession(userId: string, now = Date.now()): string {
     const token = newSecret();
     this.db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(new Date(now).toISOString());
-    this.db.prepare("INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)")
-      .run(hash(token), userId, new Date(now + SESSION_DAYS * 86_400_000).toISOString());
+    this.db.prepare("INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)").run(hash(token), userId, new Date(now + SESSION_DAYS * 86_400_000).toISOString());
     return token;
   }
 
