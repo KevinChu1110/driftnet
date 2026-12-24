@@ -43,6 +43,7 @@ export { cardLink, linkTo, type CardLinker } from "./render.ts";
 export { cardSig, cardSigOk, linkSigOk, signLink } from "./sign.ts";
 export { loadPlugins, type PluginApi, type PluginExports } from "./plugins.ts";
 export {
+  DATA_RESTORED,
   FolderError,
   HistoryError,
   HISTORY_KEEP,

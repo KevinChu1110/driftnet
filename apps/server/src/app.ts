@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { cardSigOk, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
+import { cardSigOk, DATA_RESTORED, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
 import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, token, Tunnel } from "./access.ts";
 import { Settings } from "./settings.ts";
 import type { ChatManager } from "./chats.ts";
@@ -229,7 +229,9 @@ export function createHandler(opts: AppOptions): RequestHandler {
       return send(res, 400, { error: "bad address" });
     }
     const path = url.pathname;
-    const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);
+    // Also when the work is done: it may have taken a while.
+    const reply: Ctx["send"] = (status, body, type, headers) => (dn.store.replaced ? send(res, 503, { error: DATA_RESTORED }) : send(res, status, body, type, headers));
+    if (dn.store.replaced) return send(res, 503, { error: DATA_RESTORED });
     try {
       const method = req.method ?? "GET";
       let route: Route | undefined;
@@ -275,7 +277,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
       }
       // The path is the visitor's: passed as an argument, so a "%c" in it can't swallow the error.
       console.error("[http] %s %s:", req.method, path, err);
-      if (!res.headersSent) send(res, 500, { error: "internal error" });
+      if (!res.headersSent) reply(500, { error: "internal error" });
     }
   };
 }

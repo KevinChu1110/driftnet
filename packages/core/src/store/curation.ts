@@ -2,6 +2,7 @@ import type { Item, Summary, Worth } from "../types.ts";
 import { unindexItem } from "../search-index.ts";
 import { guard } from "../guard.ts";
 import { type ItemRow, type Reputation, ItemError, type Note, clampInt, WORTH_ORDER, PENDING_SQL, toItem, type NoteRow, toNote } from "./types.ts";
+import { DATA_RESTORED } from "./base.ts";
 import { FolderStore } from "./folders.ts";
 
 /** What readers and agents do to cards: notes, trash, tags, favorites, votes, and the queue of cards waiting for a summary. */
@@ -203,6 +204,7 @@ export class CurationStore extends FolderStore {
          ON CONFLICT(item_id, voter) DO UPDATE SET vote = excluded.vote, reason = excluded.reason`,
       )
       .run(itemId, vote, voter, reason ?? null);
+    if (this.replaced) throw new Error(DATA_RESTORED); // chats answer "noted" to a vote
   }
 
   /**

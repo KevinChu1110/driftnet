@@ -17,6 +17,7 @@ import type { Hit } from "./vectors.ts";
 import { type ItemRow, type ListQuery, RRF_K, SEMANTIC_MAX, DEFAULT_FLOOR, clampInt, WORTH_ORDER, toItem } from "./store/types.ts";
 import { CurationStore } from "./store/curation.ts";
 
+export { DATA_RESTORED } from "./store/base.ts";
 export { FolderError, ItemError, HistoryError, HISTORY_KEEP, HISTORY_DAYS, NOTE_WITHHELD, OAUTH_ACCESS_TTL_MS, OAUTH_REFRESH_TTL_MS, hashToken, DEFAULT_FLOOR } from "./store/types.ts";
 export type { Reputation, Folder, FolderRow, HistoryEntry, ShareEvent, ReleaseWatch, ReleaseEvent, AgentToken, Note, ListQuery, RepoFacts } from "./store/types.ts";
 

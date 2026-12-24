@@ -612,6 +612,7 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
   if (!existsSync(pending)) return null;
   const ts = stamp();
   let before: string | undefined;
+  let hold: DatabaseSync | undefined;
   try {
     try {
       await inspectDb(pending);
@@ -620,6 +621,14 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
     }
     if (existsSync(dbPath)) {
       before = `${dbPath}.before-restore-${ts}`;
+      // An agent may still have the file open. Until the new one is in place its writes wait: one that landed after the
+      // copy below would be in neither file, and its save already confirmed.
+      try {
+        hold = new DatabaseSync(dbPath, { timeout: 5000 });
+        hold.exec("BEGIN IMMEDIATE");
+      } catch {
+        /* not readable as a database, or busy all the time: replaced all the same */
+      }
       try {
         const live = new DatabaseSync(dbPath, { readOnly: true });
         try {
@@ -633,6 +642,7 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
         for (const sfx of ["", "-wal", "-shm"]) if (existsSync(dbPath + sfx)) copyFileSync(dbPath + sfx, before + sfx);
       }
       keepCounting(before, pending);
+      if (process.platform === "win32") hold?.close(); // an open file can't be removed there
       for (const sfx of ["-wal", "-shm", ""]) if (existsSync(dbPath + sfx)) unlinkSync(dbPath + sfx);
     }
     renameSync(pending, dbPath);
@@ -658,6 +668,8 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
     log(`[restore] WARNING: the staged restore was not applied (${(err as Error).message}); kept as ${aside}, starting with the current database`);
     pruneRestoreLeftovers(dbPath);
     return null;
+  } finally {
+    if (hold?.isOpen) hold.close();
   }
   log(`[restore] restored the database from a backup${before ? `; the previous one is kept as ${before}` : ""}`);
   pruneRestoreLeftovers(dbPath);

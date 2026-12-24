@@ -1,6 +1,21 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, ItemError, suggestionsFor, summaryDepth, summaryLimits, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
+import {
+  BlockedUrl,
+  canonicalize,
+  DATA_RESTORED,
+  linkTo,
+  lintCatalogue,
+  FolderError,
+  ItemError,
+  suggestionsFor,
+  summaryDepth,
+  summaryLimits,
+  WORTH,
+  type Driftnet,
+  type Health,
+  type Item,
+} from "@driftnet/core";
 import { shareLinks } from "./access.ts";
 import { saveUndo, undoById } from "./bulk.ts";
 import { agentBrief, DATA_NOTICE, leaseRow } from "./brief.ts";
@@ -30,9 +45,14 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
   // With only the read-only share key, an agent gets the reading tools and nothing that changes the catalogue.
   const READ_TOOLS = new Set(["driftnet_search_items", "driftnet_get_item", "driftnet_list_folders", "driftnet_search_notes"]);
   const server = {
-    registerTool: ((name: string, ...rest: unknown[]) => {
+    registerTool: ((name: string, config: unknown, run: (...a: unknown[]) => unknown) => {
       if (opts.readOnly && !READ_TOOLS.has(name)) return undefined;
-      return (mcp.registerTool as (...a: unknown[]) => unknown)(name, ...rest);
+      const checked = async (...a: unknown[]) => {
+        if (dn.store.replaced) return fail(DATA_RESTORED);
+        const answer = await run(...a);
+        return dn.store.replaced ? fail(DATA_RESTORED) : answer; // again: the call may have taken a while
+      };
+      return (mcp.registerTool as (...a: unknown[]) => unknown)(name, config, checked);
     }) as McpServer["registerTool"],
   };
   // Folder ids are checked when a tool runs, not frozen into the schema: a long-lived stdio

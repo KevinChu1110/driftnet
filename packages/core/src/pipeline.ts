@@ -5,7 +5,7 @@ import { enrichFromVideo, substance, type VideoDeps } from "./extractors/video.t
 import { normalizeMedia } from "./media.ts";
 import { guard } from "./guard.ts";
 import type { Judge } from "./judge/index.ts";
-import type { RepoFacts, Store } from "./store.ts";
+import { DATA_RESTORED, type RepoFacts, type Store } from "./store.ts";
 import { enrichSchema, normalizeSummary, summaryDepth, type Summarizer } from "./summarize.ts";
 import type { Digest, IngestResult, Item, Judgement, PageContent, ShareContext, Suggestion, Summary } from "./types.ts";
 import { keywordSuggestions } from "./suggest.ts";
@@ -150,6 +150,15 @@ export class Pipeline {
   }
 
   async ingest(url: string, ctx: ShareContext, depth = 0, page?: PageContent): Promise<IngestResult> {
+    const { store } = this.opts;
+    if (store.replaced) throw new Error(DATA_RESTORED);
+    const result = await this.ingestShared(url, ctx, depth, page);
+    // Again: reading the page took a while.
+    if (store.replaced) throw new Error(DATA_RESTORED);
+    return result;
+  }
+
+  private async ingestShared(url: string, ctx: ShareContext, depth: number, page?: PageContent): Promise<IngestResult> {
     if (this.refused(url)) throw new BlockedUrl(`${new URL(url).hostname} is blocked in your settings`);
     const running = this.inflight.get(url);
     if (running && !page) {
