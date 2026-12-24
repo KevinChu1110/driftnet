@@ -219,7 +219,7 @@ registerProvider("cli-add-model", () => ({
 
 test("cli add: says when the page could not be read or the model gave no summary", async () => {
   const unread = "saved, but the page could not be read";
-  const unsummarised = "saved, but the model gave no summary; the server's log says why";
+  const unsummarised = "saved, but without a summary; the server's log may say why";
   for (const [model, link, says] of [
     ["", "https://add.test/page", []],
     ["", "https://add.test/gone", [unread]],

@@ -141,7 +141,7 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
       ctx.out(`${c.url}/#item-${item.id}`);
       // A server up to 2.1.3 doesn't say what is missing, but a page it couldn't read leaves the bare address as the title.
       if (missing === "page" || (!cached && !item.summary && item.title === item.url)) ctx.err("saved, but the page could not be read");
-      else if (missing) ctx.err("saved, but the model gave no summary; the server's log says why");
+      else if (missing) ctx.err("saved, but without a summary; the server's log may say why");
     }
     return 0;
   });
