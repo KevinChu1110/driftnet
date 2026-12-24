@@ -186,19 +186,34 @@ function withUserOptions(old: unknown, entry: Record<string, unknown>): Record<s
   return withUserKeys(old, next, (k, v) => (k === "type" ? !(local && v === "stdio") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
 }
 
+/** `text` without comments and trailing commas, which many editors allow in these files and JSON.parse doesn't. Strings ("https://…") stay as they are. */
+function plainJson(text: string): string {
+  const drop = (from: string, what: RegExp) => from.replace(what, (m) => (m.startsWith('"') ? m : ""));
+  return drop(drop(text, /"(?:[^"\\]|\\.)*"|\/\/.*|\/\*[\s\S]*?\*\//g), /"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g);
+}
+
 function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, remote?: Remote): Step {
   const file = jsonPath(ctx, client);
   const dirFound = existsSync(dirname(file));
   if (!dirFound && !force) return { client, state: "skip", detail: "not installed" };
   let doc: Record<string, unknown> = {};
+  let commented = false;
   if (existsSync(file)) {
-    try {
-      const text = readFileSync(file, "utf8");
-      const parsed = text.trim() ? JSON.parse(text) : {};
+    const text = readFileSync(file, "utf8");
+    const read = (json: string) => {
+      const parsed = json.trim() ? JSON.parse(json) : {};
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not a JSON object");
       doc = parsed;
+    };
+    try {
+      read(text);
     } catch (e) {
-      return { client, state: "fail", detail: `${file} is not valid JSON (${(e as Error).message}); fix or remove it, nothing was changed` };
+      try {
+        read(plainJson(text));
+        commented = true;
+      } catch {
+        return { client, state: "fail", detail: `${file} is not valid JSON (${(e as Error).message}); fix it and run init again, nothing was changed` };
+      }
     }
   }
   const rootKey = client === "vscode" ? "servers" : "mcpServers";
@@ -206,6 +221,17 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
   const servers = (rawServers && typeof rawServers === "object" && !Array.isArray(rawServers) ? rawServers : {}) as Record<string, unknown>;
   const entry = withUserOptions(servers.driftnet, jsonEntry(client, location, remote));
   if (same(servers.driftnet, entry)) return { client, state: "same", detail: file };
+  if (commented) {
+    // Writing it back would lose the comments, so the user adds the entry; after that init finds it "already set". Only init's
+    // own part is printed: the token, and what the user has in the old entry, stay out of the terminal.
+    const own = { driftnet: jsonEntry(client, location, remote && { ...remote, token: "***" }) };
+    const where = servers.driftnet !== undefined ? `in place of "driftnet" in "${rootKey}" (keep the options you added)` : rootKey in doc ? `inside "${rootKey}"` : "inside the outermost braces";
+    const lines = JSON.stringify(rootKey in doc ? own : { [rootKey]: own }, null, 2)
+      .split("\n")
+      .slice(1, -1);
+    const how = `Paste this ${where}${remote ? ", with your token for ***" : ""}:\n  ${lines.join("\n  ")}`;
+    return { client, state: "fail", detail: `${file} has comments or trailing commas, and driftnet can't edit such a file; nothing was changed. ${how}` };
+  }
   const state: State = servers.driftnet === undefined ? "add" : "update";
   const via = remote ? (client === "claude-desktop" ? "remote via mcp-remote bridge" : `remote ${remote.url}`) : localVia(location, JSON.stringify(servers.driftnet));
   return {

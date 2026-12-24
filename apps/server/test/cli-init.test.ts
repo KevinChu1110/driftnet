@@ -90,6 +90,48 @@ test("init: a broken JSON config is reported and left untouched", async () => {
   assert.equal(await t.run("--yes", "--client", "cursor"), 1);
   assert.equal(readFileSync(f, "utf8"), "{ nope");
   assert.match(t.text(), /Cursor\s+failed/);
+  assert.doesNotMatch(t.text(), /remove it/);
+});
+
+test("init: a config file with comments is left alone, with the entry to paste; once it is there, init is content", async () => {
+  /** Everything indented under the client's line: what to paste. */
+  const paste = (text: string) =>
+    text
+      .slice(text.indexOf(":\n") + 2)
+      .split("\n")
+      .filter((l) => l.startsWith("    "))
+      .join("\n");
+  const cases = [
+    { file: '{ // comment\n "mcpServers": {} }', where: 'inside "mcpServers"', put: (p: string) => `{ // comment\n "mcpServers": {\n${p}\n} }` },
+    { file: '{\n  /* "a" */ "docs": "https://x.test/*a*/", // , }\n}', where: "inside the outermost braces", put: (p: string) => `{\n  /* "a" */ "docs": "https://x.test/*a*/", // , }\n${p}\n}` },
+    { file: '{ "mcpServers": { "other": {"command": "foo"}, } }', where: 'inside "mcpServers"', put: (p: string) => `{ "mcpServers": { "other": {"command": "foo"},\n${p}, } }` },
+  ];
+  for (const args of [[], ["--remote", "https://dn.example.com", "--token", TOKEN]]) {
+    for (const c of cases) {
+      const t = setup();
+      mkdirSync(dirname(geminiFile(t.home)), { recursive: true });
+      writeFileSync(geminiFile(t.home), c.file);
+      assert.equal(await t.run("--yes", "--client", "gemini-cli", ...args), 1);
+      assert.equal(readFileSync(geminiFile(t.home), "utf8"), c.file, "not touched");
+      assert.ok(t.text().includes(c.where), t.text());
+      assert.match(t.text(), /can't edit such a file; nothing was changed/);
+      assert.doesNotMatch(t.text(), /remove/);
+      assert.ok(!t.text().includes(TOKEN), "token never printed");
+
+      writeFileSync(geminiFile(t.home), c.put(paste(t.text())).replace("***", TOKEN));
+      t.out.length = 0;
+      assert.equal(await t.run("--yes", "--client", "gemini-cli", ...args), 0, t.text());
+      assert.match(t.text(), /Gemini CLI\s+already set/);
+    }
+  }
+
+  // An entry that is there already: what the user keeps in it isn't printed.
+  const t = setup();
+  mkdirSync(dirname(geminiFile(t.home)), { recursive: true });
+  writeFileSync(geminiFile(t.home), '{ "mcpServers": { /* mine */ "driftnet": { "command": "old", "env": { "API_KEY": "hush" } } } }');
+  assert.equal(await t.run("--yes", "--client", "gemini-cli"), 1);
+  assert.match(t.text(), /in place of "driftnet" in "mcpServers" \(keep the options you added\)/);
+  assert.doesNotMatch(t.text(), /hush/);
 });
 
 test("init: Codex TOML block is added once, replaced when it changes, user entries untouched", async () => {
