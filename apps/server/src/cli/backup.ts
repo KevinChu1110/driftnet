@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { driftnetHome } from "@driftnet/core";
-import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, checkBackupZip, removeDir, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
+import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, checkBackupZip, closeToOthers, removeDir, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
 import { currentVersion } from "../update.ts";
 import { parseArgs, UsageError } from "./args.ts";
 import { call, dbFileOf, fileOf, resolveConnection, ServerDown, TimedOut, type Connection } from "./client.ts";
@@ -43,6 +43,7 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
     }
   }
   const bytes = fileOf(reply, "application/zip");
+  closeToOthers(out);
   writeFileSync(out, bytes, { mode: 0o600 });
   ctx.out(`wrote ${out} (${bytes.length} bytes, ${secrets ? "WITH passwords and keys" : "passwords and keys removed"})`);
   return 0;

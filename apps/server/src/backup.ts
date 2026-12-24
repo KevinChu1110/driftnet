@@ -365,10 +365,16 @@ function inspectCounts(file: string): { schema: number; items: number } {
   }
 }
 
-/** Write a whole backup to a file (the CLI, with the server down or up). */
+/** A file that will hold passwords is closed to other users before the first byte, also when it replaces an older one. */
+export function closeToOthers(file: string): void {
+  if (existsSync(file) && statSync(file).isFile()) chmodSync(file, 0o600);
+}
+
+/** Write a whole backup to a file (the CLI, with no server running). */
 export async function writeBackupFile(o: BackupOptions, out: string): Promise<Manifest> {
   const b = await buildBackup(o);
   try {
+    closeToOthers(out);
     await pipeline(b.stream, createWriteStream(out, { mode: 0o600 }));
     chmodSync(out, 0o600);
     return b.manifest;

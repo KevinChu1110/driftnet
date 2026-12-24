@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { execFileSync } from "node:child_process";
-import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -565,6 +565,26 @@ test("cli backup with a server up: sends the password, and --secrets needs it ag
   assert.equal(last.headers["x-driftnet-confirm"], "pw-1234567");
   assert.equal(last.headers.authorization, "Bearer pw-1234567");
   srv.close();
+});
+
+test("cli backup over an older file that others may read: only you can read the new one, with and without a server", { skip: process.platform === "win32" }, async () => {
+  const b = await boot();
+  const older = () => {
+    const file = join(mkdtempSync(join(tmpdir(), "driftnet-cli-out-")), "b.zip");
+    writeFileSync(file, "older");
+    chmodSync(file, 0o644);
+    return file;
+  };
+  const srv: Server = createServer((_req, res) => res.writeHead(200, { "content-type": "application/zip" }).end("PK-fake"));
+  servers.push(srv);
+  await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+  for (const url of [`http://127.0.0.1:${(srv.address() as { port: number }).port}`, "http://127.0.0.1:1"]) {
+    const out = older();
+    const { ctx, err } = cliCtx(b.home, { DRIFTNET_URL: url, DRIFTNET_TOKEN: PASSWORD });
+    assert.equal(await HANDLERS.backup!(ctx, ["-o", out, "--secrets"]), 0, err.join("\n"));
+    assert.equal(statSync(out).mode & 0o777, 0o600, url);
+    assert.equal(readFileSync(out).subarray(0, 2).toString(), "PK");
+  }
 });
 
 test("cli backup --secrets: a wrong password is called wrong", async () => {
