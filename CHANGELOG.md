@@ -23,6 +23,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Search by meaning: a card changed while the embedding provider was down, or just before a restart, no longer keeps its old vector for good.
 - Two driftnet processes writing at the same moment (the web page and an agent, for example) wait for each other instead of failing with "database is locked".
 - Phone: holding a card to select it works when the list refreshes under your finger. The card used to be deselected again as you let go.
+- A request whose address or Host header can't be read is answered with 400; it used to stop the whole server. An error driftnet didn't expect now closes that one connection.
 
 ## [2.1.3] - 2026-12-23
 

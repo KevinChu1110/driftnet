@@ -69,7 +69,16 @@ export const markOf = (req: IncomingMessage): FrontMark | undefined => (req as I
 
 /** Builds the HTTP server and returns it: no listen, no chat bots, no process.exit. The caller starts it. */
 export function createApp(opts: AppOptions): Server {
-  return createServer(createHandler(opts));
+  return createServer(contained(createHandler(opts)));
+}
+
+/** An error a handler didn't expect ends that one connection, never the process. */
+export function contained(handle: RequestHandler): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) =>
+    void handle(req, res).catch((err) => {
+      console.error("[http] unexpected:", err);
+      res.destroy();
+    });
 }
 
 /** The request handler createApp serves; the cloud server calls one per catalogue. */
@@ -213,7 +222,12 @@ export function createHandler(opts: AppOptions): RequestHandler {
       endRequest();
     });
     res.once("close", endRequest);
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    } catch {
+      return send(res, 400, { error: "bad address" });
+    }
     const path = url.pathname;
     const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);
     try {
@@ -254,7 +268,13 @@ export function createHandler(opts: AppOptions): RequestHandler {
         if (!res.headersSent) send(res, 400, { error: err.message });
         return;
       }
-      console.error(`[http] ${req.method} ${path}:`, err);
+      // A path with a broken percent sign ("%E0"): the address is wrong, not the server.
+      if (err instanceof URIError) {
+        if (!res.headersSent) send(res, 400, { error: "bad address" });
+        return;
+      }
+      // The path is the visitor's: passed as an argument, so a "%c" in it can't swallow the error.
+      console.error("[http] %s %s:", req.method, path, err);
       if (!res.headersSent) send(res, 500, { error: "internal error" });
     }
   };

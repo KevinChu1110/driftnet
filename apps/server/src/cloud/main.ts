@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { setMediaSecret } from "@driftnet/core";
+import { contained } from "../app.ts";
 import { ControlDb } from "./control.ts";
 import { createFront } from "./front.ts";
 import { consoleMailer, resendMailer } from "./mail.ts";
@@ -108,21 +109,23 @@ const telegram = env.DRIFTNET_CLOUD_TELEGRAM_TOKEN
   ? startCloudTelegram({ token: env.DRIFTNET_CLOUD_TELEGRAM_TOKEN, control, pool, tenantUrl, ...(env.DRIFTNET_CLOUD_TELEGRAM_API ? { apiBase: env.DRIFTNET_CLOUD_TELEGRAM_API } : {}) })
   : undefined;
 const server = createServer(
-  createFront({
-    control,
-    pool,
-    mailer,
-    domain,
-    scheme,
-    shell,
-    env,
-    telegram,
-    social,
-    billing,
-    onSignUp: (u) => {
-      if (aiDaily > 0) control.setAiDaily(u.id, aiDaily);
-    },
-  }),
+  contained(
+    createFront({
+      control,
+      pool,
+      mailer,
+      domain,
+      scheme,
+      shell,
+      env,
+      telegram,
+      social,
+      billing,
+      onSignUp: (u) => {
+        if (aiDaily > 0) control.setAiDaily(u.id, aiDaily);
+      },
+    }),
+  ),
 );
 // A request that dribbles in a byte at a time mustn't hold a catalogue open (or a socket) for long.
 server.requestTimeout = 60_000;
