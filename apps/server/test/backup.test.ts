@@ -131,7 +131,8 @@ test("backup: a zip with a manifest, a database snapshot that opens and has the 
 test("backup: secrets only with the password sent again in a header, and the response says so", async () => {
   const b = await boot();
   assert.equal((await b.call("GET", "/api/backup?secrets=1", b.auth)).status, 403);
-  assert.equal((await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": "wrong" })).status, 403);
+  const wrong = await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": "wrong" });
+  assert.deepEqual([wrong.status, JSON.parse(wrong.body.toString())], [403, { error: "the admin password is wrong" }]);
   const res = await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": PASSWORD });
   assert.equal(res.status, 200);
   assert.equal(res.headers["x-driftnet-backup-secrets"], "included");
@@ -566,6 +567,38 @@ test("cli backup with a server up: sends the password, and --secrets needs it ag
   srv.close();
 });
 
+test("cli backup --secrets: a wrong password is called wrong", async () => {
+  // This computer is trusted, so only the second password is checked; without that trust the first one is refused.
+  for (const trust of ["on", "off"]) {
+    const home = mkdtempSync(join(tmpdir(), "driftnet-cli-wrong-"));
+    const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_LOCAL_TRUST: trust };
+    const srv = createApp({ dn: createDriftnet({ ...env }), env });
+    await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+    try {
+      const out = join(home, "s.zip");
+      const { ctx, err } = cliCtx(home, { DRIFTNET_URL: `http://127.0.0.1:${(srv.address() as { port: number }).port}` });
+      assert.equal(await HANDLERS.backup!(ctx, ["-o", out, "--secrets", "--token", "wrong"]), 1);
+      assert.match(err.join("\n"), /the admin password is wrong|the server refused the password/);
+      assert.ok(!existsSync(out));
+    } finally {
+      srv.close();
+    }
+  }
+});
+
+test("cli restore --print-settings: shows the settings, also while a server runs, and restores nothing", async () => {
+  const b = await boot();
+  const zipFile = join(mkdtempSync(join(tmpdir(), "driftnet-cli-zip-")), "r.zip");
+  writeFileSync(zipFile, (await genuine(b)).zip);
+  b.dn.store.upsert({ url: "https://backup.test/9", aliases: [], title: "item 9", judgement, summary: null, flags: [], source: "s" });
+  const before = readdirSync(b.home);
+  const { ctx, out, err } = cliCtx(b.home, { DRIFTNET_URL: "http://driftnet.test" });
+  ctx.fetch = (async () => Response.json({})) as typeof fetch; // a server answers
+  assert.equal(await HANDLERS.restore!(ctx, [zipFile, "--print-settings"]), 0, err.join("\n"));
+  assert.match(out.join("\n"), /^# driftnet settings \(secrets removed\)\n[\s\S]*Japanese/);
+  assert.deepEqual([readdirSync(b.home), b.dn.store.stats().items], [before, 4]);
+});
+
 test("cli restore: refuses while a server runs; with it stopped it restores, keeps the old data and lists the settings", async () => {
   const b = await boot();
   const g = await genuine(b);
@@ -589,7 +622,7 @@ test("cli restore: refuses while a server runs; with it stopped it restores, kee
   assert.equal(await HANDLERS.restore!(down.ctx, [zipFile]), 0, down.err.join("\n"));
   assert.match(down.out[0]!, /restored 3 items/);
   assert.ok(down.out.some((l) => /before-restore/.test(l)));
-  assert.ok(down.out.some((l) => /NOT applied/.test(l)) && !down.out.join("\n").includes("Japanese"));
+  assert.ok(down.out.some((l) => /NOT applied.*restore .*r\.zip --print-settings` shows them/.test(l)) && !down.out.join("\n").includes("Japanese"));
   assert.equal(createDriftnet({ DRIFTNET_HOME: b.home }).store.stats().items, 3);
   // a bad file
   const junk = join(tmpdir(), `junk-${Date.now()}.zip`);

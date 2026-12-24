@@ -1,10 +1,11 @@
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { driftnetHome } from "@driftnet/core";
-import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
+import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, checkBackupZip, removeDir, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
 import { currentVersion } from "../update.ts";
 import { parseArgs, UsageError } from "./args.ts";
-import { call, dbFileOf, fileOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
+import { call, dbFileOf, fileOf, resolveConnection, ServerDown, TimedOut, type Connection } from "./client.ts";
 import type { Ctx } from "./commands.ts";
 
 /**
@@ -47,25 +48,45 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
   return 0;
 }
 
+/** Why the database can't be replaced now: a server is running, or something that doesn't answer and may be one. */
+async function inUse(ctx: Ctx, c: Connection): Promise<string | undefined> {
+  try {
+    await call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 2000 });
+    return `a server is running at ${c.url}. Stop it first (or use the page's Settings > Backup > Restore, then restart).`;
+  } catch (e) {
+    if (e instanceof TimedOut) return `something at ${c.url} is running but did not answer in time. If it is driftnet, stop it first; if not, set PORT (or --url) to driftnet's own address.`;
+    if (e instanceof ServerDown) return undefined;
+    throw e;
+  }
+}
+
+/** The settings in a backup, on stdout as they are in the file. Everything else stays as it is. */
+async function printSettings(ctx: Ctx, file: string): Promise<number> {
+  const dir = mkdtempSync(join(tmpdir(), "driftnet-settings-")); // private (0700)
+  try {
+    const { settings } = await checkBackupZip(file, dir);
+    if (settings.trim()) ctx.out(settings.trimEnd());
+    else ctx.err("this backup holds no settings");
+    return 0;
+  } finally {
+    removeDir(dir);
+  }
+}
+
 /**
  * `driftnet restore <file>`: only while no server runs (the swap replaces the database file).
- * The old database is kept as `<db>.before-restore-<time>`. The backup's settings are listed, not applied.
+ * The old database is kept as `<db>.before-restore-<time>`. The backup's settings are listed, not applied;
+ * with --print-settings they are shown and nothing is restored.
  */
 export async function restoreCmd(ctx: Ctx, argv: string[]): Promise<number> {
   const { positional, flags } = parseArgs(argv, { bool: ["print-settings"] });
   if (positional.length !== 1) throw new UsageError("usage: driftnet restore <backup.zip> [--print-settings]");
   const file = positional[0]!;
   const c = resolveConnection(flags, ctx.env);
-  try {
-    await call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 2000 });
-    ctx.err(`driftnet: a server is running at ${c.url}. Stop it first (or use the page's Settings > Backup > Restore, then restart).`);
+  const busy = flags["print-settings"] ? undefined : await inUse(ctx, c);
+  if (busy) {
+    ctx.err(`driftnet: ${busy}`);
     return 1;
-  } catch (e) {
-    if (e instanceof TimedOut) {
-      ctx.err(`driftnet: something at ${c.url} is running but did not answer in time. If it is driftnet, stop it first; if not, set PORT (or --url) to driftnet's own address.`);
-      return 1;
-    }
-    if (!(e instanceof ServerDown)) throw e;
   }
   if (!existsSync(file) || !statSync(file).isFile()) {
     ctx.err(`driftnet: cannot read ${file}`);
@@ -77,6 +98,7 @@ export async function restoreCmd(ctx: Ctx, argv: string[]): Promise<number> {
   }
   const dbPath = dbFileOf(c.env);
   try {
+    if (flags["print-settings"]) return await printSettings(ctx, file);
     const checked = await stageRestore(file, dbPath);
     const why: string[] = [];
     const done = await applyPendingRestore(dbPath, (m) => why.push(m));
@@ -87,12 +109,10 @@ export async function restoreCmd(ctx: Ctx, argv: string[]): Promise<number> {
     ctx.out(`restored ${checked.items} items (schema ${checked.schema}, made by driftnet ${checked.manifest.driftnet})`);
     if (done?.before) ctx.out(`your previous database is kept as ${done.before}`);
     const keys = settingKeys(checked.settings);
-    if (keys.length) {
+    if (keys.length)
       ctx.out(
-        `the backup also holds ${keys.length} settings; they are NOT applied (${keys.join(", ")}). Add the ones you want to ${join(driftnetHome(c.env), ".env")}${flags["print-settings"] ? "" : "; --print-settings shows them"}.`,
+        `the backup also holds ${keys.length} settings; they are NOT applied (${keys.join(", ")}). \`driftnet restore ${file} --print-settings\` shows them (and restores nothing); add the ones you want to ${join(driftnetHome(c.env), ".env")}.`,
       );
-      if (flags["print-settings"]) ctx.out(checked.settings.trimEnd());
-    }
     return 0;
   } catch (err) {
     if (!(err instanceof BackupError)) throw err;

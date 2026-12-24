@@ -176,7 +176,7 @@ const notDriftnet = (r: Reply) => new HttpError(r.status, `${r.from} answered, b
 
 export function errorOf(r: Reply): string {
   const e = json<{ error?: unknown } | null>(r)?.error;
-  if (typeof e === "string" && e) return e;
+  if (typeof e === "string" && e && e !== "unauthorized") return e; // that one word doesn't say what to do
   if (r.status === 401 || r.status === 403) return "the server refused the password (set DRIFTNET_TOKEN or pass --token)";
   return `server answered ${r.status}`;
 }

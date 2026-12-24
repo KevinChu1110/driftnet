@@ -40,7 +40,8 @@ Commands (talk to a running driftnet; search and export also read the database d
                                         (vault is a zip; site builds a static showcase folder for GitHub / Cloudflare Pages)
   driftnet import <file|pack link> [--keep-folders] [--yes]  import bookmarks or a pack
   driftnet backup [-o file] [--secrets]  zip of your whole catalogue (secrets left out unless --secrets + --token)
-  driftnet restore <file> [--print-settings]  put a backup back (only while driftnet is stopped; the old data is kept)
+  driftnet restore <file> [--print-settings]  put a backup back (only while driftnet is stopped; the old data is kept);
+                                        --print-settings only shows the settings in it and restores nothing
   driftnet status                       is it running, how many links, where the data lives
   driftnet lint [--json] [--limit N]    find duplicate cards, cards without a summary, empty folders and suspect links (reads local data only)
   driftnet completion bash|zsh          print a shell completion script

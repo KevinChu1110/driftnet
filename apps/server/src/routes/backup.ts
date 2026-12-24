@@ -30,10 +30,10 @@ export const routes: Route[] = [
     handler: async ({ req, res, url, send, app: { env, settings } }) => {
       const secrets = url.searchParams.get("secrets") === "1";
       // Secrets come out only when the password is given a second time, in its own header (never in the URL).
-      if (secrets && !same(req.headers["x-driftnet-confirm"] as string | undefined, token(env))) {
-        return send(403, {
-          error: token(env) ? "to include passwords and keys, send the admin password again in the X-Driftnet-Confirm header" : "set an admin password before including passwords and keys in a backup",
-        });
+      const confirm = req.headers["x-driftnet-confirm"] as string | undefined;
+      if (secrets && !same(confirm, token(env))) {
+        const ask = confirm ? "the admin password is wrong" : "to include passwords and keys, send the admin password again in the X-Driftnet-Confirm header";
+        return send(403, { error: token(env) ? ask : "set an admin password before including passwords and keys in a backup" });
       }
       let built;
       try {
