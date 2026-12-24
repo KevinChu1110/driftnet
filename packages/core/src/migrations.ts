@@ -2,16 +2,17 @@
  * Versioned schema migrations, keyed by PRAGMA user_version.
  *
  * To add a feature column/table/index: APPEND one entry to MIGRATIONS (next version number, never edit
- * or reorder an existing one) and put the DDL/backfill in its `up`. Each migration after the first runs
- * in a single transaction together with the user_version bump; a failure rolls back and throws.
- * A database newer than the last entry is refused. Before pending migrations touch an existing
- * non-empty file, a copy is written to `<db>.bak-v<old version>` (once).
+ * or reorder an existing one) and put the DDL/backfill in its `up`. Everything pending runs in one
+ * transaction together with the user_version bumps: a failure rolls back to the version the file had and
+ * throws, and another process that opens the file meanwhile sees the old schema or the new one, never a
+ * step in between. A database newer than the last entry is refused. Before pending migrations touch an
+ * existing non-empty file, a copy is written to `<db>.bak-v<old version>` (once).
  *
  * Migration 1 is the whole 0.7.0 schema and is idempotent, so a pre-versioning database (user_version 0
  * with tables already there) is caught up and stamped by the same code that builds a fresh one.
  */
-import { existsSync } from "node:fs";
-import type { DatabaseSync } from "node:sqlite";
+import { chmodSync, existsSync, renameSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { CJK_DDL, FTS_COLUMNS, reindexAll, WORDS_DDL } from "./search-index.ts";
 
 export interface Migration {
@@ -284,6 +285,16 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 13,
+    description: "pages that only answer over http; cards missing from search",
+    up(db) {
+      // items.url stays the https key that finds duplicates. 1: the page was read over plain http, so that is the link to open. NULL: not known.
+      if (!hasColumn(db, "items", "http_only")) db.exec("ALTER TABLE items ADD COLUMN http_only INTEGER");
+      // Up to 2.1.3 a save that lost a race for the file could leave a card without its search row.
+      reindexAll(db);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -292,37 +303,79 @@ export function schemaVersion(db: DatabaseSync): number {
   return (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 }
 
+const newer = (version: number, latest: number) => new MigrationError(`this database was written by a newer driftnet (schema ${version}); upgrade driftnet (this version knows schema ${latest})`);
+
+/**
+ * Run `fn`, and again for up to a minute while another process holds the file. SQLite's own wait (the
+ * connection's timeout) does not cover every lock, e.g. two processes switching a new file to WAL, and is
+ * shorter than a long migration.
+ */
+export function whenFree<T>(fn: () => T, waitMs = 60_000): T {
+  const end = Date.now() + waitMs;
+  for (;;) {
+    try {
+      return fn();
+    } catch (err) {
+      const busy = (((err as { errcode?: number }).errcode ?? 0) & 0xff) === 5; // SQLITE_BUSY and its variants
+      if (!busy || Date.now() >= end) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 40);
+    }
+  }
+}
+
+/** Copy the untouched file to `<path>.bak-v<version>`, whole or not at all, whoever else is starting right now. */
+function backup(db: DatabaseSync, path: string, version: number): void {
+  const bak = `${path}.bak-v${version}`;
+  if (existsSync(bak)) return;
+  const tmp = `${bak}.${process.pid}-${Date.now()}`;
+  try {
+    whenFree(() => {
+      rmSync(tmp, { force: true });
+      db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+    });
+    chmodSync(tmp, 0o600);
+    const copy = new DatabaseSync(tmp, { readOnly: true });
+    const copied = schemaVersion(copy);
+    copy.close();
+    // Another process may have upgraded the file just before the copy: it made the backup, and this is not one.
+    if (copied === version) renameSync(tmp, bak);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
 /** Bring `db` to the newest schema. `path` enables the pre-migration backup (omit or ":memory:" to skip). */
 export function migrate(db: DatabaseSync, opts: { path?: string; migrations?: Migration[] } = {}): void {
   const migrations = opts.migrations ?? MIGRATIONS;
   const latest = migrations[migrations.length - 1]!.version;
   const current = schemaVersion(db);
-  if (current > latest) {
-    throw new MigrationError(`this database was written by a newer driftnet (schema ${current}); upgrade driftnet (this version knows schema ${latest})`);
-  }
-  const pending = migrations.filter((m) => m.version > current);
-  if (!pending.length) return;
+  if (current > latest) throw newer(current, latest);
+  if (current === latest) return;
 
   const { path } = opts;
   const nonEmpty = (db.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get() as { n: number }).n > 0;
-  if (path && path !== ":memory:" && nonEmpty) {
-    const bak = `${path}.bak-v${current}`;
-    if (!existsSync(bak)) db.exec(`VACUUM INTO '${bak.replace(/'/g, "''")}'`);
-  }
+  if (path && path !== ":memory:" && nonEmpty) backup(db, path, current);
 
-  for (const m of pending) {
-    db.exec("BEGIN");
-    try {
+  whenFree(() => db.exec("BEGIN IMMEDIATE"));
+  let at: Migration | undefined;
+  try {
+    // Read again under the lock: another process may have done the work while this one waited.
+    const locked = schemaVersion(db);
+    if (locked > latest) throw newer(locked, latest);
+    for (const m of migrations) {
+      if (m.version <= locked) continue;
+      at = m;
       m.up(db);
       db.exec(`PRAGMA user_version = ${Math.trunc(m.version)}`);
-      db.exec("COMMIT");
-    } catch (err) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-        /* already rolled back */
-      }
-      throw new MigrationError(`migration ${m.version} (${m.description}) failed and was rolled back: ${err instanceof Error ? err.message : String(err)}`);
     }
+    db.exec("COMMIT");
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      /* already rolled back */
+    }
+    if (!at) throw err;
+    throw new MigrationError(`migration ${at.version} (${at.description}) failed and was rolled back: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

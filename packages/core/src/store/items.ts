@@ -329,12 +329,14 @@ export class ItemStore extends TokenStore {
     // time, not only when the card is first analysed: anyone in a group can share a known link again with a note.
     const g = ctx.note ? guard(ctx.note.slice(0, 1000)) : null;
     const note = !g ? null : g.flags.includes("injection") ? NOTE_WITHHELD : g.text;
-    this.db
-      .prepare("INSERT INTO shares (item_id, platform, chat_id, user_id, note, source_url) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, note, sourceUrl?.slice(0, 2000) ?? null);
-    // Shared again after being trashed: someone wants it, so it comes back.
-    this.db.prepare("UPDATE items SET share_count = share_count + 1, trashed_at = NULL WHERE id = ?").run(itemId);
-    this.reindex(itemId);
+    this.transaction(() => {
+      this.db
+        .prepare("INSERT INTO shares (item_id, platform, chat_id, user_id, note, source_url) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(itemId, ctx.platform, ctx.chatId, ctx.userId ?? null, note, sourceUrl?.slice(0, 2000) ?? null);
+      // Shared again after being trashed: someone wants it, so it comes back.
+      this.db.prepare("UPDATE items SET share_count = share_count + 1, trashed_at = NULL WHERE id = ?").run(itemId);
+      this.reindex(itemId);
+    });
   }
 
   /** The latest share events for the catalogue owner, newest first. */

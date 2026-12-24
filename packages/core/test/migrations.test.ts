@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { LATEST_VERSION, migrate, MigrationError, schemaVersion } from "../src/migrations.ts";
+import { LATEST_VERSION, migrate, MigrationError, schemaVersion, whenFree } from "../src/migrations.ts";
 import { Store } from "../src/store.ts";
 
 const tmp = () => join(mkdtempSync(join(tmpdir(), "dn-mig-")), "sub", "d.db");
@@ -205,4 +205,130 @@ test("later migrations apply in order inside their own transaction", () => {
   assert.equal(schemaVersion(db), 3);
   migrate(db, { migrations });
   assert.deepEqual(seen, [1, 2, 3], "already applied: nothing re-runs");
+});
+
+/** `db` as it is when another process gets in just before `sql` runs: `act` happens at that moment, once. */
+function interrupted(db: DatabaseSync, sql: RegExp, act: () => void): DatabaseSync {
+  let done = false;
+  db.exec = (q: string) => {
+    if (!done && sql.test(q)) {
+      done = true;
+      act();
+    }
+    return DatabaseSync.prototype.exec.call(db, q);
+  };
+  return db;
+}
+
+test("another process that brings the file up to date first is not an error", () => {
+  for (const old of [false, true]) {
+    const path = join(mkdtempSync(join(tmpdir(), "dn-race-")), "d.db");
+    const db = new DatabaseSync(path);
+    if (old) db.exec(OLD_SCHEMA);
+    db.exec("PRAGMA journal_mode = WAL");
+    migrate(
+      interrupted(db, /^BEGIN/, () => new Store(path).close()),
+      { path },
+    );
+    assert.equal(schemaVersion(db), LATEST_VERSION);
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM items").get() as { n: number }).n, old ? 2 : 0);
+    db.close();
+    assert.deepEqual(
+      readdirSync(dirname(path)).filter((f) => f.includes(".bak")),
+      old ? ["d.db.bak-v0"] : [],
+      "one whole backup of an old file, none of a new one",
+    );
+  }
+});
+
+test("a file another process upgraded just before the copy is not kept as the backup of the old one", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "dn-bak-")), "d.db");
+  const db = new DatabaseSync(path);
+  db.exec(OLD_SCHEMA);
+  db.exec("PRAGMA journal_mode = WAL");
+  const upgradeWithoutBackup = () => {
+    const other = new DatabaseSync(path);
+    migrate(other);
+    other.close();
+  };
+  migrate(interrupted(db, /^VACUUM/, upgradeWithoutBackup), { path });
+  assert.equal(schemaVersion(db), LATEST_VERSION);
+  db.close();
+  assert.deepEqual(
+    readdirSync(dirname(path)).filter((f) => f.includes(".bak")),
+    [],
+  );
+});
+
+test("the backup is readable by its owner only, like the catalogue", { skip: process.platform === "win32" }, () => {
+  const path = join(mkdtempSync(join(tmpdir(), "dn-mode-")), "d.db");
+  const db = new DatabaseSync(path);
+  db.exec(OLD_SCHEMA);
+  db.close();
+  new Store(path).close();
+  assert.equal(statSync(`${path}.bak-v0`).mode & 0o777, 0o600);
+});
+
+test("a busy file is tried again; any other error is not", () => {
+  let n = 0;
+  const busy = Object.assign(new Error("database is locked"), { errcode: 5 });
+  assert.equal(
+    whenFree(() => {
+      if (++n < 3) throw busy;
+      return "free";
+    }),
+    "free",
+  );
+  assert.throws(
+    () =>
+      whenFree(() => {
+        n++;
+        throw busy;
+      }, 0),
+    /locked/,
+  );
+  assert.equal(n, 4, "no waiting past the limit");
+  assert.throws(
+    () =>
+      whenFree(() => {
+        n++;
+        throw new Error("no such table");
+      }),
+    /no such table/,
+  );
+  assert.equal(n, 5);
+});
+
+test("migration 13 finds a card again whose search row was lost", () => {
+  const path = tmp();
+  const s = new Store(path);
+  const judgement = { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
+  const id = s.upsert({ url: "https://m13.test/a", aliases: [], title: "Zebra crossing", judgement, summary: null, flags: [], source: "s" }).id;
+  s.close();
+  const raw = new DatabaseSync(path);
+  raw.exec("DELETE FROM item_fts; ALTER TABLE items DROP COLUMN http_only; PRAGMA user_version = 12");
+  raw.close();
+  const store = new Store(path);
+  assert.deepEqual(
+    store.list({ q: "zebra" }).map((i) => i.id),
+    [id],
+  );
+  assert.equal(store.get(id)!.url, "https://m13.test/a", "an old card keeps its address");
+});
+
+test("two processes that start on a new catalogue make the default folders once", () => {
+  const path = tmp();
+  const a = new Store(path);
+  const db = (a as unknown as { db: DatabaseSync }).db;
+  interrupted(db, /^BEGIN/, () => {
+    const b = new Store(path);
+    b.seedFolders({ news: "n", other: "o" });
+    b.close();
+  });
+  a.seedFolders({ news: "n", other: "o" });
+  assert.deepEqual(
+    a.folders().map((f) => f.id),
+    ["news", "other"],
+  );
+  a.close();
 });

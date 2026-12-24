@@ -1,7 +1,8 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { migrate } from "../migrations.ts";
+import { migrate, whenFree } from "../migrations.ts";
+import { initIndexWrites } from "../search-index.ts";
 import { VectorIndex } from "../vectors.ts";
 import { ItemError, HISTORY_DAYS } from "./types.ts";
 
@@ -19,7 +20,7 @@ export class StoreBase {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     // The server, `driftnet mcp` and the CLI may have the file open together: wait for a write to finish instead of failing.
     this.db = new DatabaseSync(path, { timeout: 5000 });
-    this.db.exec("PRAGMA journal_mode = WAL");
+    whenFree(() => this.db.exec("PRAGMA journal_mode = WAL"));
     if (path !== ":memory:") {
       chmodSync(path, 0o600);
       for (const sidecar of [`${path}-wal`, `${path}-shm`]) {
@@ -27,6 +28,7 @@ export class StoreBase {
       }
     }
     this.db.exec("PRAGMA trusted_schema = OFF"); // a trigger or view in a foreign file may not call risky functions
+    initIndexWrites(this.db);
     migrate(this.db, { path });
     // Once per start: forget what is older than the retention (per-card pruning keeps the rest short).
     this.db.prepare("DELETE FROM item_history WHERE at < ?").run(new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString());

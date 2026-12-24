@@ -114,16 +114,20 @@ export function worthText(worth: string): string {
  * So this run reads it as a BigInt, and a one-row temp table puts the last-insert rowid back to 0.
  */
 const resets = new WeakMap<DatabaseSync, { run(): unknown }>();
-function write(db: DatabaseSync, sql: string) {
-  const st = db.prepare(sql);
-  st.setReadBigInts(true);
+/** Make that temp table. The store calls this before its first transaction: made inside one that is undone, the table would go with it. */
+export function initIndexWrites(db: DatabaseSync): { run(): unknown } {
   let reset = resets.get(db);
   if (!reset) {
     db.exec("CREATE TEMP TABLE IF NOT EXISTS dn_rowid_reset (x)");
     reset = db.prepare("INSERT OR REPLACE INTO temp.dn_rowid_reset (rowid) VALUES (0)");
     resets.set(db, reset);
   }
-  const r = reset;
+  return reset;
+}
+function write(db: DatabaseSync, sql: string) {
+  const st = db.prepare(sql);
+  st.setReadBigInts(true);
+  const r = initIndexWrites(db);
   return {
     run: (...args: (string | number | null)[]) => {
       st.run(...args);
