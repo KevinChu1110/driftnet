@@ -1,3 +1,4 @@
+import { guard } from "./guard.ts";
 import { attrs, Needle, stripTags, Tags } from "./html.ts";
 import { categoryLabel, LOCALES } from "./i18n.ts";
 import { isPackJson, parsePack, privateHost, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
@@ -381,7 +382,13 @@ export async function runImport(
       const e = entries[i]!;
       try {
         const note = [e.title, e.note].filter(Boolean).join(" — ").slice(0, 600);
-        const r = await dn.pipeline.ingest(e.url, { platform: "import", chatId: "import", ...(note ? { note } : {}) });
+        const title = guard(e.title ?? "")
+          .text.replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 300);
+        // Some apps write the address where there was no title.
+        const named = title && !/^https?:\/\//i.test(title);
+        const r = await dn.pipeline.ingest(e.url, { platform: "import", chatId: "import", ...(note ? { note } : {}), ...(named ? { title } : {}) });
         if (r.cached) progress.already++;
         else progress.added++;
         // A card that was here already and that the reader filed by hand stays where it is.

@@ -119,6 +119,8 @@ export interface ShareContext {
   userId?: string;
   /** The rest of the chat message — often the most useful context for social posts. */
   note?: string;
+  /** What the link was called where it came from (a bookmark's title): the card's title when the page gives none. */
+  title?: string;
 }
 
 /**

@@ -206,7 +206,8 @@ export class Pipeline {
       return { item: store.get(known.id)!, cached: true };
     }
 
-    const a = await this.analyze(digest, ctx.note);
+    // Repos found along the way (depth > 0) carry the same context, but the title is this link's alone.
+    const a = await this.analyze(digest, ctx.note, { url, title: depth === 0 ? ctx.title : undefined });
     digest = a.digest;
     // Another post may have finished analysing the same repo while this one awaited the model.
     const concurrent = digest.url !== url ? (store.findByUrl(url) ?? store.findByUrl(digest.url)) : null;
@@ -238,13 +239,15 @@ export class Pipeline {
   }
 
   /** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
-  private async analyze(digest: Digest, note: string | undefined) {
+  private async analyze(digest: Digest, note: string | undefined, asked: { url: string; title: string | undefined }) {
     const { store } = this.opts;
     // Reels and shorts that say nothing in text: captions, on-screen text, speech (local tools, optional).
     // Done before the guard, so what the video says is checked like page text.
     // What the model can be shown decides whether watch/vision can run at all (text-only models: they never do).
     const video = await enrichFromVideo(digest, { ...this.opts.video, media: this.opts.summarizer?.media ?? {} });
     digest = video.digest;
+    // A page that only knew its own address goes by the title the link came with, or already has.
+    if (asked.title && ["", asked.url, digest.url, hostOf(asked.url), hostOf(digest.url)].includes(digest.title)) digest = { ...digest, title: asked.title };
     const cleaned = guard(digest.text);
     const cleanedNote = note ? guard(note) : { text: undefined, flags: [] };
     // Title, meta values and picture captions reach the judge and the model too.
@@ -339,7 +342,7 @@ export class Pipeline {
       const digest = await this.followToTool(await extract(httpsForm(old.url)));
       // A page that is down or walled now must not wipe a good summary.
       if (!digest.text.trim() && old.summary) throw new Error("The page returned no content; kept the existing summary.");
-      const a = await this.analyze(digest, store.notes(id, 1)[0]);
+      const a = await this.analyze(digest, store.notes(id, 1)[0], { url: old.url, title: old.summary ? undefined : old.title });
       const item = store.refreshItem(id, {
         title: a.summary?.name ?? a.digest.title,
         judgement: a.judgement,
