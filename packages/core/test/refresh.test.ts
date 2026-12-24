@@ -130,3 +130,29 @@ test("a page that now returns nothing does not wipe a good summary", async () =>
   await assert.rejects(p.refresh(item.id), /no content/);
   assert.equal(store.get(item.id)!.summary?.oneLiner, "summary 1");
 });
+
+test("page text sent from the browser fills in a card but leaves it in the folder the reader chose", async () => {
+  const { store, p } = build();
+  page = { title: "", text: "" };
+  const { p: noModel, store: s2 } = build(false);
+  for (const [pipeline, st] of [
+    [noModel, s2],
+    [p, store],
+  ] as const) {
+    const id = st.upsert({
+      url: "https://refresh.test/walled",
+      aliases: [],
+      title: "walled",
+      judgement: { isAiTool: 0.5, category: "other", kind: "post", worth: "normal", engine: "heuristic", confidence: 0 },
+      summary: null,
+      flags: [],
+      source: "s",
+    }).id;
+    st.moveItem(id, "learning", "me");
+    const r = await pipeline.ingest("https://refresh.test/walled", { platform: "http", chatId: "ext" }, 0, { title: "The post", text: "what the browser saw on the page" });
+    assert.equal(r.item.id, id);
+    assert.equal(r.item.title, pipeline === p ? "tool v1" : "The post", "the page was read");
+    assert.equal(r.item.category, "learning");
+    assert.equal(r.item.placed, true);
+  }
+});

@@ -177,7 +177,7 @@ export class ItemStore extends TokenStore {
         `INSERT INTO items (url, title, kind, category, worth, is_ai_tool, summary, judge_engine, flags, source, suggestions, media, stars, pushed_at, health, health_checked_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url) DO UPDATE SET
-           title = excluded.title, kind = excluded.kind, category = excluded.category, worth = excluded.worth,
+           title = excluded.title, kind = excluded.kind, category = CASE WHEN user_placed = 1 THEN category ELSE excluded.category END, worth = excluded.worth,
            is_ai_tool = excluded.is_ai_tool, summary = excluded.summary, judge_engine = excluded.judge_engine,
            flags = excluded.flags, source = excluded.source, suggestions = COALESCE(excluded.suggestions, suggestions), media = COALESCE(excluded.media, media),
            stars = COALESCE(excluded.stars, stars), pushed_at = COALESCE(excluded.pushed_at, pushed_at),
