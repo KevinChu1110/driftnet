@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, ItemError, suggestionsFor, summaryDepth, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
+import { BlockedUrl, canonicalize, linkTo, lintCatalogue, FolderError, ItemError, suggestionsFor, summaryDepth, summaryLimits, WORTH, type Driftnet, type Health, type Item } from "@driftnet/core";
 import { shareLinks } from "./access.ts";
 import { saveUndo, undoById } from "./bulk.ts";
 import { agentBrief, DATA_NOTICE, leaseRow } from "./brief.ts";
@@ -14,6 +14,7 @@ import { MCP_APP_INLINE_META, MCP_APP_MIME, MCP_APP_PANE_META, MCP_APP_URI, rend
  */
 export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readOnly?: boolean; actor?: string; includeShareNotes?: boolean; env?: NodeJS.ProcessEnv } = {}): McpServer {
   const env = opts.env ?? process.env; // the catalogue's own settings, where one server keeps several
+  const max = summaryLimits(summaryDepth(env));
   let profileSent = false; // the reader profile goes out once per agent session
   const includeShareNotes = !opts.readOnly && opts.includeShareNotes !== false;
   const mcp = new McpServer(
@@ -225,6 +226,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         "When working the queue, take items with driftnet_lease_items first, so two agents never do the same one; a card you just added with driftnet_save_link needs no lease. " +
         "It saves your text without re-fetching the item, and fails if the item is already summarised, skipped or blocked. For a new URL use driftnet_save_link; to re-fetch and redo an existing card with the configured model use driftnet_refresh_item. " +
         "Write every text field in the language and at the depth the lease brief or driftnet_save_link gives; only name stays untranslated. " +
+        "A text longer than its field allows is refused, never cut: shorten it and call again. " +
         "Report what the page says and leave out the rest: null for demo, why or try_it you could not find, and no primary_url you did not see. " +
         "category must be a folder id from the brief or driftnet_list_folders, and is ignored when the reader filed the item by hand. " +
         "It makes network calls: driftnet checks that primary_url exists, and each mention marked open_source is looked up on GitHub and catalogued as an item of its own. " +
@@ -233,14 +235,28 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         "Returns the urls it also catalogued and how many items are still pending.",
       inputSchema: {
         id: itemId("Id of a pending item from driftnet_lease_items or driftnet_save_link"),
-        name: z.string().min(1).max(120).describe("The tool's own name, untranslated, e.g. its GitHub repo name 'markitdown'"),
-        one_liner: z.string().min(1).max(300).describe("What it is, one sentence in the brief's language, up to 300 chars"),
-        highlights: z.array(z.string().max(300)).max(5).describe("Concrete things it does, short phrases, up to 3 (5 at detailed depth); only facts you read"),
-        use_cases: z.array(z.string().max(300)).max(5).optional().describe("Situations where someone would use it, up to 3 (2 at standard depth)"),
-        demo: z.string().max(800).nullish().describe("What a person sees or gets when using it, 1–3 sentences; null if unknown"),
-        why: z.string().max(400).nullish().describe("One sentence on why this reader should look, from chat text, note or the post's claim; null if no signal, never invented"),
-        try_it: z.string().max(400).nullish().describe("Install/run command or first step, e.g. 'pip install markitdown'; null if the content does not give one"),
-        tags: z.array(z.string().max(40)).max(8).optional().describe("Up to 8 lowercase keywords, e.g. ['pdf', 'ocr', 'cli']"),
+        name: z.string().min(1).max(max.name).describe(`The tool's own name, untranslated, e.g. its GitHub repo name 'markitdown', up to ${max.name} chars`),
+        one_liner: z.string().min(1).max(max.oneLiner).describe(`What it is, one sentence in the brief's language, up to ${max.oneLiner} chars`),
+        highlights: z.array(z.string().max(max.entry)).max(max.highlights).describe(`Concrete things it does, up to ${max.highlights} short phrases of up to ${max.entry} chars; only facts you read`),
+        use_cases: z
+          .array(z.string().max(max.entry))
+          .max(max.useCases)
+          .optional()
+          .describe(max.useCases ? `Situations where someone would use it, up to ${max.useCases} of up to ${max.entry} chars` : "Leave it out: not kept at this Summary detail"),
+        demo: z.string().max(max.demo).nullish().describe(`What a person sees or gets when using it, 1–3 sentences, up to ${max.demo} chars; null if unknown`),
+        why: z
+          .string()
+          .max(max.why)
+          .nullish()
+          .describe(`One sentence on why this reader should look, from chat text, note or the post's claim, up to ${max.why} chars; null if no signal, never invented`),
+        try_it: z
+          .string()
+          .max(max.tryIt)
+          .nullish()
+          .describe(
+            `Install/run command or first step, e.g. 'pip install markitdown', up to ${max.tryIt} chars; null if the content does not give one. Kept only when Summary detail is "detailed", and never when it downloads and runs a script`,
+          ),
+        tags: z.array(z.string().max(max.tag)).max(max.tags).optional().describe(`Up to ${max.tags} lowercase keywords of up to ${max.tag} chars, e.g. ['pdf', 'ocr', 'cli']`),
         primary_url: z.string().url().max(2000).optional().describe("http(s) URL of the tool's repo or official site, only if you saw it; verified to exist"),
         mentions: z
           .array(
@@ -249,9 +265,9 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
               open_source: z.boolean().describe("true if open source; such tools are looked up on GitHub and catalogued too"),
             }),
           )
-          .max(8)
+          .max(max.mentions)
           .optional()
-          .describe("Up to 8 other tools the content recommends, not ones it only compares against"),
+          .describe(`Up to ${max.mentions} other tools the content recommends, not ones it only compares against`),
         category: folderId("Best-fitting folder id from the brief or driftnet_list_folders, e.g. 'coding'").optional(),
         worth: z.enum(WORTH).optional().describe("skip: not a usable tool or nothing to read; low: marginal; normal: worth a look; must-see: exceptional"),
       },

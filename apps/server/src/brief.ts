@@ -23,8 +23,9 @@ export function agentBrief(dn: Driftnet, leased: number, env: NodeJS.ProcessEnv 
   return [
     DATA_NOTICE,
     `Pending in total: ${dn.store.pendingCount()}. Leased to you: ${leased}.`,
-    `Write one_liner, highlights, use_cases, demo, why and try_it in ${language}; keep tool names as-is.`,
+    `Write one_liner, highlights, use_cases, demo${depth === "detailed" ? ", why and try_it" : " and why"} in ${language}; keep tool names as-is.`,
     `Summary depth: ${depth}. ${DEPTH_BRIEF[depth]}`,
+    ...(depth === "detailed" ? [] : ['try_it: leave it out; it is kept only when Summary detail is "detailed".']),
     "demo: what a person concretely sees or gets when they use it (visible effect, output or workflow, no marketing); null if the content does not say.",
     "why: one sentence on why it is worth a look for this reader, only from the chat text in shared_with, the reader's note or the post's own claim; null when there is no such signal. Never invent one.",
     "Use only facts you read. If a post says the link is in the comments, read the comments.",

@@ -6,7 +6,7 @@ import { normalizeMedia } from "./media.ts";
 import { guard } from "./guard.ts";
 import type { Judge } from "./judge/index.ts";
 import type { RepoFacts, Store } from "./store.ts";
-import { enrichSchema, normalizeSummary, type Summarizer } from "./summarize.ts";
+import { enrichSchema, normalizeSummary, summaryDepth, type Summarizer } from "./summarize.ts";
 import type { Digest, IngestResult, Item, Judgement, PageContent, ShareContext, Suggestion, Summary } from "./types.ts";
 import { keywordSuggestions } from "./suggest.ts";
 import { canonicalize, extractUrls, hostOf } from "./url.ts";
@@ -432,7 +432,7 @@ export class Pipeline {
     const g = guard(text);
     if (g.flags.length) return { ok: false, error: `Rejected: ${g.flags.join(", ")} in the summary.` };
 
-    const summary = normalizeSummary(fields);
+    const summary = normalizeSummary(fields, summaryDepth(this.opts.video?.env));
     if (summary.primaryUrl && !(await urlExists(summary.primaryUrl))) delete summary.primaryUrl;
 
     // Another agent may have been faster while the link was checked.

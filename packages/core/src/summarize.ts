@@ -66,6 +66,11 @@ const SPECS: Record<Depth, DepthSpec> = {
   standard: { highlights: 3, useCases: 2, demoChars: 300, maxTokens: 4096 },
   detailed: { highlights: 5, useCases: 3, demoChars: 600, maxTokens: 6144 },
 };
+/** What is kept of a summary: a longer text is cut, a longer list entry dropped. driftnet_enrich_item declares the same numbers. */
+export function summaryLimits(depth: Depth) {
+  const { highlights, useCases, demoChars } = SPECS[depth];
+  return { name: 80, oneLiner: 160, highlights, useCases, entry: 120, demo: demoChars, why: 200, tryIt: 200, tags: 5, tag: 24, mentions: 6 };
+}
 /** Output token cap for a depth (thinking models count reasoning against it). */
 export const maxTokensFor = (depth: Depth): number => SPECS[depth].maxTokens;
 
@@ -286,25 +291,25 @@ function sourceQuestion(digest: Digest): string | null {
  * failing the whole item over one bad field.
  */
 function normalize(out: Parsed, depth: Depth = "standard"): SummarizeResult {
-  const spec = SPECS[depth];
+  const max = summaryLimits(depth);
   const summary: Summary = {
-    name: cleanText(out.name, 80) || "(unnamed)",
-    oneLiner: cleanText(out.one_liner, 160),
-    highlights: cleanList(out.highlights, spec.highlights, 120),
-    useCases: cleanList(out.use_cases ?? [], spec.useCases, 120),
+    name: cleanText(out.name, max.name) || "(unnamed)",
+    oneLiner: cleanText(out.one_liner, max.oneLiner),
+    highlights: cleanList(out.highlights, max.highlights, max.entry),
+    useCases: cleanList(out.use_cases ?? [], max.useCases, max.entry),
     tags: cleanList(
       out.tags.map((t) => t.toLowerCase().replace(/^#/, "")),
-      5,
-      24,
+      max.tags,
+      max.tag,
     ),
-    demo: cleanText(out.demo, spec.demoChars) || null,
-    why: cleanText(out.why, 200) || null,
+    demo: cleanText(out.demo, max.demo) || null,
+    why: cleanText(out.why, max.why) || null,
   };
-  if (depth === "detailed") summary.tryIt = safeTryIt(cleanText(out.try_it, 200));
+  if (depth === "detailed") summary.tryIt = safeTryIt(cleanText(out.try_it, max.tryIt));
   if (/^https?:\/\//.test(out.primary_url)) summary.primaryUrl = out.primary_url.trim();
   const mentions = out.mentions
     .filter((m, i, all) => cleanText(m.name, 60) && all.findIndex((x) => x.name === m.name) === i)
-    .slice(0, 6)
+    .slice(0, max.mentions)
     .map((m) => ({ name: m.name.trim(), openSource: m.open_source }));
   if (mentions.length) summary.mentions = mentions;
 

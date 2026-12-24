@@ -64,6 +64,16 @@ test("brief: a catalogue with its own settings (several on one server) gets its 
   assert.match(brief, /Summary depth: detailed/);
 });
 
+test("brief: try_it is asked for only at the depth that keeps it", () => {
+  const dn = boot();
+  for (const depth of ["brief", "standard"]) {
+    const brief = agentBrief(dn, 1, { DRIFTNET_SUMMARY_DEPTH: depth });
+    assert.doesNotMatch(brief, /and try_it/, depth);
+    assert.match(brief, /try_it: leave it out; it is kept only when Summary detail is "detailed"/, depth);
+  }
+  assert.doesNotMatch(agentBrief(dn, 1, { DRIFTNET_SUMMARY_DEPTH: "detailed" }), /leave it out/);
+});
+
 test("lease rows: a video driftnet could not read carries one short hint; ordinary rows have none", async () => {
   const dn = boot();
   const add = (url: string, flags: string[]) => dn.store.upsert({ url, aliases: [], title: "t", judgement, summary: null, flags, source: "s" });

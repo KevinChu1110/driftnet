@@ -417,3 +417,57 @@ test("a saved card that waits for a summary says so, and can be enriched without
   assert.equal((got.structuredContent as { item: { pending: boolean } }).item.pending, false);
   await client.close();
 });
+
+test("driftnet_enrich_item: what fits the declared limits is stored whole, anything longer is refused by name", async () => {
+  type Schema = { maxLength?: number; maxItems?: number; items?: Schema; anyOf?: Schema[] };
+  for (const depth of ["brief", "standard", "detailed"]) {
+    const env = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-mcp-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_SUMMARY_DEPTH: depth };
+    const own = createDriftnet(env);
+    const card = own.store.upsert({ url: "https://mcp.test/limits", aliases: [], title: "t", judgement, summary: null, flags: [], source: "s" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createMcpServer(own, "test", { env }).connect(a);
+    const client = new Client({ name: "t", version: "0" });
+    await client.connect(b);
+    const enrich = (fields: Record<string, unknown>) => client.callTool({ name: "driftnet_enrich_item", arguments: { id: card.id, ...fields } });
+
+    // The longest call the tool's own schema allows.
+    const props = (await client.listTools()).tools.find((t) => t.name === "driftnet_enrich_item")!.inputSchema.properties as Record<string, Schema>;
+    const longest = (f: string) => props[f]!.maxLength ?? props[f]!.anyOf!.find((s) => s.maxLength)!.maxLength!;
+    const full: Record<string, unknown> = {};
+    for (const f of ["name", "one_liner", "demo", "why", "try_it"]) full[f] = "x".repeat(longest(f));
+    for (const f of ["highlights", "use_cases", "tags"]) full[f] = Array.from({ length: props[f]!.maxItems! }, (_, i) => String(i).padEnd(props[f]!.items!.maxLength!, "x"));
+    full.mentions = Array.from({ length: props.mentions!.maxItems! }, (_, i) => ({ name: `tool ${i}`, open_source: false }));
+
+    for (const [field, value] of Object.entries(full)) {
+      const more = typeof value === "string" ? `${value}x` : [...(value as unknown[]), (value as unknown[])[0] ?? "x"];
+      const r = await enrich({ ...full, [field]: more });
+      assert.equal(r.isError, true, `${depth}: ${field}`);
+      const limit = typeof value === "string" ? value.length : (value as unknown[]).length;
+      assert.match(text(r), new RegExp(`<=${limit} (characters|items).*\\b${field}\\b`, "s"), `${depth}: the answer names the field and its limit`);
+      if (Array.isArray(value) && typeof value[0] === "string") {
+        const long = await enrich({ ...full, [field]: [`${value[0]}x`] });
+        assert.match(text(long), new RegExp(`<=${value[0].length} characters.*\\b${field}\\b`, "s"), `${depth}: one entry of ${field}`);
+      }
+    }
+    assert.equal(own.store.get(card.id)!.pending, true, "a refused text leaves the card in the queue");
+
+    assert.match(text(await enrich(full)), /^Saved/);
+    const { mentions, ...summary } = own.store.get(card.id)!.summary!;
+    assert.deepEqual(
+      { ...summary, mentions: mentions!.map((m) => m.name) },
+      {
+        name: full.name,
+        oneLiner: full.one_liner,
+        highlights: full.highlights,
+        useCases: full.use_cases,
+        demo: full.demo,
+        why: full.why,
+        ...(depth === "detailed" ? { tryIt: full.try_it } : {}),
+        tags: full.tags,
+        mentions: (full.mentions as { name: string }[]).map((m) => m.name),
+      },
+      depth,
+    );
+    await client.close();
+  }
+});
