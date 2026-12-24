@@ -48,7 +48,7 @@ Commands (talk to a running driftnet; search and export also read the database d
   driftnet init [--client claude-code|claude-desktop|cursor|windsurf|codex|gemini-cli|vscode|all] [--remote URL --token T] [--yes] [--dry-run]
                                         connect your agents (MCP + skill) in one command
   driftnet service install|uninstall|status [--dry-run]
-                                        start driftnet at login (macOS, Linux, Windows), no terminal window needed
+                                        start driftnet at login (macOS, Linux; Windows is experimental), no terminal window needed
   Options for all of them: --url <server>  --token <password>   (or DRIFTNET_URL / DRIFTNET_TOKEN)
 
 Environment:

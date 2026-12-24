@@ -616,6 +616,7 @@ test("cli: --help after start or mcp prints the help and starts nothing; --port 
     assert.match(r.out, /npx driftnet mcp +run as a local MCP server[\s\S]*PORT +port for the web page/);
     assert.ok(!existsSync(home), "no data folder was made");
   }
+  assert.match(runCli(["service", "--help"], { DRIFTNET_HOME: join(tmp(), "never") }).out, /start driftnet at login \(macOS, Linux; Windows is experimental\)/);
   for (const args of [["--port", "18874"], ["--port=18874"], ["-p", "18874"]]) {
     const r = runCli(args, { DRIFTNET_HOME: join(tmp(), "never") });
     assert.equal(r.code, 1);
