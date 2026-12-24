@@ -27,6 +27,9 @@ Links you already have, repeats, non-web and private addresses are skipped, up t
 
 The old saved date is not kept: imported cards are dated the day you import them.
 
+The title from the file is shown when the page gives none (it can't be opened, or has no title). Otherwise you see the
+page's own title or the summary's name, and the old title stays findable by search.
+
 driftnet keeps its own copy of what it reads from the link, so the old app's saved page text is not needed.
 
 ## Step by step

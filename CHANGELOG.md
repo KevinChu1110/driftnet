@@ -32,6 +32,14 @@ What changed in each release, written for people who use driftnet. Releases befo
 - A page that only answers over `http://` (an old site, a router, a NAS) opens from its card. The card used to link to an `https://` address that didn't work; **Refresh** corrects a card you already have.
 - Deleting the newest card for good no longer gives its number to the next card. An old link to the deleted card, or a note that mentions it, could open the new one.
 - Sending a page from the browser extension leaves the card in the folder you put it in.
+- Imported bookmarks keep their title when the page can't be opened or has none; the list showed the bare address. Refreshing a page that is down keeps the title too.
+- Importing bookmarks with **Keep my bookmark folders** no longer moves a card you had filed by hand.
+- Folder packs: a pack of a built-in folder (such as Coding agents) goes into that folder instead of into Other, and importing a pack into the catalogue it came from changes nothing. Two cards that recommend the same link (a video about a repo, and the repo) both arrive, because a pack now holds each card's own address next to the one it recommends.
+- Pages with one invalid character code keep their title and text, and a file with a broken percent sign in its name is saved under that name.
+- Video captions: spoken lines that start with words like "Language" ("Language models are great") reach the summary, and a caption that spells out `&lt;` keeps it.
+- A GitHub repo with "youtube.com" in its name is followed from a video's description like any other.
+- The model name in the stats and at startup says which server it runs on, also when that address contains "api.openai.com".
+- Chrome extension: links copied through Google's redirect page are saved as their real target on google.com.tw and Google's other regional domains.
 
 ## [2.1.3] - 2026-12-23
 

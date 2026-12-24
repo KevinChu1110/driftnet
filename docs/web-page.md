@@ -77,14 +77,15 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   already have, repeats, non-web and private addresses are skipped, up to 5,000 per import. With a model
   set up, each new link is one model call, so hundreds of links mean hundreds of calls.
 - **Share a folder.** A folder's ⋯ menu → *Share as pack…* turns that folder, its sub-folders and the cards
-  in them into one JSON file (`"driftnet_pack": 1`, at most 1,000 cards and 2 MB): links, summaries, tags
-  and original picture URLs. Your notes, chat text, who shared what, counters, tokens and the share key never
+  in them into one JSON file (`"driftnet_pack": 1`, at most 1,000 cards and 2 MB): each card's own link and the link it
+  recommends, summaries, tags and original picture URLs. Your notes, chat text, who shared what, counters, tokens and the share key never
   go in, and neither do trashed or flagged cards. Download it, or copy a link (needs `DRIFTNET_PUBLIC_URL` or a
   tunnel); on a private catalogue the link is signed for that one pack, so it opens without the share key and
   shows nothing else. To pull one in, use Settings → Import → *From a pack link* (or `driftnet import <link>`,
-  or import the file): the folders are recreated under a top-level folder named after the pack and the cards
-  are stored as summarised, with no model call. Cards you already have keep your summary, text that looks like
-  instructions to an AI drops the card, and importing the same pack twice adds nothing.
+  or import the file): the folders are recreated under a top-level folder named after the pack (a built-in folder
+  of that name is used if there is one) and the cards are stored as summarised, with no model call. Cards you
+  already have keep your summary, text that looks like instructions to an AI drops the card, and importing the
+  same pack twice, or into the catalogue it came from, changes nothing.
 - **Shared links open read-only.** A card link from a chat bot or an agent is signed for that one card, so
   it opens on a phone without a password and shows nothing else (the share key never goes into a chat);
   edit buttons appear after **Unlock** with the admin password. Forgot it? Open driftnet on the computer it runs on: Settings there sets a new one.
