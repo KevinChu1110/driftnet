@@ -8,6 +8,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 ### Added
 
 - MCP: items carry `pending`, and `driftnet_save_link` says when a card is still waiting for a summary and how an agent that has read the page can write it. `driftnet_enrich_item` no longer claims to work only on leased items.
+- Cards saved before a model was set up can be summarised afterwards: the list offers it for all of them or for one card. It only calls the model when you click.
 
 ### Fixed
 
@@ -26,6 +27,11 @@ What changed in each release, written for people who use driftnet. Releases befo
 - A request whose address or Host header can't be read is answered with 400; it used to stop the whole server. An error driftnet didn't expect now closes that one connection.
 - Long runs of one character in a shared page, a link list, a bookmark file, subtitles or a model's answer no longer keep the server busy for seconds or minutes. Everything driftnet reads from outside takes time in proportion to its length.
 - `driftnet export --format json` writes every card when driftnet isn't running. It stopped at 500 without a word.
+- Several agents, or an agent and the server, can start at the same moment on a new or older catalogue. One of them used to stop with an error. The backup made before an upgrade is now complete or absent, and only you can read it.
+- Cards that 2.1.3 or older could leave out of search when two programs saved at once are found again after the upgrade.
+- A page that only answers over `http://` (an old site, a router, a NAS) opens from its card. The card used to link to an `https://` address that didn't work; **Refresh** corrects a card you already have.
+- Deleting the newest card for good no longer gives its number to the next card. An old link to the deleted card, or a note that mentions it, could open the new one.
+- Sending a page from the browser extension leaves the card in the folder you put it in.
 
 ## [2.1.3] - 2026-12-23
 
