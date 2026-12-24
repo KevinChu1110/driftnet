@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -150,18 +150,48 @@ test("server: with OAuth on, /mcp answers 401 with the discovery pointer and the
   }
 });
 
+/** main.ts with a home of its own; `file` is the .env in it. */
+function mainWith(env: Record<string, string>, file = "") {
+  const home = mkdtempSync(join(tmpdir(), "driftnet-start-"));
+  if (file) writeFileSync(join(home, ".env"), file);
+  return {
+    envFile: join(home, ".env"),
+    args: ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname],
+    options: { env: { PATH: process.env.PATH, HOME: home, DRIFTNET_HOME: home, DRIFTNET_OPEN: "0", DRIFTNET_JUDGE: "off", DRIFTNET_EMBED: "off", ...env } },
+  };
+}
 /** Start driftnet with settings it should refuse; gives what it said, once it has stopped. */
-function refused(env: Record<string, string>) {
-  const home = mkdtempSync(join(tmpdir(), "driftnet-refused-"));
-  const r = spawnSync(process.execPath, ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
-    env: { PATH: process.env.PATH, HOME: home, DRIFTNET_HOME: home, DRIFTNET_OPEN: "0", DRIFTNET_JUDGE: "off", DRIFTNET_EMBED: "off", ...env },
-    encoding: "utf8",
-    timeout: 30_000,
-  });
-  return { code: r.status, said: r.stderr.trim() };
+function refused(env: Record<string, string>, file?: string) {
+  const { args, options, envFile } = mainWith(env, file);
+  const r = spawnSync(process.execPath, args, { ...options, encoding: "utf8", timeout: 30_000 });
+  return { code: r.status, said: r.stderr.trim().replaceAll(envFile, "<.env>") };
 }
 
 test("server: a setting it can't start with is said in a plain sentence", () => {
   assert.deepEqual(refused({ PORT: "abc" }), { code: 1, said: "driftnet can't start: PORT must be an integer from 1 to 65535." });
   assert.deepEqual(refused({ PORT: "1", DRIFTNET_ACCESS: "private" }), { code: 1, said: "driftnet can't start: DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN." });
+  assert.deepEqual(refused({ PORT: "1" }, "DRIFTNET_TOKEN=a-long-enough-password\nDRIFTNET_ACCESS=privat\n"), {
+    code: 1,
+    said: "driftnet can't start: DRIFTNET_ACCESS in <.env> must be one of: public, private.",
+  });
+});
+
+test("server: a wrong limit in the .env file only warns, and the password may be there while the environment asks for private", async () => {
+  const port = await free();
+  const { args, options, envFile } = mainWith({ PORT: String(port), DRIFTNET_ACCESS: "private" }, "DRIFTNET_TOKEN=a-long-enough-password\nDRIFTNET_LINKS_PER_MESSAGE=abc\n");
+  const child = spawn(process.execPath, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  child.stderr!.on("data", (c) => (said += String(c)));
+  const closed = new Promise<void>((ok) => child.on("close", () => ok()));
+  try {
+    await new Promise<void>((ok, fail) => {
+      child.stdout!.on("data", (c) => String(c).includes("driftnet on") && ok());
+      child.on("exit", () => fail(new Error(`server exited: ${said}`)));
+    });
+    assert.equal((await call(port, "GET", "/api/items", { host: `localhost:${port}`, "x-forwarded-for": "203.0.113.5" })).status, 401);
+  } finally {
+    child.kill();
+    await closed;
+  }
+  assert.ok(said.includes(`DRIFTNET_LINKS_PER_MESSAGE in ${envFile} must be an integer from 1 to 999; the default is used until you change it.`), said);
 });

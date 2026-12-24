@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createDriftnet, healthFor, loadPlugins, defaultDbPath, driftnetHome, loadHomeEnv } from "@driftnet/core";
 import { ChatManager } from "./chats.ts";
-import { isPrivate, token, Tunnel } from "./access.ts";
+import { token, Tunnel } from "./access.ts";
 import { createApp } from "./app.ts";
 import { startDigestScheduler } from "./digest.ts";
 import { Settings } from "./settings.ts";
@@ -11,16 +11,16 @@ import { validateLocalConfig, ConfigError } from "./config.ts";
 import { startReleaseScheduler } from "./releases.ts";
 
 const env = process.env;
+// Settings the environment itself provides (systemd, Docker, the shell) win over the file; the page shows them read-only.
+const fromEnvironment = new Set(Object.keys(env).filter((k) => env[k] !== undefined));
+const envFile = loadHomeEnv(env);
 try {
-  validateLocalConfig(env);
+  for (const w of validateLocalConfig(env, envFile, fromEnvironment)) console.warn(`⚠️  ${w}`);
 } catch (err) {
   if (!(err instanceof ConfigError)) throw err;
   console.error(`driftnet can't start: ${err.message}.`);
   process.exit(1);
 }
-// Settings the environment itself provides (systemd, Docker, the shell) win over the file; the page shows them read-only.
-const fromEnvironment = new Set(Object.keys(env).filter((k) => env[k] !== undefined));
-const envFile = loadHomeEnv(env);
 const plugins = await loadPlugins(env);
 // A restore staged from the page is swapped in here, before the store opens the file.
 await applyPendingRestore(dbPathOf(env)); // never throws: a bad staged file is set aside and the start goes on
@@ -29,15 +29,6 @@ const settings = new Settings(env, fromEnvironment);
 const PORT = Number(env.PORT ?? 8787);
 // Loopback by default: put a reverse proxy (Caddy, nginx, a tunnel) in front to expose it.
 const HOST = env.DRIFTNET_HOST ?? "127.0.0.1";
-/**
- * public  — anyone can read the catalogue; writes need DRIFTNET_TOKEN.
- * private — every read needs the token or the read-only key (the page asks once).
- * Both are read per request (see access.ts), so ⚙ Settings can change them live.
- */
-if (isPrivate(env) && !token(env)) {
-  console.error("DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN to be set");
-  process.exit(1);
-}
 if (!/^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(HOST) && !token(env)) {
   console.warn(
     `⚠️  DRIFTNET_HOST=${HOST} is reachable from other machines and no admin password is set: in public mode, anyone who can reach port ${PORT} can read your catalogue; changes require a local request or an authenticated agent token.\n` +
