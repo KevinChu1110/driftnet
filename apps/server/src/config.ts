@@ -24,9 +24,9 @@ function nonNegativeInt(name: string, value: string | undefined, fallback: numbe
 /**
  * Checks a local driftnet's settings once ~/.driftnet/.env is loaded and before anything uses them. Throws ConfigError for
  * one it can't start with, or mustn't: a mistyped DRIFTNET_ACCESS would leave the catalogue public. `file` is that .env, the
- * source of every setting not in `environment` (what driftnet was started with), and messages name it. A wrong limit in the
- * file is only a warning, returned, and the default takes its place: for a long time nothing checked the file, so a typo
- * there must not stop driftnet after an upgrade.
+ * source of every setting not in `environment` (what driftnet was started with), and messages name it. A malformed or too
+ * small limit in the file is only a warning, returned, and the default takes its place. A whole number above the maximum
+ * is capped instead: for a long time nothing checked the file, so an old value must not make links silently unread.
  */
 export function validateLocalConfig(env: NodeJS.ProcessEnv, file?: string, environment?: ReadonlySet<string>): string[] {
   const inFile = (name: string) => !!file && !environment?.has(name);
@@ -46,6 +46,12 @@ export function validateLocalConfig(env: NodeJS.ProcessEnv, file?: string, envir
       positiveInt(at(name), env[name], fallback, max);
     } catch (err) {
       if (!inFile(name)) throw err;
+      const n = Number(env[name]);
+      if (Number.isInteger(n) && n > max) {
+        env[name] = String(max);
+        warnings.push(`${at(name)} is over the maximum of ${max}; using ${max} until you change it.`);
+        continue;
+      }
       warnings.push(`${(err as Error).message}; the default is used until you change it.`);
       delete env[name];
     }

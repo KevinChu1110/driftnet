@@ -468,11 +468,14 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
   /** The card is in a folder of the pack's name and path, wherever that sits (a pack can be made from a sub-folder, or be given another name). */
   const inPlace = (category: string, path: string[]): boolean => {
     let at = mine.get(category);
-    for (const name of path.toReversed()) {
-      if (!at || !isNamed(at, name)) return false;
+    const below: Folder[] = [];
+    while (at && !isNamed(at, pack.name) && !isNamed(at, pack.folders.name)) {
+      below.push(at);
       at = at.parent ? mine.get(at.parent) : undefined;
     }
-    return !!at && (isNamed(at, pack.name) || isNamed(at, pack.folders.name));
+    if (!at || below.length < path.length || (below.length > path.length && path.length < 8)) return false;
+    const actual = below.slice(-path.length).reverse();
+    return path.every((name, i) => isNamed(actual[i]!, name));
   };
   const walk = (f: PackFolder, parent: string, path: string[]) => {
     for (const c of f.children) {

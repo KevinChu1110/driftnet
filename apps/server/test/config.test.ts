@@ -56,6 +56,13 @@ test("settings from the .env file: a protective one or the port stops the start 
   ]);
   assert.deepEqual(env, { DRIFTNET_MEDIA_CACHE_MB: "800" }, "a wrong limit is gone, so the default counts");
 
+  const high: NodeJS.ProcessEnv = { DRIFTNET_LINKS_PER_MESSAGE: "1000", DRIFTNET_LINKS_PER_HOUR: "200000" };
+  assert.deepEqual(check(high), [
+    `DRIFTNET_LINKS_PER_MESSAGE in ${file} is over the maximum of 999; using 999 until you change it.`,
+    `DRIFTNET_LINKS_PER_HOUR in ${file} is over the maximum of 100000; using 100000 until you change it.`,
+  ]);
+  assert.deepEqual(high, { DRIFTNET_LINKS_PER_MESSAGE: "999", DRIFTNET_LINKS_PER_HOUR: "100000" });
+
   // Set by the environment itself: that is where to look, and a wrong limit stops the start there as it always did.
   assert.throws(() => check({ DRIFTNET_LINKS_PER_MESSAGE: "abc" }, ["DRIFTNET_LINKS_PER_MESSAGE"]), { message: "DRIFTNET_LINKS_PER_MESSAGE must be an integer from 1 to 999" });
   assert.throws(() => check({ DRIFTNET_ACCESS: "private" }, ["DRIFTNET_ACCESS"]), { message: "DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN" });

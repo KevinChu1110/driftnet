@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, UsageError } from "./args.ts";
 import type { Ctx } from "./commands.ts";
@@ -163,6 +163,26 @@ function writeConfig(file: string, text: string, secret: boolean): void {
   writeFileSync(file, text, secret ? { mode: 0o600 } : undefined);
 }
 
+function openSecretFiles(file: string, includeCurrent: boolean): string[] {
+  const prefix = `${basename(file)}.bak-driftnet-`;
+  const backups = readdirSync(dirname(file), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+    .map((entry) => join(dirname(file), entry.name));
+  const candidates = [...(includeCurrent ? [file] : []), ...backups];
+  return candidates.filter((path) => {
+    try {
+      const info = lstatSync(path);
+      return info.isFile() && (info.mode & 0o077) !== 0;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function secureSecretFiles(files: string[]): void {
+  for (const file of files) chmodSync(file, 0o600);
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What belongs to a local or to a remote entry only, whatever client writes it. Anything else in an entry is the user's own. */
@@ -182,8 +202,9 @@ function withUserOptions(old: unknown, entry: Record<string, unknown>): Record<s
   const next = { ...entry };
   if (entry.env) next.env = withUserKeys(was.env, entry.env as Vars, (k) => OWN_ENV.includes(k));
   if (entry.headers) next.headers = withUserKeys(was.headers, entry.headers as Vars, (k) => /^(authorization|x-driftnet-agent)$/i.test(k));
+  if (typeof was.type === "string" && (local ? was.type === "stdio" : was.type !== "stdio")) next.type = was.type;
   // An address is always init's, also under another client's name for it: two in one entry would contradict each other.
-  return withUserKeys(old, next, (k, v) => (k === "type" ? v !== (local ? "stdio" : "http") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
+  return withUserKeys(old, next, (k, v) => (k === "type" ? (local ? v !== "stdio" : v === "stdio") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
 }
 
 /** `text` without comments and trailing commas, which many editors allow in these files and JSON.parse doesn't. Strings ("https://…") stay as they are. */
@@ -220,16 +241,40 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
   const rawServers = doc[rootKey];
   const servers = (rawServers && typeof rawServers === "object" && !Array.isArray(rawServers) ? rawServers : {}) as Record<string, unknown>;
   const entry = withUserOptions(servers.driftnet, jsonEntry(client, location, remote));
-  if (same(servers.driftnet, entry)) return { client, state: "same", detail: file };
+  const sameEntry = same(servers.driftnet, entry);
+  if (sameEntry) {
+    const lock = openSecretFiles(file, !!remote);
+    if (!lock.length) return { client, state: "same", detail: file };
+    return {
+      client,
+      state: "update",
+      detail: `${file} (restricting access to saved tokens)`,
+      apply: async () => {
+        secureSecretFiles(lock);
+      },
+    };
+  }
   if (commented) {
     // Writing it back would lose the comments, so the user adds the entry; after that init finds it "already set". Only init's
     // own part is printed: the token, and what the user has in the old entry, stay out of the terminal.
     const own = { driftnet: jsonEntry(client, location, remote && { ...remote, token: "***" }) };
-    const where = servers.driftnet !== undefined ? `in place of "driftnet" in "${rootKey}" (keep the options you added)` : rootKey in doc ? `inside "${rootKey}"` : "inside the outermost braces";
-    const lines = JSON.stringify(rootKey in doc ? own : { [rootKey]: own }, null, 2)
-      .split("\n")
-      .slice(1, -1);
-    const how = `Paste this ${where}${remote ? ", with your token for ***" : ""}:\n  ${lines.join("\n  ")}`;
+    const rootIsObject = rawServers && typeof rawServers === "object" && !Array.isArray(rawServers);
+    const wholeFile = !rootIsObject && !(rootKey in doc) && Object.keys(doc).length === 0;
+    const where =
+      servers.driftnet !== undefined
+        ? `in place of "driftnet" in "${rootKey}" (keep the options you added)`
+        : rootIsObject
+          ? `inside "${rootKey}"`
+          : rootKey in doc
+            ? `in place of the value of "${rootKey}"`
+            : wholeFile
+              ? "as the whole file, including braces"
+              : "inside the outermost braces";
+    const rootEntry = { [rootKey]: own };
+    const snippet = rootIsObject || (rootKey in doc && !rootIsObject) ? own : rootEntry;
+    const formatted = JSON.stringify(snippet, null, 2);
+    const lines = rootIsObject || (!wholeFile && !(rootKey in doc)) ? formatted.split("\n").slice(1, -1) : formatted.split("\n");
+    const how = `Paste this ${where}${remote ? ", with your token for ***" : ""}:\n${lines.map((line) => `  ${line}`).join("\n")}`;
     return { client, state: "fail", detail: `${file} has comments or trailing commas, and driftnet can't edit such a file; nothing was changed. ${how}` };
   }
   const state: State = servers.driftnet === undefined ? "add" : "update";
@@ -241,6 +286,7 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
     apply: async () => {
       const b = backup(file);
       writeConfig(file, JSON.stringify({ ...doc, [rootKey]: { ...servers, driftnet: entry } }, null, 2) + "\n", !!remote);
+      secureSecretFiles(openSecretFiles(file, !!remote));
       return b ? `backup: ${b}` : undefined;
     },
   };
@@ -262,8 +308,8 @@ function tomlStatements(lines: string[]): string[][] {
   return out;
 }
 /** What the user added to our old block, as they wrote it: in its two tables, and tables of their own. */
-function codexUserLines(old: string, remote: boolean): { main: string[]; env: string[]; tables: string[] } {
-  const user = { main: [] as string[], env: [] as string[], tables: [] as string[] };
+function codexUserLines(old: string, remote: boolean): { main: string[]; env: string[]; tables: string[]; headers: string[] } {
+  const user = { main: [] as string[], env: [] as string[], tables: [] as string[], headers: [] as string[] };
   const gone = remote ? [...LOCAL_ONLY, "url", "http_headers"] : [...REMOTE_ONLY, "command", "args", "env"];
   let table: keyof typeof user | undefined;
   for (const lines of tomlStatements(old.split(/\r?\n/).slice(1, -1))) {
@@ -278,6 +324,24 @@ function codexUserLines(old: string, remote: boolean): { main: string[]; env: st
       continue;
     }
     const key = /^\s*["']?([\w-]+)/.exec(first)?.[1] ?? "";
+    if (remote && table === "main" && key === "http_headers") {
+      const source = lines.join(" ");
+      const body = /http_headers\s*=\s*\{([\s\S]*?)\}/.exec(source)?.[1] ?? "";
+      const pair = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g;
+      for (const match of body.matchAll(pair)) {
+        const rawName = match[1]!;
+        let name = rawName.slice(1, -1);
+        if (rawName.startsWith('"')) {
+          try {
+            name = JSON.parse(rawName) as string;
+          } catch {
+            /* preserve an unrecognised quoted header below */
+          }
+        }
+        if (!/^(authorization|x-driftnet-agent)$/i.test(name)) user.headers.push(match[0]);
+      }
+      continue;
+    }
     const init = table === "main" ? gone : table === "env" ? OWN_ENV : [];
     if (table && !init.includes(key)) user[table].push(...lines);
   }
@@ -288,7 +352,8 @@ function codexBlock(location: Vars, old = "", remote?: Remote): string {
   const user = codexUserLines(old, !!remote);
   const lines = [START, CODEX_MAIN];
   if (remote) {
-    lines.push(`url = ${tomlStr(remote.url)}`, `http_headers = { "Authorization" = ${tomlStr(`Bearer ${remote.token}`)}, "X-Driftnet-Agent" = "codex" }`, ...user.main);
+    const headers = [`"Authorization" = ${tomlStr(`Bearer ${remote.token}`)}`, '"X-Driftnet-Agent" = "codex"', ...user.headers].join(", ");
+    lines.push(`url = ${tomlStr(remote.url)}`, `http_headers = { ${headers} }`, ...user.main);
   } else {
     lines.push(`command = "npx"`, `args = [${STDIO_ARGS.map(tomlStr).join(", ")}]`, ...user.main, "", CODEX_ENV, `DRIFTNET_AGENT = "codex"`);
     lines.push(...Object.entries(location).map(([k, v]) => `${k} = ${tomlStr(v)}`), ...user.env);
@@ -310,7 +375,18 @@ function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote
   if (m) {
     // The same lines, only the user's stand elsewhere in their table: nothing to change.
     const sorted = (text: string) => text.split(/\r?\n/).filter(Boolean).sort();
-    if (same(sorted(m[0]), sorted(block))) return { client: "codex", state: "same", detail: file };
+    if (same(sorted(m[0]), sorted(block))) {
+      const lock = openSecretFiles(file, !!remote);
+      if (!lock.length) return { client: "codex", state: "same", detail: file };
+      return {
+        client: "codex",
+        state: "update",
+        detail: `${file} (restricting access to saved tokens)`,
+        apply: async () => {
+          secureSecretFiles(lock);
+        },
+      };
+    }
     // What the user added is copied line by line, which would cut a multi-line string in half.
     if (/"""|'''/.test(m[0])) return { client: "codex", state: "fail", detail: `${file} has a multi-line value in the driftnet entry; put it on one line, nothing was changed` };
     next = text.replace(managed, () => block);
@@ -328,6 +404,7 @@ function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote
     apply: async () => {
       const b = backup(file);
       writeConfig(file, next, !!remote);
+      secureSecretFiles(openSecretFiles(file, !!remote));
       return b ? `backup: ${b}` : undefined;
     },
   };

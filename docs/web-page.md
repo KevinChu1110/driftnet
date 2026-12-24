@@ -78,8 +78,8 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   set up, each new link is one model call, so hundreds of links mean hundreds of calls.
 - **Share a folder.** A folder's ⋯ menu → *Share as pack…* turns that folder, its sub-folders and the cards
   in them into one JSON file (`"driftnet_pack": 1`, at most 1,000 cards and 2 MB): links, summaries, tags and
-  original picture URLs. A card goes in under the link it recommends; only when two cards recommend the same one
-  does the second go in under its own address. Your notes, chat text, who shared what, counters, tokens and the share key never
+  public picture URLs. A card goes in under the link it recommends; only when two cards recommend the same one
+  does the second go in under its own address. Private addresses, credentialled links and links too long to import use a safe public recommendation when there is one; otherwise export stops and asks you to fix the card. Your notes, chat text, who shared what, counters, tokens and the share key never
   go in, and neither do trashed or flagged cards. Download it, or copy a link (needs `DRIFTNET_PUBLIC_URL` or a
   tunnel); on a private catalogue the link is signed for that one pack, so it opens without the share key and
   shows nothing else. To pull one in, use Settings → Import → *From a pack link* (or `driftnet import <link>`,

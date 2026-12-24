@@ -7,7 +7,7 @@ All settings are environment variables, usually in `~/.driftnet/.env`. See
 set by the environment itself (systemd, Docker, your shell) wins and shows there read-only.
 
 driftnet checks them when it starts. A wrong `DRIFTNET_ACCESS`, `DRIFTNET_LOCAL_TRUST`, `DRIFTNET_TRUST_PROXY` or `PORT` stops it with a
-message that names the setting; a wrong limit in the file only gives a warning, and the default is used.
+message that names the setting. A malformed or too small limit in the file gives a warning and uses the default; a whole number above its maximum is capped with a warning.
 
 <details>
 <summary><b>All settings</b></summary>

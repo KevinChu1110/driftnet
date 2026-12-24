@@ -192,6 +192,48 @@ test("a card saved from an intranet page goes into a pack under the link it reco
   assert.deepEqual(imported(catalogue(), text), [1, 0, 0]);
 });
 
+test("a pack uses a public recommendation instead of leaking a private, credentialled or overlong address", () => {
+  const from = catalogue();
+  const folder = from.createFolder({ name: "Mine" });
+  const links = [
+    ["http://wiki/x", "https://github.com/o/wiki"],
+    ["http://intranet.corp.example/p/1", "https://github.com/o/intranet"],
+    ["https://share.example.net/f?access_token=SECRET123", "https://github.com/o/share"],
+    ["https://reader:SECRET789@docs.example.net/page", "https://github.com/o/docs"],
+    ["https://cdn.example.net/image?X-API-Key=SECRET321", "https://github.com/o/image"],
+    [`https://blog.example.net/${"x".repeat(2100)}`, "https://github.com/o/long"],
+  ] as const;
+  for (const [own, primaryUrl] of links) card(from, own, folder.id, { name: primaryUrl.split("/").at(-1)!, oneLiner: "A public tool", primaryUrl });
+
+  const text = exported(from, folder.id);
+  const pack = JSON.parse(text) as { items: { url: string; primary_url?: string }[] };
+  assert.deepEqual(pack.items.map((i) => i.url).sort(), links.map(([, primary]) => primary).sort());
+  assert.ok(!text.includes("wiki/x"));
+  assert.ok(!text.includes("intranet.corp.example"));
+  assert.ok(!text.includes("SECRET123"));
+  assert.ok(!text.includes("SECRET789"));
+  assert.ok(!text.includes("SECRET321"));
+  assert.ok(!text.includes("x".repeat(100)));
+
+  const noAlternative = catalogue();
+  const other = noAlternative.createFolder({ name: "Mine" });
+  card(noAlternative, "https://share.example.net/f?token=SECRET456", other.id, { name: "Share item", oneLiner: "A private link" });
+  assert.throws(() => exported(noAlternative, other.id), /no safe public link to share/);
+});
+
+test("importing a pack into its source keeps a card deeper than the pack's eight saved folder names", () => {
+  const store = catalogue();
+  const root = store.createFolder({ name: "L0" });
+  let parent = root.id;
+  for (let i = 1; i <= 9; i++) parent = store.createFolder({ name: `L${i}`, parent }).id;
+  card(store, "https://github.com/o/deep", parent);
+  const text = exported(store, root.id);
+  assert.equal(parseImport(text).pack!.pack.items[0]!.folder.length, 8);
+  const before = state(store);
+  assert.deepEqual(imported(store, text), [0, 1, 0]);
+  assert.deepEqual(state(store), before);
+});
+
 test("a pack from 2.1.3, with no primary_url, imports as before", () => {
   const to = catalogue();
   const item = { url: "https://github.com/acme/widget", name: "Widget", one_liner: "does things", highlights: [], tags: [], kind: "video", worth: "normal", folder: [] };

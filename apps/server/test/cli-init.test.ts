@@ -119,6 +119,7 @@ test("init: a config file with comments is left alone, with the entry to paste; 
       assert.ok(!t.text().includes(TOKEN), "token never printed");
 
       writeFileSync(geminiFile(t.home), c.put(paste(t.text())).replace("***", TOKEN));
+      if (args.includes("--remote")) chmodSync(geminiFile(t.home), 0o600);
       t.out.length = 0;
       assert.equal(await t.run("--yes", "--client", "gemini-cli", ...args), 0, t.text());
       assert.match(t.text(), /Gemini CLI\s+already set/);
@@ -132,6 +133,23 @@ test("init: a config file with comments is left alone, with the entry to paste; 
   assert.equal(await t.run("--yes", "--client", "gemini-cli"), 1);
   assert.match(t.text(), /in place of "driftnet" in "mcpServers" \(keep the options you added\)/);
   assert.doesNotMatch(t.text(), /hush/);
+});
+
+test("init: paste instructions work for a comments-only file and a non-object mcpServers value", async () => {
+  for (const [file, where, inside] of [
+    ["// MCP settings go here", "as the whole file, including braces", /\{\n\s+"mcpServers": \{/],
+    ['{ // keep this comment\n "mcpServers": null }', 'in place of the value of "mcpServers"', /\{\n\s+"driftnet": \{/],
+  ] as const) {
+    const t = setup();
+    mkdirSync(dirname(cursorFile(t.home)), { recursive: true });
+    writeFileSync(cursorFile(t.home), file);
+    assert.equal(await t.run("--yes", "--client", "cursor", "--remote", "https://dn.example.com", "--token", TOKEN), 1);
+    assert.equal(readFileSync(cursorFile(t.home), "utf8"), file, "init leaves the file alone");
+    assert.ok(t.text().includes(where), t.text());
+    assert.match(t.text(), inside);
+    if (file.includes('"mcpServers": null')) assert.doesNotMatch(t.text(), /"mcpServers"\s*:/, "replace the null value with the object, not the whole setting");
+    assert.doesNotMatch(t.text(), new RegExp(TOKEN));
+  }
 });
 
 test("init: Codex TOML block is added once, replaced when it changes, user entries untouched", async () => {
@@ -566,6 +584,29 @@ test("init: a header the user added to a remote entry stays; the token is replac
   });
 });
 
+test("init: remote Cursor types and Codex headers the user added survive a re-run", async () => {
+  const t = setup();
+  const cursor = (token: string) => t.run("--yes", "--client", "cursor", "--remote", "https://dn.example.com", "--token", token);
+  assert.equal(await cursor("old-token"), 0);
+  const doc = JSON.parse(readFileSync(cursorFile(t.home), "utf8"));
+  doc.mcpServers.driftnet.type = "streamable-http";
+  writeFileSync(cursorFile(t.home), JSON.stringify(doc));
+  assert.equal(await cursor(TOKEN), 0);
+  assert.equal(JSON.parse(readFileSync(cursorFile(t.home), "utf8")).mcpServers.driftnet.type, "streamable-http");
+
+  const codex = (token: string) => t.run("--yes", "--client", "codex", "--remote", "https://dn.example.com", "--token", token);
+  assert.equal(await codex("old-codex-token"), 0);
+  const f = codexFile(t.home);
+  let text = readFileSync(f, "utf8");
+  text = text.replace('"X-Driftnet-Agent" = "codex" }', '"X-Driftnet-Agent" = "codex", "CF-Access-Client-Id" = "me" }');
+  writeFileSync(f, text);
+  assert.equal(await codex(TOKEN), 0);
+  text = readFileSync(f, "utf8");
+  assert.match(text, /"CF-Access-Client-Id" = "me"/);
+  assert.match(text, new RegExp(`Bearer ${TOKEN}`));
+  assert.doesNotMatch(text, /old-codex-token/);
+});
+
 test("init: a config file that was there before is closed to other users once it holds the token, its backups too", { skip: process.platform === "win32" }, async () => {
   const t = setup();
   const files = [join(t.home, ".codeium", "windsurf", "mcp_config.json"), codexFile(t.home)];
@@ -591,6 +632,21 @@ test("init: a config file that was there before is closed to other users once it
   const copies = files.flatMap((f) => baks(dirname(f)).map((b) => join(dirname(f), b))).filter((b) => readFileSync(b, "utf8").includes(TOKEN));
   assert.ok(copies.length >= 1);
   assert.deepEqual([...new Set(copies.map(mode))], [0o600]);
+});
+
+test("init: an unchanged remote token config and its older backups are closed to other users", { skip: process.platform === "win32" }, async () => {
+  const t = setup();
+  const f = cursorFile(t.home);
+  const remote = () => t.run("--yes", "--client", "cursor", "--remote", "https://dn.example.com", "--token", TOKEN);
+  assert.equal(await remote(), 0);
+  const oldBackup = `${f}.bak-driftnet-00000000000000`;
+  writeFileSync(oldBackup, `old config with ${TOKEN}\n`, { mode: 0o644 });
+  chmodSync(f, 0o644);
+  t.out.length = 0;
+  assert.equal(await remote(), 0);
+  assert.equal(statSync(f).mode & 0o777, 0o600);
+  assert.equal(statSync(oldBackup).mode & 0o777, 0o600);
+  assert.match(t.text(), /restricting access to saved tokens/);
 });
 
 test("init: --remote never writes the local location; going back to local drops the token", async () => {

@@ -6,7 +6,7 @@
 常用的也可以在網頁的 **⚙ 設定** 改；由執行環境本身（systemd、Docker、shell）設定的變數優先，在網頁上只能看不能改。
 
 driftnet 啟動時會檢查設定：`DRIFTNET_ACCESS`、`DRIFTNET_LOCAL_TRUST`、`DRIFTNET_TRUST_PROXY` 或 `PORT` 寫錯時不會啟動，並說明是哪個設定；
-檔案裡的數量上限寫錯只會警告，改用預設值。
+檔案裡的數量設定不是整數或低於下限時只會警告並改用預設值；高於上限的整數會警告並改用上限。
 
 <details>
 <summary><b>全部設定</b></summary>

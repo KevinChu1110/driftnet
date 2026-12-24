@@ -667,7 +667,7 @@ try {
       s,
       `(() => {
       const dt = new DataTransfer();
-      dt.items.add(new File(['<DL><DT><A HREF="https://import-e2e.test/a">A</A><DT><A HREF="https://import-e2e.test/b">B</A></DL>'], "bookmarks.html", { type: "text/html" }));
+      dt.items.add(new File(['<DL><DT><A HREF="https://example.com/import-e2e/a">A</A><DT><A HREF="https://example.com/import-e2e/b">B</A></DL>'], "bookmarks.html", { type: "text/html" }));
       const input = document.getElementById("im-file"); input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true })); return 1; })()`,
     );

@@ -57,9 +57,41 @@ export interface Pack {
 
 /** An address only this machine or its network can open. */
 export function privateHost(url: string): boolean {
-  const host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  let host: string;
+  try {
+    host = new URL(url).hostname
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.$/, "")
+      .toLowerCase();
+  } catch {
+    return true;
+  }
+  if (!host.includes(".") || [".localhost", ".local", ".internal", ".lan", ".home", ".corp", ".intranet", ".corp.example", ".test", ".invalid"].some((suffix) => host.endsWith(suffix))) return true;
   return isIP(host) !== 0 && !isPublicAddress(host);
+}
+
+/** A link in a pack must work for somebody outside this machine and must not carry a credential in its query. */
+function safePackLink(url: string): boolean {
+  if (url.length > 2000 || privateHost(url)) return false;
+  try {
+    const u = new URL(url);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
+    const secretNames = new Set(["token", "key", "sig", "signature", "secret", "password", "passwd", "auth", "authorization", "credential", "jwt"]);
+    const hasSecretName = (name: string) => {
+      const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return (
+        secretNames.has(key) ||
+        /^(x)?(access|refresh|auth|session|share|api|client|private|public)?(token|key|secret|sig|signature|password|passwd|credential|jwt)$/.test(key) ||
+        key.endsWith("signature")
+      );
+    };
+    const names = [...u.searchParams.keys()];
+    if (u.hash.includes("?")) names.push(...new URLSearchParams(u.hash.slice(u.hash.indexOf("?") + 1)).keys());
+    else names.push(...new URLSearchParams(u.hash.slice(1)).keys());
+    return !names.some(hasSecretName);
+  } catch {
+    return false;
+  }
 }
 
 // ---------- export ----------
@@ -99,15 +131,21 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
   for (const i of cards) {
     const path = paths.get(i.category)!;
     const s = i.summary;
-    const media = (i.media ?? []).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
+    const media = (i.media ?? []).filter((m) => safePackLink(m.url)).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
     const primary = s?.primaryUrl;
     const key = primary ? canonicalize(primary) : null;
-    // An intranet page is of no use to a stranger, and import refuses it.
-    const own = !key || key === canonicalize(i.url) || (taken.has(key) && !privateHost(i.url));
-    if (!own) taken.add(key);
+    const ownKey = canonicalize(i.url);
+    const ownIsSafe = safePackLink(i.url);
+    const primaryIsSafe = !!primary && safePackLink(primary);
+    const useOwn = ownIsSafe && (!primaryIsSafe || !key || key === ownKey || taken.has(key));
+    const usePrimary = !useOwn && primaryIsSafe && !!key && key !== ownKey && !taken.has(key);
+    if (!useOwn && !usePrimary) {
+      throw new PackError(`“${i.title}” has no safe public link to share; add a public recommended link or remove its private address and try again`);
+    }
+    if (usePrimary) taken.add(key!);
     items.push({
-      url: own ? i.url : primary!,
-      ...(own && key && key !== canonicalize(i.url) ? { primary_url: primary } : {}),
+      url: useOwn ? i.url : primary!,
+      ...(useOwn && primaryIsSafe && key && key !== ownKey ? { primary_url: primary } : {}),
       name: s?.name || i.title,
       one_liner: s?.oneLiner ?? "",
       highlights: s?.highlights ?? [],

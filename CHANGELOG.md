@@ -12,7 +12,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 
 ### Changed
 
-- Settings in `~/.driftnet/.env` are checked when driftnet starts. A typo in `DRIFTNET_ACCESS` used to leave the catalogue public without a word; now driftnet stops and names the setting and the file. The same goes for `DRIFTNET_LOCAL_TRUST`, `DRIFTNET_TRUST_PROXY`, `PORT`, and a private catalogue without a password. A wrong limit there only gives a warning, and the default is used.
+- Settings in `~/.driftnet/.env` are checked when driftnet starts. A typo in `DRIFTNET_ACCESS` used to leave the catalogue public without a word; now driftnet stops and names the setting and the file. The same goes for `DRIFTNET_LOCAL_TRUST`, `DRIFTNET_TRUST_PROXY`, `PORT`, and a private catalogue without a password. A malformed or too-small limit gives a warning and uses the default; a limit above its maximum is capped with a warning.
 - MCP: `driftnet_enrich_item` refuses a text that is too long and names the field and its limit. It used to say "Saved" and then cut the text or drop highlights and tags. The tool and the lease brief also say that `try_it` is kept only when Summary detail is `detailed`.
 - A backup without passwords and keys also leaves out the private key for phone notifications and the devices signed up with it. After restoring such a backup, turn notifications on again on each device.
 - `driftnet restore <file> --print-settings` only prints the settings; it used to restore the database a second time.
@@ -42,14 +42,14 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Sending a page from the browser extension leaves the card in the folder you put it in.
 - Imported bookmarks keep their title when the page can't be opened or has none; the list showed the bare address. Refreshing a page that is down keeps the title too, and so does a YouTube video that was removed.
 - Importing bookmarks with **Keep my bookmark folders** no longer moves a card you had filed by hand.
-- Folder packs: a pack of a built-in folder (such as Coding agents) goes into that folder instead of into Other, and importing a pack into the catalogue it came from changes nothing. Two cards that recommend the same link (a video about a repo, and the repo) both arrive: the video then goes by its own address.
+- Folder packs: a pack of a built-in folder (such as Coding agents) goes into that folder instead of into Other, and importing a pack into the catalogue it came from changes nothing, even for folders deeper than eight levels. Two cards that recommend the same link (a video about a repo, and the repo) both arrive: the video then goes by its own address. Packs omit private, credentialled or overlong picture links; an unsafe card address uses its safe recommended link, or the export stops with an explanation.
 - Pages with one invalid character code keep their title and text, and a file with a broken percent sign in its name is saved under that name.
 - Video captions: spoken lines that start with words like "Language" ("Language models are great") reach the summary, and a caption that spells out `&lt;` keeps it.
 - A GitHub repo with "youtube.com" in its name is followed from a video's description like any other.
 - The model name in the stats and at startup says which server it runs on, also when that address contains "api.openai.com".
 - Chrome extension: links copied through Google's redirect page are saved as their real target on google.com.tw and Google's other regional domains.
 - `DRIFTNET_ACCESS=Private` (or with a space around it) keeps the catalogue private. driftnet started with it as if it were right, but left the catalogue public. The same goes for `DRIFTNET_LOCAL_TRUST` and `DRIFTNET_TRUST_PROXY`.
-- When a setting stops driftnet from starting, it says so in a plain sentence instead of a line of JSON. Every limit you can save in ⚙ Settings also works as an environment variable: `DRIFTNET_LINKS_PER_MESSAGE` over 100 used to stop the start.
+- When a setting stops driftnet from starting, it says so in a plain sentence instead of a line of JSON. Every limit you can save in ⚙ Settings also works as an environment variable: `DRIFTNET_LINKS_PER_MESSAGE` at its allowed maximum of 999 no longer stops startup.
 - Saving a setting no longer damages your summary rules when a line in them looks like that setting (`DRIFTNET_REPLY=…`); the saved value was lost at the next start.
 - An agent with a valid token that asks for something only the password may do is told so each time. After 20 such requests it used to be locked out for 15 minutes for "too many wrong passwords". A wrong read key in a link is counted however the link spells `key`.
 - After a backup is restored, a driftnet or an agent that was still running says so and asks to be restarted (agents: reconnect the driftnet MCP server). It used to keep answering "saved" while what it saved was lost.
@@ -60,8 +60,8 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Command line: a damaged database, one from a newer driftnet, a missing output folder or a data folder without write permission is one line that says what to do, instead of a stack trace.
 - Command line: `driftnet add` waits up to 5 minutes for a slow local model, and no longer says that no server is running when one is only slow.
 - Command line: `driftnet start --help` and `driftnet mcp --help` print the help instead of starting; `driftnet --port N` says to set `PORT`; `search` says when it shows results for another spelling; `backup --secrets` says when the password is wrong; zsh completion works in a zsh that has not loaded `compinit`; and the help says that the Windows service is experimental.
-- `driftnet init` no longer tells you to "fix or remove" an app's config file that only has comments or trailing commas in it. It leaves the file alone and prints the lines to paste, and once they are there it says "already set".
-- `driftnet init --remote` closes an app's config file, and the backup it makes of it, to other users of the computer when it writes the token into it, also when the file was already there.
+- `driftnet init` no longer tells you to "fix or remove" an app's config file that only has comments or trailing commas in it. It leaves the file alone and prints the lines to paste, including when the file has only comments or its `mcpServers` value is invalid; once they are there it says "already set".
+- `driftnet init --remote` closes an app's config file, and the backup it makes of it, to other users of the computer when it writes the token into it. It also closes an unchanged config and older backups if they still have broad permissions.
 - Slack: a shared link with `&` in it is saved as it was shared; it used to be saved with a wrong address. The title of a shared page can't mention the whole channel or hide a link in driftnet's plain-text replies (rich replies were already safe).
 - The startup line about search by meaning gives the web address of its page. It used to name a file that isn't part of the installed package.
 - driftnet cloud: an empty `PORT` means the default port, not a random one.
