@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { cardSigOk, DATA_RESTORED, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
-import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, token, Tunnel, wrongCredential } from "./access.ts";
+import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, queryKey, token, Tunnel, wrongCredential } from "./access.ts";
 import { Settings } from "./settings.ts";
 import type { ChatManager } from "./chats.ts";
 import { BadRequest, readBody, readJson, type App, type Ctx, type Route } from "./route.ts";
@@ -140,7 +140,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
    * the same address waits 15 minutes.
    */
   const misses = new Map<string, { n: number; since: number }>();
-  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || /[?&]key=/.test(req.url ?? ""));
+  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || queryKey(req) !== null);
   const guessKey = (req: IncomingMessage) => {
     const label = markOf(req)?.label;
     return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env);

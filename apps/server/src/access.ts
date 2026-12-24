@@ -49,7 +49,8 @@ export function same(given: string | null | undefined, want: string | undefined)
 const bearer = (req: IncomingMessage) => (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim() || null;
 /** The admin password itself, or a browser session made with it. */
 const passwordOrSession = (req: IncomingMessage, t: string, store: Store | undefined) => same(bearer(req), t) || sessionOk(bearer(req), t, store);
-const queryKey = (req: IncomingMessage) => new URL(req.url ?? "/", "http://x").searchParams.get("key");
+/** The ?key= of a link, however it is spelled ("?k%65y=" is one too); null without one. */
+export const queryKey = (req: IncomingMessage) => new URL(req.url ?? "/", "http://x").searchParams.get("key");
 
 type Agent = { id: string; name: string; scope: "read" | "write" };
 /** One lookup per request, including "none": a request asks who it is three or four times. */
@@ -170,7 +171,7 @@ export function wrongCredential(req: IncomingMessage, env: NodeJS.ProcessEnv, st
   const confirm = req.headers["x-driftnet-confirm"];
   return (
     (!!req.headers.authorization && !(same(b, t) || sessionOk(b, t, store) || same(b, k) || agentOf(req, store))) ||
-    (/[?&]key=/.test(req.url ?? "") && !same(queryKey(req), k)) ||
+    (queryKey(req) !== null && !same(queryKey(req), k)) ||
     (confirm !== undefined && !same(String(confirm), t))
   );
 }

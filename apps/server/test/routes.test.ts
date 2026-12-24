@@ -278,6 +278,7 @@ test("the wait after 20 wrong passwords: a valid credential next to the guess, o
   const guesses: [string, Record<string, string>][] = [
     ["/api/settings", bearer("wrong")],
     ["/api/items?key=wrong", {}],
+    ["/api/items?k%65y=wrong", {}], // the same parameter, spelled another way
     [`/api/items?key=${PASSWORD}`, {}], // the password never counts in a URL: right and wrong must look the same there
     [`/api/settings?key=${READ_KEY}`, bearer("wrong")],
     ["/api/settings?key=wrong", bearer(READ_KEY)],
