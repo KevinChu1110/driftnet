@@ -1,7 +1,7 @@
 import type { Digest, MediaRef } from "../types.ts";
 import { fetchText, metaTags } from "./http.ts";
 import { clipTokens, digestBudget } from "../digest.ts";
-import { extractUrls } from "../url.ts";
+import { extractUrls, hostOf } from "../url.ts";
 
 export function matchYoutube(url: string): string | null {
   return /^https:\/\/youtube\.com\/watch\?(?:.*&)?v=([\w-]{6,})/.exec(url)?.[1] ?? null;
@@ -28,7 +28,7 @@ export async function extractYoutube(url: string): Promise<Digest | null> {
     title: meta["og:title"] ?? meta["title"] ?? id,
     text: clipTokens(description, digestBudget()),
     outlinks: extractUrls(description)
-      .filter((u) => !u.includes("youtube.com"))
+      .filter((u) => !/(^|\.)youtube\.com$/.test(hostOf(u)))
       .slice(0, 10),
     meta: { channel },
     media: [youtubeThumbnail(id)],

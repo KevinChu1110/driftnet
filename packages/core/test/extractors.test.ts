@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer, type RequestListener } from "node:http";
 import { test } from "node:test";
+import { Agent } from "undici";
 import { extractWeb } from "../src/extractors/web.ts";
+import { extractYoutube } from "../src/extractors/youtube.ts";
 
 /** Runs `fn` with a site on this computer that answers with `listener`. */
 async function withSite(listener: RequestListener, fn: (base: string) => Promise<void>) {
@@ -45,6 +47,26 @@ test("a file whose name has a broken percent sign is named after the file all th
     async (base) => {
       assert.deepEqual([(await extractWeb(`${base}/a/report%E0.pdf`))?.title, (await extractWeb(`${base}/a/r%C3%A9sum%C3%A9.pdf`))?.title], ["report%E0.pdf", "résumé.pdf"]);
       assert.equal((await extractWeb(`${base}/a/100%.pdf`))?.kind, "article");
+    },
+  );
+});
+
+test("YouTube: only links back to YouTube are left out, not every address that mentions it", async (t) => {
+  const kept = ["https://github.com/acme/youtube.com-clone", "https://acme.dev/?via=youtube.com", "https://notyoutube.com/x", "https://youtube.com.evil.test/x", "https://github.com/acme/tool"];
+  const own = ["https://www.youtube.com/@acme", "https://youtu.be/abcdefghijk", "https://music.youtube.com/watch?v=abcdefghijk"];
+  await withSite(
+    (_req, res) => res.writeHead(200, { "content-type": "text/html" }).end(`<title>Demo</title><script>var p = {"shortDescription":"${[...own, ...kept].join("\\n")}"}</script>`),
+    async (base) => {
+      // The address is fixed in the extractor, so the connection is what goes to the local page.
+      const dispatch = Agent.prototype.dispatch;
+      const asked: string[] = [];
+      t.mock.method(Agent.prototype, "dispatch", function (this: Agent, opts: Agent.DispatchOptions, handler: never) {
+        asked.push(`${String(opts.origin)}${opts.path}`);
+        return dispatch.call(this, { ...opts, origin: base }, handler);
+      });
+      const digest = await extractYoutube("https://youtube.com/watch?v=abcdefghijk");
+      assert.deepEqual(asked, ["https://www.youtube.com/watch?v=abcdefghijk"]);
+      assert.deepEqual(digest?.outlinks, kept);
     },
   );
 });
