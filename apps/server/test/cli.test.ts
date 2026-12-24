@@ -387,6 +387,66 @@ test("cli export: server formats, -o file, vault needs -o", async () => {
   }
 });
 
+test("cli export --folder: every format takes that folder and what is below it, with and without a server", async () => {
+  const home = tmp();
+  const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" };
+  const dn = createDriftnet({ ...env });
+  const work = dn.store.createFolder({ name: "Work" });
+  const sub = dn.store.createFolder({ name: "Agents", parent: work.id });
+  for (const [n, category] of [
+    [1, work.id],
+    [2, sub.id],
+    [3, "other"],
+  ] as const)
+    dn.store.upsert({ ...card(n), judgement: { ...judgement, category } });
+  dn.store.saveNote({ title: "Private plans", body: "not in any folder" });
+  const server = createApp({ dn, env });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const up = { ...env, DRIFTNET_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  try {
+    for (const where of [up, { ...env, DRIFTNET_URL: "http://127.0.0.1:1" }]) {
+      for (const format of ["json", "md", "vault", "site"]) {
+        const at = `${format} ${where === up ? "from the server" : "directly"}`;
+        const out = join(tmp(), "out");
+        const { ctx, err } = makeCtx(where);
+        assert.equal(await HANDLERS.export!(ctx, ["--format", format, "--folder", work.id, "-o", out]), 0, `${at}: ${err.join()}`);
+        const text = readFileSync(format === "site" ? join(out, "data.json") : out, "utf8"); // a vault is stored uncompressed
+        assert.deepEqual(
+          [1, 2, 3].filter((n) => text.includes(`https://x.test/${n}`)),
+          [1, 2],
+          at,
+        );
+        assert.ok(!text.includes("Private plans"), at);
+        for (const [bad, says] of [
+          ["nope", /unknown folder "nope"\. Valid folders: .*work/],
+          ["", /--folder needs a folder id/],
+        ] as const) {
+          const no = makeCtx(where);
+          const left = join(tmp(), "out");
+          assert.equal(await HANDLERS.export!(no.ctx, ["--format", format, "--folder", bad, "-o", left]), 2, at);
+          assert.match(no.err.join("\n"), says, at);
+          assert.ok(!existsSync(left), at);
+        }
+      }
+    }
+    assert.equal((await fetch(`${up.DRIFTNET_URL}/api/export?folder=nope`)).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test("cli export --folder: an older server that would send everything is refused", async () => {
+  const m = await mock((r) => (r.url.startsWith("/api/export") ? [200, "# everything", { "content-type": "text/markdown; charset=utf-8" }] : [200, [{ id: "work" }]]));
+  try {
+    const { ctx, err, bytes } = makeCtx({ DRIFTNET_URL: m.url });
+    assert.equal(await HANDLERS.export!(ctx, ["--folder", "work"]), 1);
+    assert.match(err.join("\n"), /older version that can't export one folder as md/);
+    assert.deepEqual(bytes, []);
+  } finally {
+    m.close();
+  }
+});
+
 test("cli status, open and completion", async () => {
   const m = await mock(() => [200, { items: 42 }]);
   try {

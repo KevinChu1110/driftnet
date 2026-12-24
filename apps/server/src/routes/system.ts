@@ -156,14 +156,18 @@ export const routes: Route[] = [
       return send(200, { ...dn.store.stats(), inbox: dn.store.inboxCount(), review: dn.store.reviewCount(), engines: dn.engines, ...(update ? { update } : {}) });
     },
   },
-  // Export: one Markdown file, or a zip vault for Obsidian / Notion.
+  // Export: one Markdown file, or a zip vault for Obsidian / Notion; ?folder= takes one folder with everything below it.
   {
     method: "GET",
     pattern: "/api/export",
     access: "read",
-    handler: ({ req, url, res, app: { dn, env } }) => {
+    handler: ({ req, url, res, send, app: { dn, env } }) => {
+      const folder = url.searchParams.get("folder") || undefined;
+      if (folder && !dn.store.folders().some((f) => f.id === folder)) return send(404, { error: "no such folder" });
+      // Named in the answer, so that a client can tell it from an older driftnet's, which sends everything.
+      if (folder) res.setHeader("x-driftnet-folder", encodeURIComponent(folder));
       const lang = url.searchParams.get("lang");
-      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env), isShareOwner(req, env, dn.store));
+      const data = collect(dn, (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : resolveLocale(env), isShareOwner(req, env, dn.store), folder);
       const day = new Date().toISOString().slice(0, 10);
       if (url.searchParams.get("format") === "vault") {
         res.writeHead(200, {

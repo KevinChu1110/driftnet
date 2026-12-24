@@ -13,7 +13,8 @@ export interface ExportData {
   path: (folder: string) => string[];
 }
 
-export function collect(dn: Driftnet, locale: Locale, includeShareNotes = true): ExportData {
+/** `folder`: only the cards in that folder and the ones below it. Your notes are in no folder, so they are left out then. */
+export function collect(dn: Driftnet, locale: Locale, includeShareNotes = true, folder?: string): ExportData {
   const folders = new Map(dn.store.folders().map((f) => [f.id, f]));
   const labelOf = dn.folderLabeler(locale);
   const path = (id: string): string[] => {
@@ -21,8 +22,9 @@ export function collect(dn: Driftnet, locale: Locale, includeShareNotes = true):
     const label = labelOf(id);
     return f?.parent ? [...path(f.parent), label] : [label];
   };
-  const items = dn.store.exportable();
-  return { items, chat: includeShareNotes ? dn.store.chatNotes(items.map((i) => i.id)) : new Map(), notes: dn.store.listNotes(), path };
+  const below = folder ? new Set(dn.store.descendants(folder)) : undefined;
+  const items = dn.store.exportable().filter((i) => !below || below.has(i.category));
+  return { items, chat: includeShareNotes ? dn.store.chatNotes(items.map((i) => i.id)) : new Map(), notes: folder ? [] : dn.store.listNotes(), path };
 }
 
 const name = (i: Item) => i.summary?.name ?? i.title;

@@ -210,10 +210,17 @@ export async function open(ctx: Ctx, argv: string[]): Promise<number> {
   });
 }
 
-async function allItemsJson(ctx: Ctx, c: Connection, includeDownvoted = false): Promise<PubItem[]> {
+/** `--folder` with an id that doesn't exist: say which ones do, as the static site does. */
+function checkFolder(id: string, folders: { id: string }[]): void {
+  if (!folders.some((f) => f.id === id)) throw new UsageError(`unknown folder "${id}". Valid folders: ${folders.map((f) => f.id).join(", ")}`);
+}
+
+async function allItemsJson(ctx: Ctx, c: Connection, { includeDownvoted = false, folder }: { includeDownvoted?: boolean; folder?: string } = {}): Promise<PubItem[]> {
   const all: PubItem[] = [];
   for (;;) {
-    const r = await call(c, ctx.fetch, "GET", `/api/items?limit=200&offset=${all.length}${includeDownvoted ? "&all=1" : ""}`, { timeoutMs: 60_000 });
+    const r = await call(c, ctx.fetch, "GET", `/api/items?limit=200&offset=${all.length}${includeDownvoted ? "&all=1" : ""}${folder ? `&category=${encodeURIComponent(folder)}` : ""}`, {
+      timeoutMs: 60_000,
+    });
     const page = ok<PubItem[]>(r, areItems);
     all.push(...page);
     const total = Number(r.headers.get("x-total-count") ?? page.length);
@@ -229,21 +236,26 @@ export async function exportCmd(ctx: Ctx, argv: string[]): Promise<number> {
     const output = typeof flags.output === "string" ? flags.output : undefined;
     const folder = typeof flags.folder === "string" ? flags.folder : undefined;
     const title = typeof flags.title === "string" ? flags.title : undefined;
+    if (folder === "") throw new UsageError("--folder needs a folder id"); // an empty shell variable must not export everything
     if (format === "vault" && !output) throw new UsageError("a vault is a zip file: give it a name with -o vault.zip");
     if (format === "site" && !output) throw new UsageError("a static site is a folder: give a directory with -o ./docs");
     const c = conn(ctx, flags);
     if (format === "site") return await exportSite(ctx, c, output!, { folder, title });
     let bytes: Uint8Array;
     try {
-      if (format === "json") bytes = new TextEncoder().encode(JSON.stringify(await allItemsJson(ctx, c), null, 2) + "\n");
+      if (folder) checkFolder(folder, ok<{ id: string }[]>(await call(c, ctx.fetch, "GET", "/api/folders", { timeoutMs: 30_000 }), Array.isArray));
+      if (format === "json") bytes = new TextEncoder().encode(JSON.stringify(await allItemsJson(ctx, c, { folder }), null, 2) + "\n");
       else {
-        const r = await call(c, ctx.fetch, "GET", `/api/export?format=${format}`, { timeoutMs: 120_000 });
+        const id = folder && encodeURIComponent(folder);
+        const r = await call(c, ctx.fetch, "GET", `/api/export?format=${format}${id ? `&folder=${id}` : ""}`, { timeoutMs: 120_000 });
         bytes = fileOf(r, format === "vault" ? "application/zip" : "text/markdown");
+        if (id && r.headers.get("x-driftnet-folder") !== id)
+          throw new HttpError(r.status, `the driftnet at ${c.url} is an older version that can't export one folder as ${format}; update it, or use --format json or site.`);
       }
     } catch (e) {
       if (!(e instanceof ServerDown)) throw e;
       ctx.err(e.note);
-      bytes = await exportDirect(c, format);
+      bytes = await exportDirect(c, format, folder);
     }
     if (output) {
       writeFileSync(output, bytes);
@@ -259,7 +271,7 @@ async function exportSite(ctx: Ctx, c: Connection, outDir: string, opts: { folde
   let built;
   try {
     const [items, folders, ui] = await Promise.all([
-      allItemsJson(ctx, c, true) as Promise<Parameters<typeof toShowcaseFromApi>[0]>,
+      allItemsJson(ctx, c, { includeDownvoted: true }) as Promise<Parameters<typeof toShowcaseFromApi>[0]>,
       call(c, ctx.fetch, "GET", "/api/folders", { timeoutMs: 30_000 }).then((r) => ok<Parameters<typeof toShowcaseFromApi>[1]>(r, Array.isArray)),
       call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 30_000 })
         .then((r) => ok<{ locale?: Locale }>(r, (ui) => !!ui))
@@ -286,22 +298,23 @@ async function exportSite(ctx: Ctx, c: Connection, outDir: string, opts: { folde
   return 0;
 }
 
-async function exportDirect(c: Connection, format: string): Promise<Uint8Array> {
+async function exportDirect(c: Connection, format: string, folder?: string): Promise<Uint8Array> {
   const { createDriftnet, publicItem, resolveLocale } = await import("@driftnet/core");
   const dn = createDriftnet(c.env);
+  if (folder) checkFolder(folder, dn.store.folders());
   if (format === "json") {
     // A list holds at most 500 cards however many are asked for: read it page by page.
     const PAGE = 500;
     const items: ReturnType<typeof publicItem>[] = [];
     for (let page = PAGE; page === PAGE;) {
-      const next = dn.store.list({ clean: true, limit: PAGE, offset: items.length });
+      const next = dn.store.list({ clean: true, limit: PAGE, offset: items.length, ...(folder ? { category: folder } : {}) });
       items.push(...next.map((i) => publicItem(i)));
       page = next.length;
     }
     return new TextEncoder().encode(JSON.stringify(items, null, 2) + "\n");
   }
   const { collect, toMarkdown, toVault, zip } = await import("../export.ts");
-  const data = collect(dn, resolveLocale());
+  const data = collect(dn, resolveLocale(), true, folder);
   return format === "vault" ? zip(toVault(data)) : new TextEncoder().encode(toMarkdown(data));
 }
 
