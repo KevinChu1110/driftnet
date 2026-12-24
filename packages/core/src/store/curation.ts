@@ -155,6 +155,8 @@ export class CurationStore extends FolderStore {
   }
 
   protected dropItem(id: number): void {
+    // Its id is never given to another card: saving a new one counts on from here.
+    this.db.prepare("INSERT INTO state (key, value) VALUES ('last_item_id', ?) ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))").run(String(id));
     for (const sql of [
       "DELETE FROM aliases WHERE item_id = ?",
       "DELETE FROM shares WHERE item_id = ?",

@@ -22,6 +22,11 @@ import {
 } from "./types.ts";
 import { TokenStore } from "./tokens.ts";
 
+/**
+ * The id of a new card: one past the highest ever used, not the highest still there. Signed links, notes and
+ * saved undos name a card by its id, so the id of a deleted card must not lead to another one.
+ */
+const NEXT_ID = "1 + MAX(COALESCE((SELECT MAX(id) FROM items), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'last_item_id'), 0))";
 const httpOnlyArg = (v: boolean | undefined): number | null => (v === undefined ? null : v ? 1 : 0);
 
 /** Cards: saving and refreshing them, their history, shares, source links and release tracking. */
@@ -179,8 +184,8 @@ export class ItemStore extends TokenStore {
     const old = this.db.prepare("SELECT id, title, summary, category, user_placed FROM items WHERE url = ?").get(input.url) as Record<string, unknown> | undefined;
     const row = this.db
       .prepare(
-        `INSERT INTO items (url, title, kind, category, worth, is_ai_tool, summary, judge_engine, flags, source, suggestions, media, stars, pushed_at, health, health_checked_at, http_only)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO items (id, url, title, kind, category, worth, is_ai_tool, summary, judge_engine, flags, source, suggestions, media, stars, pushed_at, health, health_checked_at, http_only)
+         VALUES (${NEXT_ID}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url) DO UPDATE SET
            title = excluded.title, kind = excluded.kind, category = CASE WHEN user_placed = 1 THEN category ELSE excluded.category END, worth = excluded.worth,
            is_ai_tool = excluded.is_ai_tool, summary = excluded.summary, judge_engine = excluded.judge_engine,

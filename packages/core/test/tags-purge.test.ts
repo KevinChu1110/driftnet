@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ItemError, Store } from "../src/store.ts";
 import { normalize } from "../src/llm/embed.ts";
@@ -91,4 +94,34 @@ test("purgeTrash removes every trashed card and nothing else", () => {
   assert.equal(store.get(a), null);
   assert.ok(store.get(b));
   assert.equal(store.purgeTrash(), 0);
+});
+
+test("the id of a card deleted for good is never given to another card", () => {
+  const { store, b } = seed();
+  const add = (n: string) => store.upsert({ url: `https://p.test/${n}`, aliases: [], title: n, judgement: j, summary: null, flags: [], source: "s" }).id;
+  store.setTrashed(b, true);
+  store.purgeItem(b);
+  const c = add("c");
+  assert.equal(c, b + 1, "a link or note that names the old card must not open this one");
+  assert.equal(add("c"), c, "saving a known link again changes no id");
+  const d = add("d");
+  assert.equal(d, c + 1, "ids count on, with no gaps");
+  // Emptying the whole trash, in any order, remembers the highest.
+  for (const id of [c, d]) store.setTrashed(id, true);
+  assert.equal(store.purgeTrash(), 2);
+  assert.equal(add("e"), d + 1);
+});
+
+test("a change that is undone does not break the next save", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "dn-undone-")), "d.db");
+  const first = new Store(path);
+  first.seedFolders({ news: "AI news", other: "o" });
+  const id = first.upsert({ url: "https://p.test/a", aliases: [], title: "a", judgement: j, summary: null, flags: [], source: "s" }).id;
+  first.close();
+  // The first write after opening the file is a bulk move that fails half way.
+  const store = new Store(path);
+  assert.throws(() => store.moveItems([id, 999], "other"), /no item 999/);
+  assert.equal(store.get(id)!.category, "news", "nothing moved");
+  assert.ok(store.upsert({ url: "https://p.test/b", aliases: [], title: "b", judgement: j, summary: null, flags: [], source: "s" }).id > id);
+  store.close();
 });
