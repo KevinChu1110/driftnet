@@ -74,7 +74,7 @@ export async function sendSlackReply(dn: Driftnet, botToken: string, channel: st
       res = undefined;
     }
   }
-  res ??= await post(botToken, { channel, thread_ts: threadTs, text: reply.text, unfurl_links: false });
+  res ??= await post(botToken, { channel, thread_ts: threadTs, text: slackEscape(reply.text), unfurl_links: false });
   if (res.ok && res.ts) rememberReply(dn.store, `slack:${res.channel ?? channel}:${res.ts}`, reply.ids);
 }
 
