@@ -1,8 +1,6 @@
-import { isIP } from "node:net";
-import { isPublicAddress } from "./extractors/net.ts";
 import { attrs, Needle, stripTags, Tags } from "./html.ts";
 import { categoryLabel, LOCALES } from "./i18n.ts";
-import { isPackJson, parsePack, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
+import { isPackJson, parsePack, privateHost, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Folder, FolderError, type Store } from "./store.ts";
 import { canonicalize, extractUrls } from "./url.ts";
@@ -298,12 +296,6 @@ export interface ImportPlan {
   capped: boolean;
 }
 
-function privateHost(url: string): boolean {
-  const host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  return isIP(host) !== 0 && !isPublicAddress(host);
-}
-
 export function planImport(store: Pick<Store, "findByUrl">, parsed: ImportEntry[], cap = IMPORT_CAP): ImportPlan {
   const seen = new Set<string>();
   const entries: ImportPlan["entries"] = [];
@@ -510,6 +502,7 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
                 ...(p.demo ? { demo: p.demo } : {}),
                 ...(p.why ? { why: p.why } : {}),
                 ...(p.try_it ? { tryIt: p.try_it } : {}),
+                ...(p.primary_url && !privateHost(p.primary_url) ? { primaryUrl: p.primary_url } : {}),
               }
             : null,
           flags: [],

@@ -1,4 +1,6 @@
+import { isIP } from "node:net";
 import { safeTryIt } from "./command.ts";
+import { isPublicAddress } from "./extractors/net.ts";
 import { guard } from "./guard.ts";
 import type { Store } from "./store.ts";
 import { WORTH, type Kind, type MediaRef, type Worth } from "./types.ts";
@@ -27,6 +29,8 @@ export interface PackFolder {
 }
 export interface PackItem {
   url: string;
+  /** The link the summary recommends, when it is another one than the card's own (a video about a repo). */
+  primary_url?: string;
   name: string;
   one_liner: string;
   highlights: string[];
@@ -49,6 +53,13 @@ export interface Pack {
   created: string;
   folders: PackFolder;
   items: PackItem[];
+}
+
+/** An address only this machine or its network can open. */
+export function privateHost(url: string): boolean {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  return isIP(host) !== 0 && !isPublicAddress(host);
 }
 
 // ---------- export ----------
@@ -86,8 +97,12 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
     if (!path) continue;
     const s = i.summary;
     const media = (i.media ?? []).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
+    const primary = s?.primaryUrl;
+    // An intranet page is of no use to a stranger (and import refuses it): then the recommended link stands in for it.
+    const url = primary && privateHost(i.url) ? primary : i.url;
     items.push({
-      url: s?.primaryUrl || i.url,
+      url,
+      ...(primary && primary !== url ? { primary_url: primary } : {}),
       name: s?.name || i.title,
       one_liner: s?.oneLiner ?? "",
       highlights: s?.highlights ?? [],
@@ -168,6 +183,9 @@ function list(v: unknown, count: number, n: number, flags: string[]): string[] {
     : [];
 }
 
+/** A web address, normalised; null for anything else. */
+const link = (v: unknown): string | null => (typeof v === "string" && v.length <= 2000 && /^https?:\/\//i.test(v.trim()) ? canonicalize(v.trim()) : null);
+
 function folderTree(raw: unknown, depth: number, budget: { n: number }, flags: string[]): PackFolder {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const name = texts(o.name, 60, flags);
@@ -215,9 +233,9 @@ export function parsePack(src: string | unknown): ParsedPack {
   let skipped = 0;
   for (const raw of o.items) {
     const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const link = typeof r.url === "string" && r.url.length <= 2000 && /^https?:\/\//i.test(r.url.trim()) ? r.url.trim() : null;
-    const key = link ? canonicalize(link) : null;
-    const url = key && /^http:/i.test(link!) ? key.replace(/^https:/, "http:") : key; // the sender's card opens over http only
+    const key = link(r.url);
+    const url = key && /^\s*http:/i.test(r.url as string) ? key.replace(/^https:/, "http:") : key; // the sender's card opens over http only
+    const primary = link(r.primary_url);
     const flags: string[] = [];
     const itemName = texts(r.name, 200, flags);
     if (!url || !itemName) {
@@ -243,6 +261,7 @@ export function parsePack(src: string | unknown): ParsedPack {
     const demo = texts(r.demo, 600, flags),
       why = texts(r.why, 600, flags),
       tryIt = safeTryIt(texts(r.try_it, 600, flags));
+    if (primary && primary !== key) item.primary_url = primary;
     if (demo) item.demo = demo;
     if (why) item.why = why;
     if (tryIt) item.try_it = tryIt;

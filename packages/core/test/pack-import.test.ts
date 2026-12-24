@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildPack, categoryLabel, importFolder, parseImport, runPackImport, Store, type Locale, type Summary } from "../src/index.ts";
+import { buildPack, categoryLabel, importFolder, parseImport, planImport, runPackImport, Store, type Locale, type Summary } from "../src/index.ts";
 import { DEFAULT_CATEGORIES } from "../src/categories.ts";
 
 const catalogue = () => {
@@ -105,4 +105,67 @@ test("a bookmark path finds a built-in folder the reader moved under Imported", 
   assert.equal(importFolder(store, ["Noticias"]), "news");
   const sub = importFolder(store, ["news", "2024"]);
   assert.equal(store.folders().find((f) => f.id === sub)!.parent, "news");
+});
+
+test("a pack keeps each card's own link next to the link it recommends", () => {
+  const from = catalogue();
+  const f = from.createFolder({ name: "Mine" });
+  const video = "https://video.example/widget-review",
+    repo = "https://github.com/acme/widget";
+  card(from, video, f.id, { primaryUrl: repo });
+  card(from, repo, f.id, { primaryUrl: repo });
+  card(from, "https://blog.example/plain", f.id);
+  const text = exported(from, f.id);
+  const links = (JSON.parse(text).items as { url: string; primary_url?: string }[]).map((i) => [i.url, i.primary_url]).sort();
+  assert.deepEqual(links, [
+    ["https://blog.example/plain", undefined],
+    [repo, undefined], // only when it differs
+    [video, repo],
+  ]);
+
+  const to = catalogue();
+  assert.equal(planImport(to, parseImport(text).entries).entries.length, 3, "the preview counts all three");
+  assert.deepEqual(imported(to, text), [3, 0, 0]);
+  assert.equal(to.findByUrl(video)!.summary!.primaryUrl, repo);
+  assert.equal(to.findByUrl(repo)!.summary!.name, "widget");
+  assert.equal("primaryUrl" in to.findByUrl(repo)!.summary!, false);
+  assert.deepEqual(imported(to, text), [0, 3, 0], "again: nothing new");
+});
+
+test("a card saved from an intranet page goes into a pack under the link it recommends", () => {
+  const from = catalogue();
+  card(from, "https://wiki.internal/widget", "news", { primaryUrl: "https://github.com/acme/widget" });
+  const text = exported(from, "news");
+  assert.ok(!text.includes("wiki.internal"));
+  assert.deepEqual(imported(catalogue(), text), [1, 0, 0]);
+});
+
+test("a pack from 2.1.3, with no primary_url, imports as before", () => {
+  const to = catalogue();
+  const item = { url: "https://github.com/acme/widget", name: "Widget", one_liner: "does things", highlights: [], tags: [], kind: "video", worth: "normal", folder: [] };
+  assert.deepEqual(imported(to, JSON.stringify({ driftnet_pack: 1, name: "Old", folders: { name: "Old", description: "", children: [] }, items: [item] })), [1, 0, 0]);
+  assert.deepEqual(to.findByUrl(item.url)!.summary, { name: "Widget", oneLiner: "does things", highlights: [], useCases: [], tags: [] });
+});
+
+test("the recommended link of a pack's card passes the same checks as its own; a bad one is left out, the card stays", () => {
+  const to = catalogue();
+  const bad = [
+    "javascript:alert(1)",
+    "ftp://x.example/a",
+    "not a link",
+    7,
+    "http://127.0.0.1/admin",
+    "http://192.168.1.5/x",
+    "http://nas.local/x",
+    `https://x.example/${"a".repeat(2000)}`,
+    "https://ok.example/7/",
+  ];
+  const item = (primary_url: unknown, i: number) => ({ url: `https://ok.example/${i === 8 ? 7 : i + 100}`, name: `Card ${i}`, one_liner: "fine", primary_url });
+  const items = [...bad.map(item), { url: "https://ok.example/good", name: "Good", one_liner: "fine", primary_url: "http://www.tool.example/a/?utm_source=x" }];
+  assert.deepEqual(imported(to, JSON.stringify({ driftnet_pack: 1, name: "Mixed", items })), [items.length, 0, 0]);
+  const cards = to.list({ limit: 50 });
+  assert.deepEqual(
+    cards.filter((c) => c.summary!.primaryUrl).map((c) => [c.title, c.summary!.primaryUrl]),
+    [["Good", "https://tool.example/a"]],
+  );
 });
