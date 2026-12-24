@@ -554,9 +554,11 @@ test("init: a header the user added to a remote entry stays; the token is replac
   const remote = (token: string) => t.run("--yes", "--client", "cursor", "--remote", "https://dn.example.com", "--token", token);
   assert.equal(await remote("old-token"), 0);
   const doc = JSON.parse(readFileSync(cursorFile(t.home), "utf8"));
+  doc.mcpServers.driftnet = { ...doc.mcpServers.driftnet, type: "http" };
   doc.mcpServers.driftnet.headers = { "CF-Access-Client-Id": "me", authorization: "Bearer old-token" };
   writeFileSync(cursorFile(t.home), JSON.stringify(doc));
   assert.equal(await remote(TOKEN), 0);
+  assert.equal(JSON.parse(readFileSync(cursorFile(t.home), "utf8")).mcpServers.driftnet.type, "http", "still true: it stays");
   assert.deepEqual(JSON.parse(readFileSync(cursorFile(t.home), "utf8")).mcpServers.driftnet.headers, {
     "CF-Access-Client-Id": "me",
     Authorization: `Bearer ${TOKEN}`,

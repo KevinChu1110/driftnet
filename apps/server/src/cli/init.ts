@@ -183,7 +183,7 @@ function withUserOptions(old: unknown, entry: Record<string, unknown>): Record<s
   if (entry.env) next.env = withUserKeys(was.env, entry.env as Vars, (k) => OWN_ENV.includes(k));
   if (entry.headers) next.headers = withUserKeys(was.headers, entry.headers as Vars, (k) => /^(authorization|x-driftnet-agent)$/i.test(k));
   // An address is always init's, also under another client's name for it: two in one entry would contradict each other.
-  return withUserKeys(old, next, (k, v) => (k === "type" ? !(local && v === "stdio") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
+  return withUserKeys(old, next, (k, v) => (k === "type" ? v !== (local ? "stdio" : "http") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
 }
 
 /** `text` without comments and trailing commas, which many editors allow in these files and JSON.parse doesn't. Strings ("https://…") stay as they are. */
