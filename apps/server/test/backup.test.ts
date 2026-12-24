@@ -694,7 +694,8 @@ test("backup: a default backup carries no signing secrets (not even in free page
   assert.ok(keys.includes("folder_uses"), "other state stays");
   const bytes = readFileSync(plain.db);
   assert.ok(!bytes.includes("MEDIA-SECRET-VALUE") && !bytes.includes("PACK-SECRET-VALUE"), "the values must not linger in the file");
-  assert.ok(!bytes.includes(pushKey) && !bytes.includes(phone), "nor the notification key and the devices");
+  assert.ok(!bytes.includes(pushKey), "the notification key must not linger in the file");
+  assert.ok(!bytes.includes("PHONE-ENDPOINT-xyz"), "the notification endpoint must not linger in the file");
   const full = await unzipTo((await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": PASSWORD })).body);
   assert.ok(stateKeys(full.db).includes("media_secret") && stateKeys(full.db).includes("pack_secret"));
   assert.ok(stateKeys(full.db).includes("push:vapid") && stateKeys(full.db).includes("push:subscriptions"), "with the secrets both stay, so notifications go on");
