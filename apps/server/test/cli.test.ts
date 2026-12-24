@@ -129,6 +129,36 @@ test("cli search/export: no server falls back to the database", async () => {
   assert.match(new TextDecoder().decode(md.bytes[0]!), /github\.com\/acme\/widget/);
 });
 
+test("cli search: says so when it searched another spelling, with and without a server", async () => {
+  const home = tmp();
+  const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" };
+  const dn = createDriftnet({ ...env });
+  for (const n of [1, 2, 3]) dn.store.upsert({ ...card(n), title: `Page ${n} widget` });
+  const server = createApp({ dn, env });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  try {
+    for (const url of [`http://127.0.0.1:${(server.address() as { port: number }).port}`, "http://127.0.0.1:1"]) {
+      const { ctx, out, err } = makeCtx({ ...env, DRIFTNET_URL: url });
+      assert.equal(await HANDLERS.search!(ctx, ["wigdet", "--json"]), 0);
+      assert.equal(err.at(-1), 'no match for "wigdet"; showing results for "widget"');
+      assert.equal(JSON.parse(out.join("\n")).length, 3, "the note stays out of the JSON");
+      const right = makeCtx({ ...env, DRIFTNET_URL: url });
+      await HANDLERS.search!(right.ctx, ["widget"]);
+      assert.ok(!right.err.some((l) => l.includes("no match")));
+    }
+  } finally {
+    server.close();
+  }
+  const cjk = await mock(() => [200, [item(1, "A")], { "X-Search-Corrected": encodeURIComponent("向量資料庫") }]);
+  try {
+    const { ctx, err } = makeCtx({ DRIFTNET_URL: cjk.url });
+    await HANDLERS.search!(ctx, ["向量資科庫"]);
+    assert.deepEqual(err, ['no match for "向量資科庫"; showing results for "向量資料庫"']);
+  } finally {
+    cjk.close();
+  }
+});
+
 test("cli export: every card is in the JSON file when no server runs, however many there are", async () => {
   const home = tmp();
   const env = { DRIFTNET_HOME: home, DRIFTNET_DB: join(home, "t.db"), DRIFTNET_URL: "http://127.0.0.1:1", DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off" };

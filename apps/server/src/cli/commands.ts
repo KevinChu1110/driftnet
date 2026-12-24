@@ -149,7 +149,8 @@ interface ListOpts {
   limit: number;
 }
 
-async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items: PubItem[]; direct: boolean }> {
+/** `corrected`: the words searched instead, when nothing matched the query as typed. */
+async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items: PubItem[]; corrected: string | undefined }> {
   const qs = new URLSearchParams();
   if (o.q) qs.set("q", o.q);
   if (o.folder) qs.set("category", o.folder);
@@ -157,22 +158,28 @@ async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items:
   if (o.view) qs.set("view", o.view);
   qs.set("limit", String(o.limit));
   try {
-    return { items: ok<PubItem[]>(await call(c, ctx.fetch, "GET", `/api/items?${qs}`, { timeoutMs: 30_000 }), areItems), direct: false };
+    const r = await call(c, ctx.fetch, "GET", `/api/items?${qs}`, { timeoutMs: 30_000 });
+    const corrected = r.headers.get("x-search-corrected");
+    return { items: ok<PubItem[]>(r, areItems), corrected: corrected ? decodeURIComponent(corrected) : undefined };
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
     ctx.err(e.note);
     const { createDriftnet, publicItem } = await import("@driftnet/core");
     const dn = createDriftnet(c.env);
-    const items = dn.store.list({
-      ...(o.q ? { q: o.q } : {}),
-      ...(o.folder ? { category: o.folder } : {}),
-      ...(o.kind ? { kind: o.kind as never } : {}),
-      ...(o.view ? { view: o.view as never } : {}),
-      clean: true,
-      limit: o.limit,
-      offset: 0,
-    });
-    return { items: items.map((i) => publicItem(i)) as unknown as PubItem[], direct: true };
+    const found: { corrected?: string } = {};
+    const items = dn.store.list(
+      {
+        ...(o.q ? { q: o.q } : {}),
+        ...(o.folder ? { category: o.folder } : {}),
+        ...(o.kind ? { kind: o.kind as never } : {}),
+        ...(o.view ? { view: o.view as never } : {}),
+        clean: true,
+        limit: o.limit,
+        offset: 0,
+      },
+      found,
+    );
+    return { items: items.map((i) => publicItem(i)) as unknown as PubItem[], corrected: found.corrected };
   }
 }
 
@@ -186,7 +193,8 @@ export async function search(ctx: Ctx, argv: string[]): Promise<number> {
       ...(oneOf("kind", flags.kind, KINDS) ? { kind: flags.kind as string } : {}),
       ...(oneOf("view", flags.view, VIEWS) ? { view: flags.view as string } : {}),
     };
-    const { items } = await listItems(ctx, conn(ctx, flags), opts);
+    const { items, corrected } = await listItems(ctx, conn(ctx, flags), opts);
+    if (corrected) ctx.err(`no match for "${opts.q}"; showing results for "${corrected}"`);
     if (flags.json) ctx.out(JSON.stringify(items, null, 2));
     else if (!items.length) ctx.err("no matches");
     else for (const i of items) ctx.out(formatItem(i));
