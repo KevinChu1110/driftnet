@@ -649,6 +649,16 @@ test("cli status, open and completion", async () => {
   assert.equal(await HANDLERS.completion!(c.ctx, ["fish"]), 2);
 });
 
+test("cli completion zsh: works in a zsh that has not loaded its completion system", (t) => {
+  const HOME = tmp(); // compinit keeps a cache file there
+  const zsh = (script: string) => spawnSync("zsh", ["-f", "-c", script], { env: { HOME, ZDOTDIR: HOME, PATH: process.env.PATH ?? "", SCRIPT: completionScript("zsh")! }, encoding: "utf8" });
+  if (zsh("true").error) return t.skip("no zsh here");
+  for (const before of ["", "autoload -Uz compinit; compinit -i; "]) {
+    const r = zsh(`${before}eval "$SCRIPT" && print -r -- $_comps[driftnet]`);
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, "_driftnet\n", ""]);
+  }
+});
+
 test("cli: formatItem tolerates a card with no summary", () => {
   assert.equal(formatItem({ id: 1, url: "https://u", title: "T", worth: "skip" }), "#1  skip      T  https://u");
 });
