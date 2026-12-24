@@ -88,7 +88,7 @@ Any of these works:
 - **From the browser:** the [Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm) sends the page you are looking at.
 - **From a chat:** paste a Discord, Telegram, Slack or LINE bot token in ⚙ Settings → Chats ([how to get one](docs/ways-in.md)) and drop links there. LINE also needs a [public URL](docs/online.md).
 
-A card shows up within 5–30 seconds: what it is, why it might matter to you, and where it was filed.
+A card shows up within 5–30 seconds (a model on your own computer can take a minute or more): what it is, why it might matter to you, and where it was filed.
 
 </details>
 
@@ -142,7 +142,7 @@ Without `start`, the container is the MCP server over stdio (`docker run -i --rm
 - **Port 8787 is in use**: another driftnet is probably running; open http://localhost:8787, or start this one with `PORT=8788`.
 - **`driftnet needs Node 22.19 or newer`**: install it with `nvm install 22` or from [nodejs.org](https://nodejs.org).
 - **Cards have no summary (chat replies show ⏳)**: no model is set up yet. Choose one in ⚙ Settings → AI, or let your agent work the queue ([Agents](docs/agents.md)).
-- **Opened from another computer and got `421`**: list the host and port you typed in `DRIFTNET_ALLOWED_HOSTS`, for example `192.168.1.5:8787` (no `http://`). Without `DRIFTNET_TOKEN`, remote visitors can only read in public mode; set a password to allow remote changes, or set `DRIFTNET_ACCESS=private` to protect reads too.
+- **Opened from another computer and got `421`**: list the host and port you typed in `DRIFTNET_ALLOWED_HOSTS`, for example `192.168.1.5:8787` (no `http://`). Without `DRIFTNET_TOKEN`, remote visitors can only read in public mode; set a password to allow remote changes, and with that password also `DRIFTNET_ACCESS=private` to protect reads.
 
 </details>
 

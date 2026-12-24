@@ -83,7 +83,7 @@ Read https://raw.githubusercontent.com/KevinChu1110/driftnet/main/docs/llms-inst
 - **在瀏覽器：** [Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)會送出你正在看的頁面。
 - **在聊天室：** 到 ⚙ 設定 → 聊天室 貼上 Discord、Telegram、Slack 或 LINE 機器人的 token（[怎麼取得](docs/zh-TW/ways-in.md)），直接把連結丟進去。LINE 另外需要[公開網址](docs/zh-TW/online.md)。
 
-5～30 秒內就會出現一張卡片：它是什麼、為什麼值得你看、放進了哪個資料夾。
+5～30 秒內就會出現一張卡片（用自己電腦上的模型可能要一分鐘以上）：它是什麼、為什麼值得你看、放進了哪個資料夾。
 
 </details>
 

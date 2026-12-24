@@ -2,7 +2,7 @@
 
 # 設定
 
-所有設定都是環境變數，通常寫在 `~/.driftnet/.env`，範例見 [`.env.example`](../../.env.example)。
+所有設定都是環境變數，通常寫在 `~/.driftnet/.env`，常用的見 [`.env.example`](../../.env.example)，這一頁是完整清單。
 常用的也可以在網頁的 **⚙ 設定** 改；由執行環境本身（systemd、Docker、shell）設定的變數優先，在網頁上只能看不能改。
 
 <details>
@@ -68,7 +68,7 @@
 | `DRIFTNET_PUBLIC_URL` | — | 回覆裡附上網頁連結 |
 | `DRIFTNET_HOME` | `~/.driftnet` | 放 `.env`、資料庫和服務日誌的資料夾 |
 | `DRIFTNET_DB` | `~/.driftnet/driftnet.db` | SQLite 檔案位置 |
-| `DRIFTNET_HOST`／`PORT` | `127.0.0.1`／`8787` | 監聽位址。沒有 `DRIFTNET_TOKEN` 時，只有本機與允許的本機擴充功能可修改清單；公開模式下遠端訪客只能讀取。設 `DRIFTNET_ACCESS=private` 可讓讀取也需要金鑰 |
+| `DRIFTNET_HOST`／`PORT` | `127.0.0.1`／`8787` | 監聽位址。沒有 `DRIFTNET_TOKEN` 時，只有本機與允許的本機擴充功能可修改清單；遠端訪客只能讀取。設了密碼之後，再設 `DRIFTNET_ACCESS=private` 可讓讀取也需要金鑰 |
 | `DRIFTNET_ALLOWED_HOSTS` | — | driftnet 只回應發給本機、`DRIFTNET_PUBLIC_URL`、tunnel 或這裡列出的主機名稱（逗號分隔）的請求，避免網頁透過 DNS 手法連進來。帶著密碼、金鑰或 token 的請求，以及有簽章的聊天 webhook，用任何名稱都能通過 |
 | `DRIFTNET_OPEN` | `1` | 還沒存過設定（沒有 `~/.driftnet/.env`）時，`npx driftnet` 啟動會自動開瀏覽器；存過之後請自己打開網頁。設 `0` 則一律不開 |
 | `DRIFTNET_MEDIA_CACHE_MB` | `300` | 卡片圖片快取可用的磁碟空間 |
