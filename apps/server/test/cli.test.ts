@@ -166,6 +166,32 @@ test("cli add: prints card link; refusal and no-server exit 1", async () => {
   assert.match(down.err[0]!, /npx driftnet/);
 });
 
+test("cli: a server that is slow to answer is not reported as missing", async (t) => {
+  // The two ways Node's fetch says so: our own limit, and its own after five minutes.
+  const ours = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  const nodes = new TypeError("fetch failed", { cause: Object.assign(new Error("Headers Timeout Error"), { code: "UND_ERR_HEADERS_TIMEOUT" }) });
+  const waits = t.mock.method(AbortSignal, "timeout");
+  for (const why of [ours, nodes]) {
+    const slow = { fetch: (async () => Promise.reject(why)) as typeof fetch };
+    const env = { DRIFTNET_URL: "http://127.0.0.1:1" };
+    const a = makeCtx(env, slow);
+    assert.equal(await HANDLERS.add!(a.ctx, ["https://g.test/slow"]), 1);
+    assert.match(a.err.join("\n"), /still working on that link/);
+    assert.doesNotMatch(a.err.join("\n"), /npx driftnet|no driftnet server/);
+    assert.ok((waits.mock.calls.at(-1)!.arguments[0] as number) >= 300_000, "as long as a model on this computer may take");
+    const s = makeCtx(env, slow);
+    assert.equal(await HANDLERS.search!(s.ctx, ["x"]), 0);
+    assert.match(s.err[0]!, /did not answer in time; read the database directly/);
+    const st = makeCtx(env, slow);
+    assert.equal(await HANDLERS.status!(st.ctx, []), 1);
+    assert.match(st.out[0]!, /did not answer in time/);
+    // Something is running there, maybe driftnet: replacing its database now could lose data.
+    const r = makeCtx(env, slow);
+    assert.equal(await HANDLERS.restore!(r.ctx, [join(tmp(), "b.zip")]), 1);
+    assert.match(r.err.join("\n"), /did not answer in time.*stop it first/);
+  }
+});
+
 test("cli import: preview, --yes, progress, done; refusal without --yes; 409", async () => {
   const file = join(tmp(), "bookmarks.html");
   writeFileSync(file, "<a href='https://a.test'>a</a>");

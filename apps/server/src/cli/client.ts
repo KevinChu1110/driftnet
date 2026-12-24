@@ -36,8 +36,21 @@ export function resolveConnection(flags: Record<string, string | boolean>, rawEn
   return { url, ...(token ? { token } : {}), ...(envFile ? { envFile } : {}), env };
 }
 
-/** No server answered (refused, timed out, DNS): the signal to fall back or say how to start one. */
-export class ServerDown extends Error {}
+/** No server answered (refused, DNS): the signal to fall back or say how to start one. */
+export class ServerDown extends Error {
+  protected readonly why: string = "server not running";
+  constructor(message = "no driftnet server answered. Start it with `npx driftnet` (or point at one with --url / DRIFTNET_URL).") {
+    super(message);
+  }
+  /** Printed when a command reads the database itself instead. */
+  get note(): string {
+    return `(${this.why}; read the database directly)`;
+  }
+}
+/** The server took the request and gave no answer in time: it is there, maybe busy. */
+export class TimedOut extends ServerDown {
+  protected override readonly why = "the server did not answer in time";
+}
 /** The server answered with an error status. */
 export class HttpError extends Error {
   constructor(
@@ -55,10 +68,16 @@ export interface Reply {
   bytes: Uint8Array;
 }
 
+/** What a failed fetch means. Node's fetch has limits of its own (300 s without an answer) and reports them as a cause. */
+function noAnswer(err: unknown, url: string): ServerDown {
+  const { name, cause } = err as { name?: string; cause?: { code?: string } };
+  const slow = name === "TimeoutError" || cause?.code === "UND_ERR_HEADERS_TIMEOUT" || cause?.code === "UND_ERR_BODY_TIMEOUT";
+  return slow ? new TimedOut(`the server at ${url} did not answer in time; it may be busy, try again in a moment.`) : new ServerDown();
+}
+
 export async function call(conn: Connection, fetchFn: typeof fetch, method: string, path: string, opts: { json?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {}): Promise<Reply> {
-  let res: Response;
   try {
-    res = await fetchFn(conn.url + path, {
+    const res = await fetchFn(conn.url + path, {
       method,
       headers: {
         "X-Driftnet-Agent": "cli",
@@ -69,11 +88,11 @@ export async function call(conn: Connection, fetchFn: typeof fetch, method: stri
       ...(opts.json !== undefined ? { body: JSON.stringify(opts.json) } : {}),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
     });
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { status: res.status, headers: res.headers, bytes, text: new TextDecoder().decode(bytes) };
   } catch (err) {
-    throw new ServerDown(err instanceof Error ? err.message : String(err));
+    throw noAnswer(err, conn.url);
   }
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  return { status: res.status, headers: res.headers, bytes, text: new TextDecoder().decode(bytes) };
 }
 
 export function errorOf(r: Reply): string {

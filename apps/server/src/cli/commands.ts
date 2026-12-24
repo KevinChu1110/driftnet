@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { driftnetHome, videoTools, type Locale } from "@driftnet/core";
 import { parseArgs, UsageError, type ArgSpec } from "./args.ts";
-import { call, HttpError, ok, resolveConnection, ServerDown, type Connection } from "./client.ts";
+import { call, HttpError, ok, resolveConnection, ServerDown, TimedOut, type Connection, type Reply } from "./client.ts";
 import { completionScript } from "./completion.ts";
 import { init } from "./init.ts";
 import { backupCmd, restoreCmd } from "./backup.ts";
@@ -55,8 +55,8 @@ export function realCtx(): Ctx {
 
 const KINDS = ["repo", "product", "video", "article", "post", "other"];
 const VIEWS = ["inbox", "favorites", "trash"];
-const DOWN_HINT = "no driftnet server answered. Start it with `npx driftnet` (or point at one with --url / DRIFTNET_URL).";
-const FALLBACK_NOTE = "(server not running; read the database directly)";
+/** How long `add` waits: as long as a model on this computer may take (core's llm/index.ts), which is also the most Node's fetch allows. */
+const ADD_TIMEOUT_MS = 300_000;
 
 interface PubItem {
   id: number;
@@ -98,12 +98,8 @@ async function guarded(ctx: Ctx, body: () => Promise<number>): Promise<number> {
       ctx.err(`driftnet: ${e.message}`);
       return 2;
     }
-    if (e instanceof HttpError) {
+    if (e instanceof HttpError || e instanceof ServerDown) {
       ctx.err(`driftnet: ${e.message}`);
-      return 1;
-    }
-    if (e instanceof ServerDown) {
-      ctx.err(`driftnet: ${DOWN_HINT}`);
       return 1;
     }
     throw e;
@@ -120,7 +116,14 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
     if (positional.length !== 1) throw new UsageError('usage: driftnet add <url> [--note "…"]');
     const c = conn(ctx, flags);
     const note = typeof flags.note === "string" ? flags.note : undefined;
-    const r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: positional[0], ...(note ? { note } : {}) } });
+    let r: Reply;
+    try {
+      r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: positional[0], ...(note ? { note } : {}) }, timeoutMs: ADD_TIMEOUT_MS });
+    } catch (e) {
+      if (!(e instanceof TimedOut)) throw e;
+      ctx.err(`driftnet: the server at ${c.url} is still working on that link (a slow model?). It will appear in your catalogue when it is done.`);
+      return 1;
+    }
     const results = ok<{ item: PubItem; cached?: boolean }[]>(r);
     if (!results.length) {
       ctx.err("driftnet: no link found in that argument");
@@ -154,7 +157,7 @@ async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items:
     return { items: ok<PubItem[]>(await call(c, ctx.fetch, "GET", `/api/items?${qs}`, { timeoutMs: 30_000 })), direct: false };
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
-    ctx.err(FALLBACK_NOTE);
+    ctx.err(e.note);
     const { createDriftnet, publicItem } = await import("@driftnet/core");
     const dn = createDriftnet(c.env);
     const items = dn.store.list({
@@ -233,7 +236,7 @@ export async function exportCmd(ctx: Ctx, argv: string[]): Promise<number> {
       }
     } catch (e) {
       if (!(e instanceof ServerDown)) throw e;
-      ctx.err(FALLBACK_NOTE);
+      ctx.err(e.note);
       bytes = await exportDirect(c, format);
     }
     if (output) {
@@ -260,7 +263,7 @@ async function exportSite(ctx: Ctx, c: Connection, outDir: string, opts: { folde
   } catch (e) {
     if (e instanceof ShowcaseError) throw new UsageError(e.message);
     if (!(e instanceof ServerDown)) throw e;
-    ctx.err(FALLBACK_NOTE);
+    ctx.err(e.note);
     const { createDriftnet } = await import("@driftnet/core");
     const dn = createDriftnet(c.env);
     try {
@@ -397,7 +400,7 @@ export async function status(ctx: Ctx, argv: string[]): Promise<number> {
       return 0;
     } catch (e) {
       if (!(e instanceof ServerDown)) throw e;
-      ctx.out(`not running at ${c.url} (start it with \`npx driftnet\`)\n${where}`);
+      ctx.out(e instanceof TimedOut ? `${e.message}\n${where}` : `not running at ${c.url} (start it with \`npx driftnet\`)\n${where}`);
       return 1;
     }
   });

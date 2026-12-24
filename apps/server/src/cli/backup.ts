@@ -4,7 +4,7 @@ import { driftnetHome } from "@driftnet/core";
 import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
 import { currentVersion } from "../update.ts";
 import { parseArgs, UsageError } from "./args.ts";
-import { call, errorOf, resolveConnection, ServerDown } from "./client.ts";
+import { call, errorOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
 import type { Ctx } from "./commands.ts";
 
 /** The database file the way the CLI finds it (no folder is created, unlike the server's own lookup). */
@@ -33,7 +33,7 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
     });
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
-    ctx.err("(server not running; read the database directly)");
+    ctx.err(e.note);
     try {
       const m = await writeBackupFile({ dbPath: dbFileOf(c.env), envFile: join(driftnetHome(c.env), ".env"), version: currentVersion(c.env), secrets }, out);
       ctx.out(`wrote ${out}: ${m.items} items, schema ${m.schema}, ${secrets ? "WITH passwords and keys" : "passwords and keys removed"}`);
@@ -67,6 +67,10 @@ export async function restoreCmd(ctx: Ctx, argv: string[]): Promise<number> {
     ctx.err(`driftnet: a server is running at ${c.url}. Stop it first (or use the page's Settings > Backup > Restore, then restart).`);
     return 1;
   } catch (e) {
+    if (e instanceof TimedOut) {
+      ctx.err(`driftnet: something at ${c.url} is running but did not answer in time. If it is driftnet, stop it first; if not, set PORT (or --url) to driftnet's own address.`);
+      return 1;
+    }
     if (!(e instanceof ServerDown)) throw e;
   }
   if (!existsSync(file) || !statSync(file).isFile()) {
