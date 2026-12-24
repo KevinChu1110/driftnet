@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { Pipeline, registerExtractor, Store } from "../src/index.ts";
 import { DEFAULT_CATEGORIES } from "../src/categories.ts";
+import { useResolverForTests } from "../src/extractors/net.ts";
 
 registerExtractor({
   name: "queue-fixture",
@@ -60,4 +64,36 @@ test("a link the agent cannot back up is dropped", async () => {
   const r = await p.enrich(1, { ...good, primary_url: "https://does-not-exist.invalid/tool" }, "agent:a");
   assert.ok(r.ok);
   assert.equal(store.get(1)!.summary?.primaryUrl, undefined);
+});
+
+test("two agents write about the same card at once, each in its own process: one is stored, the other is told", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "driftnet-queue-")), "d.db");
+  const events: string[] = [];
+  const agent = (name: string) => {
+    const store = new Store(file);
+    const p = new Pipeline({ store, categories: DEFAULT_CATEGORIES });
+    p.onItem = (item) => events.push(`${name}: ${item.summary?.oneLiner}`);
+    const write = () => p.enrich(1, { ...good, one_liner: `by ${name}`, primary_url: `https://${name}.example/` }, `agent:${name}`);
+    return { store, p, write };
+  };
+  const slow = agent("slow");
+  const fast = agent("fast");
+  await slow.p.ingest("https://queue.test/both", { platform: "t", chatId: "c" });
+  events.length = 0;
+  // While the slow one's link is looked up, the fast one starts and finishes.
+  let first: Awaited<ReturnType<typeof fast.write>> | undefined;
+  const restore = useResolverForTests(async (host) => {
+    if (host === "slow.example") first = await fast.write();
+    throw new Error("ENOTFOUND");
+  });
+  try {
+    const second = await slow.write();
+    assert.equal(first?.ok, true);
+    assert.deepEqual(second, { ok: false, error: "Item 1 is not pending (already summarised, skipped or blocked)." });
+  } finally {
+    restore();
+  }
+  assert.equal(slow.store.get(1)!.summary?.oneLiner, "by fast");
+  assert.equal(slow.store.get(1)!.enrichedBy, "agent:fast");
+  assert.deepEqual(events, ["fast: by fast"], "announced once");
 });

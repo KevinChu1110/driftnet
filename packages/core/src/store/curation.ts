@@ -258,6 +258,14 @@ export class CurationStore extends FolderStore {
     return this.transaction(() => this.enrichRow(id, summary, by, classify));
   }
 
+  /**
+   * {@link enrich} for the queue: null, and nothing stored, when the card is no longer pending. Checked with the write
+   * lock held, so of two agents that wrote about the same card (in any process) only the first is stored.
+   */
+  enrichPending(id: number, summary: Summary, by: string, classify?: { category?: string; worth?: Worth }): Item | null {
+    return this.transaction(() => (this.db.prepare(`SELECT 1 FROM items WHERE id = ? AND ${PENDING_SQL}`).get(id) ? this.enrichRow(id, summary, by, classify) : null));
+  }
+
   protected enrichRow(id: number, summary: Summary, by: string, classify?: { category?: string; worth?: Worth }): Item {
     const old = this.db.prepare("SELECT id, title, summary, category, user_placed FROM items WHERE id = ?").get(id) as Record<string, unknown> | undefined;
     const row = this.db

@@ -421,7 +421,8 @@ export class Pipeline {
   async enrich(id: number, input: unknown, agent: string): Promise<{ ok: true; result: IngestResult } | { ok: false; error: string }> {
     const item = this.opts.store.get(id);
     if (!item) return { ok: false, error: `No item ${id}.` };
-    if (!item.pending) return { ok: false, error: `Item ${id} is not pending (already summarised, skipped or blocked).` };
+    const taken = { ok: false as const, error: `Item ${id} is not pending (already summarised, skipped or blocked).` };
+    if (!item.pending) return taken;
 
     const parsed = enrichSchema(Object.keys(this.opts.categories)).safeParse(input);
     if (!parsed.success) return { ok: false, error: `Invalid summary: ${parsed.error.message.slice(0, 300)}` };
@@ -434,7 +435,9 @@ export class Pipeline {
     const summary = normalizeSummary(fields);
     if (summary.primaryUrl && !(await urlExists(summary.primaryUrl))) delete summary.primaryUrl;
 
-    const saved = this.opts.store.enrich(id, summary, agent, { ...(category ? { category } : {}), ...(worth ? { worth } : {}) });
+    // Another agent may have been faster while the link was checked.
+    const saved = this.opts.store.enrichPending(id, summary, agent, { ...(category ? { category } : {}), ...(worth ? { worth } : {}) });
+    if (!saved) return taken;
     this.done(saved, "item.updated");
     const digest: Digest = { url: saved.url, kind: saved.kind, title: saved.title, text: "", outlinks: [], meta: {} };
     const related = await this.resolveMentions(summary.mentions ?? [], digest, { platform: "agent", chatId: agent }, 0);
