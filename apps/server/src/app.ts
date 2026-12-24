@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { cardSigOk, DATA_RESTORED, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
-import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, token, Tunnel } from "./access.ts";
+import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, token, Tunnel, wrongCredential } from "./access.ts";
 import { Settings } from "./settings.ts";
 import type { ChatManager } from "./chats.ts";
 import { BadRequest, readBody, readJson, type App, type Ctx, type Route } from "./route.ts";
@@ -136,7 +136,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
     signedCard(path, url.searchParams.get("s"));
 
   /**
-   * Guessing passwords: after 20 refused attempts that carried a password or key,
+   * Guessing passwords: after 20 refused attempts that carried a wrong password or key,
    * the same address waits 15 minutes.
    */
   const misses = new Map<string, { n: number; since: number }>();
@@ -175,7 +175,8 @@ export function createHandler(opts: AppOptions): RequestHandler {
 
   function send(res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8", headers: Record<string, string> = {}) {
     const req = res.req;
-    if ((status === 401 || status === 403) && req && triedCredentials(req)) miss(req);
+    // Only a wrong one is a guess: a valid token that may not do this gets its answer, not a wait.
+    if ((status === 401 || status === 403) && req && triedCredentials(req) && wrongCredential(req, env, dn.store)) miss(req);
     // No CORS headers: the page is same-origin, and agents, the extension and chat platforms aren't browsers' pages.
     res.writeHead(status, { "content-type": type, ...headers });
     res.end(typeof body === "string" ? body : JSON.stringify(body));

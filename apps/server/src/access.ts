@@ -159,6 +159,23 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
 }
 
 /**
+ * Does the request carry a password, key or token that is wrong: a guess? Every one it carries has to be right, so a
+ * valid one beside it hides nothing. A right one that may not do this is no guess. The password in a URL is never right
+ * (see canRead); X-Driftnet-Confirm is the password typed again (routes/backup.ts).
+ */
+export function wrongCredential(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store): boolean {
+  const t = token(env);
+  const k = readKey(env);
+  const b = bearer(req);
+  const confirm = req.headers["x-driftnet-confirm"];
+  return (
+    (!!req.headers.authorization && !(same(b, t) || sessionOk(b, t, store) || same(b, k) || agentOf(req, store))) ||
+    (/[?&]key=/.test(req.url ?? "") && !same(queryKey(req), k)) ||
+    (confirm !== undefined && !same(String(confirm), t))
+  );
+}
+
+/**
  * The address to count wrong passwords against: the socket peer, unless that is
  * a local proxy or tunnel, which says who it forwarded in the last (the proxy's
  * own) x-forwarded-for entry. cf-connecting-ip is believed only when Cloudflare

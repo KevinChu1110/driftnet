@@ -250,6 +250,51 @@ test("private reading and a password: neither can be saved away from the other, 
   }
 });
 
+test("the wait after 20 wrong passwords: a valid credential that lacks permission never causes it", async () => {
+  const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
+  const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+  const session = JSON.parse((await call("POST", "/api/session", bearer(PASSWORD), {})).body) as { token: string };
+  const refusals: [string, string, Record<string, string>][] = [
+    ["GET", "/api/items/1/shares", bearer(dn.store.createAgentToken({ name: "w", scope: "write" }).token)],
+    ["GET", "/api/items/1/shares", bearer(dn.store.createAgentToken({ name: "r", scope: "read" }).token)],
+    ["GET", "/api/settings", bearer(READ_KEY)],
+    ["GET", `/api/settings?key=${READ_KEY}`, {}],
+    ["POST", "/api/session", bearer(session.token)], // wants the password itself
+    ["PUT", "/api/settings", { ...bearer(PASSWORD), origin: "https://elsewhere.test" }],
+  ];
+  for (const [i, [method, path, headers]] of refusals.entries()) {
+    const from = { ...headers, "x-forwarded-for": `192.0.2.${i + 1}` };
+    for (let n = 0; n < 25; n++) assert.equal((await call(method, path, from, method === "GET" ? undefined : {})).status, 403, `${method} ${path} #${n}`);
+    const { origin: _, ...own } = from as Record<string, string>;
+    assert.equal((await call("GET", path.includes("key=") ? `/api/stats?key=${READ_KEY}` : "/api/stats", own)).status, 200, `${method} ${path}: still let in`);
+  }
+});
+
+test("the wait after 20 wrong passwords: a valid credential next to the guess, or between guesses, changes nothing", async () => {
+  const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
+  const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+  const session = JSON.parse((await call("POST", "/api/session", bearer(PASSWORD), {})).body) as { token: string };
+  const write = bearer(dn.store.createAgentToken({ name: "w", scope: "write" }).token);
+  const guesses: [string, Record<string, string>][] = [
+    ["/api/settings", bearer("wrong")],
+    ["/api/items?key=wrong", {}],
+    [`/api/items?key=${PASSWORD}`, {}], // the password never counts in a URL: right and wrong must look the same there
+    [`/api/settings?key=${READ_KEY}`, bearer("wrong")],
+    ["/api/settings?key=wrong", bearer(READ_KEY)],
+    ["/api/backup?secrets=1", { ...bearer(session.token), "x-driftnet-confirm": "wrong" }],
+  ];
+  for (const [i, [path, headers]] of guesses.entries()) {
+    const from = { "x-forwarded-for": `198.51.100.${i + 1}` };
+    for (let n = 0; n < 20; n++) {
+      const { status } = await call("GET", path, { ...headers, ...from });
+      assert.ok(status === 401 || status === 403, `${path} #${n}: ${status}`);
+      if (n < 19) assert.equal((await call("GET", "/api/stats", { ...write, ...from })).status, 200, `${path}: a valid request between guesses`);
+    }
+    assert.equal((await call("GET", path, { ...headers, ...from })).status, 429, path);
+    assert.equal((await call("GET", "/api/stats", { ...bearer(PASSWORD), ...from })).status, 429, `${path}: the right password waits too`);
+  }
+});
+
 /** One request exactly as written, so the address and the Host header can be ones Node's own client refuses to send. */
 const raw = (port: number, head: string) =>
   new Promise<string>((ok, fail) => {
