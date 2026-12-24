@@ -25,7 +25,8 @@ export async function extractYoutube(url: string): Promise<Digest | null> {
   return {
     url: `https://youtube.com/watch?v=${id}`,
     kind: "video",
-    title: meta["og:title"] ?? meta["title"] ?? id,
+    // A video that is gone has only "- YouTube": that is no title, and its address stands for "none" (pipeline.ts).
+    title: meta["og:title"] || (meta["title"] ?? "").replace(/- YouTube$/, "").trim() || `https://youtube.com/watch?v=${id}`,
     text: clipTokens(description, digestBudget()),
     outlinks: extractUrls(description)
       .filter((u) => !/(^|\.)youtube\.com$/.test(hostOf(u)))

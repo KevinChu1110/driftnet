@@ -275,6 +275,27 @@ test("an imported title is used when the page gives none", async () => {
   // Someone shares it later: the card is there already, and keeps its title.
   await pipeline.ingest("https://titles.example/dead", { platform: "t", chatId: "c" });
   assert.equal(titleOf(store, "dead"), "My dead article");
+  // The browser extension sends the text of a page driftnet can't open, without a title of its own.
+  for (const path of ["dead", "untitled"])
+    await pipeline.ingest(`https://titles.example/${path}`, { platform: "chrome", chatId: "c" }, 0, { text: "Flour, water, salt and a long enough text to read." });
+  assert.deepEqual([titleOf(store, "dead"), titleOf(store, "untitled")], ["My dead article", "My untitled page"]);
+});
+
+test("the title a link came with is not given to a repo found on its page", async () => {
+  registerExtractor({
+    name: "import-found-repo",
+    matches: (u) => u === "https://github.com/import-test/found",
+    extract: async (url) => ({ url, kind: "repo", title: url, text: "", outlinks: [], meta: {} }),
+  });
+  const store = new Store(":memory:");
+  const pipeline = new Pipeline({ store, categories: { other: "rest" } });
+  const share = { platform: "t", chatId: "c", title: "My bookmark" };
+  await pipeline.ingest("https://titles.example/named", share);
+  const { related } = await pipeline.ingest("https://titles.example/named", share, 0, { links: ["https://github.com/import-test/found"] });
+  assert.deepEqual(
+    related?.map((r) => r.item.title),
+    ["https://github.com/import-test/found"],
+  );
 });
 
 test("the model sees the imported title, and the name it gives wins", async () => {

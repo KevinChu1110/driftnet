@@ -70,3 +70,23 @@ test("YouTube: only links back to YouTube are left out, not every address that m
     },
   );
 });
+
+test("YouTube: a video that is gone has no title, so the one it was saved under can stand", async (t) => {
+  const pages: Record<string, string> = {
+    gonegonegon: '<meta name="title" content=""><title> - YouTube</title>',
+    plainplain1: "<title>How to bake - YouTube</title>",
+    ogogogogog1: '<meta property="og:title" content="Best of - YouTube"><title>Best of - YouTube - YouTube</title>',
+  };
+  await withSite(
+    (req, res) => res.writeHead(200, { "content-type": "text/html" }).end(pages[new URL(req.url!, "http://x").searchParams.get("v")!]),
+    async (base) => {
+      const dispatch = Agent.prototype.dispatch;
+      t.mock.method(Agent.prototype, "dispatch", function (this: Agent, opts: Agent.DispatchOptions, handler: never) {
+        return dispatch.call(this, { ...opts, origin: base }, handler);
+      });
+      const titles = [];
+      for (const id of Object.keys(pages)) titles.push((await extractYoutube(`https://youtube.com/watch?v=${id}`))!.title);
+      assert.deepEqual(titles, ["https://youtube.com/watch?v=gonegonegon", "How to bake", "Best of - YouTube"]);
+    },
+  );
+});

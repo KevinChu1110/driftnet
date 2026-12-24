@@ -216,7 +216,7 @@ export class Pipeline {
     }
 
     // Repos found along the way (depth > 0) carry the same context, but the title is this link's alone.
-    const a = await this.analyze(digest, ctx.note, { url, title: depth === 0 ? ctx.title : undefined });
+    const a = await this.analyze(digest, ctx.note, { url, title: (depth === 0 ? ctx.title : undefined) ?? hit?.title });
     digest = a.digest;
     // Another post may have finished analysing the same repo while this one awaited the model.
     const concurrent = digest.url !== url ? (store.findByUrl(url) ?? store.findByUrl(digest.url)) : null;
