@@ -137,6 +137,8 @@ export interface IngestResult {
   item: Item;
   /** true when the item came from the cache: nothing was fetched or sent to a model. */
   cached: boolean;
+  /** What a new card had to do without: its page could not be read, or the model that is set up gave no summary. */
+  missing?: "page" | "summary";
   /** Repos found from tools the content mentioned by name. */
   related?: IngestResult[];
 }

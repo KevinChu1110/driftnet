@@ -116,26 +116,32 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
   return guarded(ctx, async () => {
     const { positional, flags } = parseArgs(argv, { value: ["note"] });
     if (positional.length !== 1) throw new UsageError('usage: driftnet add <url> [--note "…"]');
+    const link = positional[0]!;
+    // The server would make an address of any word ("https://not-a-link/").
+    if (!/\.|:\/\//.test(link) && !/^localhost([:/]|$)/i.test(link)) throw new UsageError(`"${link}" is not a link; give the whole address, such as https://example.com/page`);
     const c = conn(ctx, flags);
     const note = typeof flags.note === "string" ? flags.note : undefined;
     await ensureDriftnet(c, ctx.fetch); // outside the try: a timeout here means the link was never sent
     let r: Reply;
     try {
-      r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: positional[0], ...(note ? { note } : {}) }, timeoutMs: ADD_TIMEOUT_MS });
+      r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: link, ...(note ? { note } : {}) }, timeoutMs: ADD_TIMEOUT_MS });
     } catch (e) {
       if (!(e instanceof TimedOut)) throw e;
       ctx.err(`driftnet: the server at ${c.url} is still working on that link (a slow model?). It will appear in your catalogue when it is done.`);
       return 1;
     }
-    const results = ok<{ item: PubItem; cached?: boolean }[]>(r, (v) => Array.isArray(v) && areItems(v.map((x) => x?.item)));
+    const results = ok<{ item: PubItem; cached?: boolean; missing?: "page" | "summary" }[]>(r, (v) => Array.isArray(v) && areItems(v.map((x) => x?.item)));
     if (!results.length) {
       ctx.err("driftnet: no link found in that argument");
       return 1;
     }
-    for (const { item, cached } of results) {
+    for (const { item, cached, missing } of results) {
       const line = clean(item.summary?.oneLiner ?? "");
       ctx.out(`#${item.id} ${nameOf(item)}${line ? ` — ${line}` : ""}${cached ? "  (already saved)" : ""}`);
       ctx.out(`${c.url}/#item-${item.id}`);
+      // A server up to 2.1.3 doesn't say what is missing, but a page it couldn't read leaves the bare address as the title.
+      if (missing === "page" || (!cached && !item.summary && item.title === item.url)) ctx.err("saved, but the page could not be read");
+      else if (missing) ctx.err("saved, but the model gave no summary; the server's log says why");
     }
     return 0;
   });

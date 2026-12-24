@@ -244,7 +244,9 @@ export class Pipeline {
     this.done(store.get(item.id)!, hit ? "item.updated" : "item.added");
     const related = await this.resolveMentions(summary?.mentions ?? [], digest, ctx, depth);
     for (const r of related) store.linkFound(item.id, r.item.id);
-    return { item: store.get(item.id)!, cached: false, ...(related.length ? { related } : {}) };
+    const unread = (digest.title === digest.url && !digest.text) || a.flags.includes("needs-page");
+    const missing = unread ? "page" : this.opts.summarizer && item.pending ? "summary" : undefined;
+    return { item: store.get(item.id)!, cached: false, ...(missing ? { missing } : {}), ...(related.length ? { related } : {}) };
   }
 
   /** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */

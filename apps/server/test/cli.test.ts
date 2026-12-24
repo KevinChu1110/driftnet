@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDriftnet, registerExtractor } from "@driftnet/core";
+import { createDriftnet, registerExtractor, registerProvider } from "@driftnet/core";
 import { createApp } from "../src/app.ts";
 import { parseArgs, UsageError } from "../src/cli/args.ts";
 import { plainError, resolveConnection } from "../src/cli/client.ts";
@@ -197,6 +197,73 @@ test("cli add: prints card link; refusal and no-server exit 1", async () => {
   const down = makeCtx({ DRIFTNET_URL: "http://127.0.0.1:1" });
   assert.equal(await HANDLERS.add!(down.ctx, ["https://g.test"]), 1);
   assert.match(down.err[0]!, /npx driftnet/);
+});
+
+// Pages and a model for the test below: no network, no real model.
+registerExtractor({
+  name: "cli-add",
+  matches: (u) => u.startsWith("https://add.test/"),
+  // "gone": what extract() makes of a page that can't be opened.
+  extract: async (url) => ({ url, kind: "other", title: url.includes("gone") ? url : "A page", text: url.includes("gone") ? "" : "Some words about a tool.", outlinks: [], meta: {} }),
+});
+registerProvider("cli-add-model", () => ({
+  label: "cli-add-model",
+  complete: async (req) => {
+    if (req.user.includes("/fails")) throw new Error("the model is not there");
+    return req.schema.parse({
+      ...{ name: "Named by the model", one_liner: "One line", highlights: [], use_cases: [], tags: [], demo: null, why: null, primary_url: "", repo_guess: "", mentions: [] },
+      ...{ category: "other", kind: "other", worth: "normal", ai_tool: false, suggestions: [] },
+    });
+  },
+}));
+
+test("cli add: says when the page could not be read or the model gave no summary", async () => {
+  const unread = "saved, but the page could not be read";
+  const unsummarised = "saved, but the model gave no summary; the server's log says why";
+  for (const [model, link, says] of [
+    ["", "https://add.test/page", []],
+    ["", "https://add.test/gone", [unread]],
+    ["cli-add-model", "https://add.test/page", []],
+    ["cli-add-model", "https://add.test/fails", [unsummarised]],
+    ["cli-add-model", "https://add.test/gone", [unread]],
+  ] as const) {
+    const env = { DRIFTNET_HOME: tmp(), DRIFTNET_JUDGE: "off", DRIFTNET_LLM_PROVIDER: model, DRIFTNET_LLM_MODEL: "x" };
+    const server = createApp({ dn: createDriftnet({ ...env }), env });
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    try {
+      const { ctx, out, err } = makeCtx({ ...env, DRIFTNET_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` });
+      assert.equal(await HANDLERS.add!(ctx, [link]), 0);
+      assert.match(out[0]!, /^#1 /);
+      assert.deepEqual(err, says, `${model || "no model"}: ${link}`);
+    } finally {
+      server.close();
+    }
+  }
+  // An older server's answer: only the bare address as the title gives it away.
+  const old = await mock((r) => [200, [{ item: { ...item(1, "x"), summary: null, title: r.body.includes("gone") ? "https://x.test/1" : "A page" }, cached: false }]]);
+  try {
+    for (const [link, says] of [
+      ["https://x.test/gone", [unread]],
+      ["https://x.test/page", []],
+    ] as const) {
+      const { ctx, err } = makeCtx({ DRIFTNET_URL: old.url });
+      assert.equal(await HANDLERS.add!(ctx, [link]), 0);
+      assert.deepEqual(err, says);
+    }
+    // A word is not a link; the server is not even asked.
+    const before = old.seen.length;
+    for (const word of ["not-a-link", "hello world", "wiki/page"]) {
+      const { ctx, err } = makeCtx({ DRIFTNET_URL: old.url });
+      assert.equal(await HANDLERS.add!(ctx, [word]), 2, word);
+      assert.match(err[0]!, /is not a link; give the whole address/);
+    }
+    assert.equal(old.seen.length, before);
+    for (const link of ["localhost", "localhost:3000/x", "http://wiki/page", "example.com"]) {
+      assert.equal(await HANDLERS.add!(makeCtx({ DRIFTNET_URL: old.url }).ctx, [link]), 0, link);
+    }
+  } finally {
+    old.close();
+  }
 });
 
 test("cli: a server that is slow to answer is not reported as missing", async (t) => {
