@@ -25,6 +25,7 @@ import { DatabaseSync } from "node:sqlite";
 import { parseEnv } from "node:util";
 import { Worker } from "node:worker_threads";
 import { MIGRATIONS, SCHEMA_LATEST, defaultDbPath, migrate, schemaVersion } from "@driftnet/core";
+import { SUBS_STATE, VAPID_STATE } from "./push.ts";
 import { SETTINGS, isSecretSetting, serialize } from "./settings.ts";
 
 /**
@@ -119,8 +120,11 @@ function inWorker<T extends object>(data: object): Promise<T> {
   });
 }
 
-/** State rows that sign things (media links, share packs): never in a default backup; each regenerates on first use. */
-export const SIGNING_STATE_KEYS = ["media_secret", "pack_secret"];
+/**
+ * State rows that sign things (media links, share packs, notifications): never in a default backup; each regenerates
+ * on first use. The devices go with the notification key: the push services refuse a device any other key.
+ */
+export const SIGNING_STATE_KEYS = ["media_secret", "pack_secret", VAPID_STATE, SUBS_STATE];
 
 /**
  * VACUUM INTO a new file: consistent even while the server writes (WAL), and never a copy of the live file.

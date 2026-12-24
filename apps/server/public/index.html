@@ -2285,6 +2285,16 @@
     const reg = await navigator.serviceWorker.getRegistration();
     return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
   }
+  // <push-sub>
+  /** This browser's subscription for `key`. One made with another key (before a backup was restored) no longer gets anything: replace it. */
+  async function subscribeWith(manager, key) {
+    const old = await manager.getSubscription();
+    const made = new Uint8Array(old?.options?.applicationServerKey ?? []);
+    if (old && made.length === key.length && key.every((b, i) => b === made[i])) return old;
+    await old?.unsubscribe();
+    return manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  }
+  // </push-sub>
   async function loadPush() {
     const box = $("push-panel");
     if (!box) return;
@@ -2316,8 +2326,7 @@
         if (await Notification.requestPermission() !== "granted") return loadPush();
         const reg = await navigator.serviceWorker.register("/sw.js");
         await navigator.serviceWorker.ready;
-        const sub = (await reg.pushManager.getSubscription())
-          ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes($("push-panel").dataset.key) });
+        const sub = await subscribeWith(reg.pushManager, b64uToBytes($("push-panel").dataset.key));
         if (await adminFetch("/api/push", "POST", { subscription: sub.toJSON(), label: deviceLabel() })) await loadPush();
       } else if (b.id === "push-test") {
         const r = await adminFetch("/api/push/test", "POST", {});

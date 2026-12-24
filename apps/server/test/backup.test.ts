@@ -10,6 +10,7 @@ import { SCHEMA_LATEST, createDriftnet } from "@driftnet/core";
 import { createApp } from "../src/app.ts";
 import { applyPendingRestore, buildBackup, checkBackupZip, inspectDb, pendingPath, settingsForBackup, snapshotTo, zipStream } from "../src/backup.ts";
 import { HANDLERS, type Ctx } from "../src/cli/commands.ts";
+import { addSubscription, vapidKeys } from "../src/push.ts";
 import { agentBrief } from "../src/brief.ts";
 
 const PASSWORD = "backup-test-password-1A!";
@@ -457,18 +458,29 @@ test("backup: a default backup carries no signing secrets (not even in free page
   b.dn.store.setState("media_secret", "MEDIA-SECRET-VALUE-xyz");
   b.dn.store.setState("pack_secret", "PACK-SECRET-VALUE-xyz");
   b.dn.store.setState("folder_uses", "{}");
+  // Notifications: the key that signs them, and a device that was subscribed with it.
+  const pushKey = vapidKeys(b.dn.store).privateJwk.d!;
+  const phone = "https://fcm.googleapis.com/fcm/send/PHONE-ENDPOINT-xyz";
+  addSubscription(
+    b.dn.store,
+    { endpoint: phone, keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } },
+    "Phone",
+  );
   const plain = await unzipTo((await b.call("GET", "/api/backup", b.auth)).body);
   const keys = stateKeys(plain.db);
   assert.ok(!keys.includes("media_secret") && !keys.includes("pack_secret"), keys.join());
+  assert.ok(!keys.includes("push:vapid") && !keys.includes("push:subscriptions"), keys.join());
   assert.ok(keys.includes("folder_uses"), "other state stays");
   const bytes = readFileSync(plain.db);
   assert.ok(!bytes.includes("MEDIA-SECRET-VALUE") && !bytes.includes("PACK-SECRET-VALUE"), "the values must not linger in the file");
+  assert.ok(!bytes.includes(pushKey) && !bytes.includes(phone), "nor the notification key and the devices");
   const full = await unzipTo((await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": PASSWORD })).body);
   assert.ok(stateKeys(full.db).includes("media_secret") && stateKeys(full.db).includes("pack_secret"));
+  assert.ok(stateKeys(full.db).includes("push:vapid") && stateKeys(full.db).includes("push:subscriptions"), "with the secrets both stay, so notifications go on");
   // the same holds for the file-level snapshot used by the CLI
   const dest = join(mkdtempSync(join(tmpdir(), "driftnet-snap-")), "s.db");
   await snapshotTo(b.db, dest, false);
-  assert.ok(!stateKeys(dest).includes("media_secret"));
+  assert.ok(!stateKeys(dest).includes("media_secret") && !stateKeys(dest).includes("push:vapid"));
 });
 
 test("backup: the snapshot and the integrity check run in a worker, so the event loop keeps ticking", async () => {

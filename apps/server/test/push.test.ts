@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createDriftnet } from "@driftnet/core";
 import { addSubscription, encryptPayload, endpointAllowed, pushToAll, removeSubscription, subscriptions, vapidAuthorization, vapidKeys } from "../src/push.ts";
@@ -178,5 +179,30 @@ test("digest: goes to devices with notifications on, even with no chat target", 
   } finally {
     globalThis.fetch = realFetch;
     dn.store.close();
+  }
+});
+
+test("push: the page replaces a browser subscription made with another key, and keeps one made with this key", async () => {
+  // subscribeWith lives in the single-file UI; pull it out between its markers and run it on its own.
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const src = html.slice(html.indexOf("// <push-sub>"), html.indexOf("// </push-sub>"));
+  const subscribeWith = new Function(`${src}\nreturn subscribeWith;`)() as (manager: unknown, key: Uint8Array) => Promise<{ made: string }>;
+  const browser = (made: Uint8Array | null | undefined) => {
+    const log: string[] = [];
+    const old = made === undefined ? null : { made: "before", options: { applicationServerKey: made && made.buffer }, unsubscribe: async () => log.push("unsubscribe") };
+    const manager = { getSubscription: async () => old, subscribe: async (o: { applicationServerKey: Uint8Array }) => (log.push(`subscribe ${o.applicationServerKey.join()}`), { made: "now" }) };
+    return { log, manager };
+  };
+  const key = Uint8Array.from([4, 1, 2]);
+  const cases: [string, Uint8Array | null | undefined, string, string[]][] = [
+    ["the same key", Uint8Array.from([4, 1, 2]), "before", []],
+    ["another key", Uint8Array.from([4, 9, 9]), "now", ["unsubscribe", "subscribe 4,1,2"]],
+    ["a browser that doesn't say", null, "now", ["unsubscribe", "subscribe 4,1,2"]],
+    ["none yet", undefined, "now", ["subscribe 4,1,2"]],
+  ];
+  for (const [what, made, want, calls] of cases) {
+    const { log, manager } = browser(made);
+    assert.equal((await subscribeWith(manager, key)).made, want, what);
+    assert.deepEqual(log, calls, what);
   }
 });

@@ -8,8 +8,8 @@ import type { Store } from "@driftnet/core";
  * (RFC 8291, aes128gcm), so the push service can't read them.
  */
 
-const VAPID_STATE = "push:vapid";
-const SUBS_STATE = "push:subscriptions";
+export const VAPID_STATE = "push:vapid";
+export const SUBS_STATE = "push:subscriptions";
 const MAX_SUBSCRIPTIONS = 20;
 const TIMEOUT_MS = 10_000;
 /** The VAPID "sub": who to contact about these pushes. Apple refuses one that isn't https: or mailto:. */
