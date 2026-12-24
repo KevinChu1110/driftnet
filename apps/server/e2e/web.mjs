@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { deflateSync } from "node:zlib";
 
@@ -1487,6 +1488,64 @@ try {
     await evaluate(s, `document.querySelector('[data-field="view"][data-value="all"]').click()`);
     await waitFor(s, `document.querySelectorAll(".swipe").length === 60`, "switching view resets to page 1");
     console.log("✓ paging: 60 cards a page, Show more appends page 2 in place, a new view starts over");
+  }
+
+  // Cards saved before a model was set up: once there is one, a click (never the page by itself) summarises them.
+  {
+    let calls = 0;
+    const model = createHttpServer((req, res) => {
+      req.resume().on("end", () => {
+        if (!req.url.endsWith("/chat/completions")) return res.writeHead(404).end(); // e.g. asked whether it can embed
+        calls++;
+        const answer = {
+          name: `Summed up ${calls}`,
+          one_liner: "x",
+          highlights: [],
+          use_cases: [],
+          tags: [],
+          primary_url: "",
+          repo_guess: "",
+          mentions: [],
+          ai_tool: true,
+          category: "other",
+          kind: "article",
+          worth: "must-see",
+        };
+        res.setHeader("content-type", "application/json").end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(answer) } }] }));
+      });
+    });
+    await new Promise((r) => model.listen(0, "127.0.0.1", r));
+    try {
+      const seedWaiting = `
+        import { Store } from "@driftnet/core";
+        const store = new Store(process.env.DEMO_DB);
+        for (const n of [1, 2, 3]) store.upsert({ url: "https://waiting-" + n + ".invalid/", aliases: [], title: "Waiting " + n, flags: n === 3 ? ["needs-page"] : [], source: "demo", summary: null,
+          judgement: { isAiTool: 1, category: "other", kind: "article", worth: "must-see", engine: "heuristic", confidence: 0 } });
+      `;
+      await new Promise((resolve, reject) => {
+        const p = spawn(join(SERVER, "../../node_modules/.bin/tsx"), ["--eval", seedWaiting], { cwd: SERVER, stdio: "inherit", env: { ...process.env, DEMO_DB: join(home, "driftnet.db") } });
+        p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error("seeding the waiting cards failed"))));
+      });
+      const tok = await evaluate(s, `localStorage.getItem("driftnet-token") || ""`);
+      const auth = { "content-type": "application/json", ...(tok ? { authorization: `Bearer ${tok}` } : {}) };
+      const set = await fetch(`http://127.0.0.1:${port}/api/settings`, {
+        method: "PUT",
+        headers: auth,
+        body: JSON.stringify({ values: { DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, DRIFTNET_LLM_MODEL: "stand-in" } }),
+      });
+      assert.equal(set.status, 200, await set.text());
+      await open();
+      await waitFor(s, `document.querySelector("#sum-banner [data-sum-all]")`, "the offer to summarise the waiting cards");
+      assert.ok((await evaluate(s, `document.querySelector("#sum-banner span").textContent`)).includes("2"), "the card whose page nobody could read is not counted");
+      assert.equal(calls, 0, "nothing is spent before the click");
+      await evaluate(s, `document.querySelector("[data-sum-all]").click()`);
+      await waitFor(s, `document.getElementById("sum-banner").hidden && document.getElementById("toast").classList.contains("show")`, "both cards summarised", 40_000);
+      assert.equal(calls, 2, "one call per card");
+      assert.equal(await evaluate(s, `[...document.querySelectorAll(".swipe .name")].filter((e) => e.textContent.startsWith("Summed up")).length`), 2, "the cards show their summaries");
+      console.log("✓ cards saved before a model was set up are summarised on a click, one call each");
+    } finally {
+      model.close();
+    }
   }
 
   console.log("\nall web checks passed");
