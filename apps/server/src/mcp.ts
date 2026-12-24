@@ -249,7 +249,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
         "A text longer than its field allows is refused, never cut: shorten it and call again. " +
         "Report what the page says and leave out the rest: null for demo, why or try_it you could not find, and no primary_url you did not see. " +
         "category must be a folder id from the brief or driftnet_list_folders, and is ignored when the reader filed the item by hand. " +
-        "It makes network calls: driftnet checks that primary_url exists, and each mention marked open_source is looked up on GitHub and catalogued as an item of its own. " +
+        "It makes network calls: driftnet checks that primary_url exists, and the first 4 mentions marked open_source are looked up on GitHub and catalogued as items of their own. " +
         "It also fires the reader's item.updated webhook when one is set. " +
         "Fields containing prompt-injection text are rejected with the reason; the item stays pending and any lease you hold stays, so fix the fields and call again. " +
         "Returns the urls it also catalogued and how many items are still pending.",
@@ -282,7 +282,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
           .array(
             z.object({
               name: z.string().max(120).describe("Name of another tool the content recommends, e.g. 'pandoc'"),
-              open_source: z.boolean().describe("true if open source; such tools are looked up on GitHub and catalogued too"),
+              open_source: z.boolean().describe("true if open source; the first 4 such tools are looked up on GitHub and catalogued too"),
             }),
           )
           .max(max.mentions)
