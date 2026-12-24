@@ -30,8 +30,10 @@ import { sessionOk } from "./sessions.ts";
  */
 export const token = (env: NodeJS.ProcessEnv) => env.DRIFTNET_TOKEN || undefined;
 export const readKey = (env: NodeJS.ProcessEnv) => env.DRIFTNET_READ_KEY || undefined;
-export const isPrivate = (env: NodeJS.ProcessEnv) => env.DRIFTNET_ACCESS === "private";
-export const localTrust = (env: NodeJS.ProcessEnv) => (env.DRIFTNET_LOCAL_TRUST ?? "").trim().toLowerCase() !== "off";
+/** A choice as the startup check reads it (config.ts): "Private" or " private " must not pass there and mean public here. */
+const choice = (value: string | undefined) => (value ?? "").trim().toLowerCase();
+export const isPrivate = (env: NodeJS.ProcessEnv) => choice(env.DRIFTNET_ACCESS) === "private";
+export const localTrust = (env: NodeJS.ProcessEnv) => choice(env.DRIFTNET_LOCAL_TRUST) !== "off";
 /** driftnet's extension on the Chrome Web Store: the only one trusted without a password unless DRIFTNET_EXTENSION_ID says otherwise. */
 export const STORE_EXTENSION_ID = "inmlinbodfopmanbllkkjcgheelacddm";
 /** DRIFTNET_EXTENSION_ID: one id, or "any" for every extension on this machine (an unpacked build has its own id). */
@@ -167,7 +169,7 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
 export function clientIp(req: IncomingMessage, env: NodeJS.ProcessEnv = process.env): string {
   const peer = req.socket.remoteAddress ?? "?";
   if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") return peer;
-  const mode = (env.DRIFTNET_TRUST_PROXY ?? "").toLowerCase();
+  const mode = choice(env.DRIFTNET_TRUST_PROXY);
   if (mode === "none") return peer;
   const header = (name: string) => {
     const v = req.headers[name];

@@ -26,13 +26,14 @@ export function validateLocalConfig(env: NodeJS.ProcessEnv): void {
   positiveInt("DRIFTNET_LINKS_PER_MESSAGE", env.DRIFTNET_LINKS_PER_MESSAGE, 10, 100);
   positiveInt("DRIFTNET_LINKS_PER_HOUR", env.DRIFTNET_LINKS_PER_HOUR, 60, 100_000);
   positiveInt("DRIFTNET_MEDIA_CACHE_MB", env.DRIFTNET_MEDIA_CACHE_MB, 500, 1_000_000);
-  if (env.DRIFTNET_ACCESS) enumValue("DRIFTNET_ACCESS", env.DRIFTNET_ACCESS, ["public", "private"], "public");
-  if (env.DRIFTNET_TRUST_PROXY) enumValue("DRIFTNET_TRUST_PROXY", env.DRIFTNET_TRUST_PROXY, ["none", "cloudflare"], "none");
+  // Kept the way they were understood: the settings page would show "Private" as public, and save that.
+  if (env.DRIFTNET_ACCESS) env.DRIFTNET_ACCESS = enumValue("DRIFTNET_ACCESS", env.DRIFTNET_ACCESS, ["public", "private"], "public");
+  if (env.DRIFTNET_TRUST_PROXY) env.DRIFTNET_TRUST_PROXY = enumValue("DRIFTNET_TRUST_PROXY", env.DRIFTNET_TRUST_PROXY, ["none", "cloudflare"], "none");
   if (env.DRIFTNET_ACCESS === "private" && !env.DRIFTNET_TOKEN) {
     throw new ConfigError("DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN");
   }
-  if (env.DRIFTNET_LOCAL_TRUST) enumValue("DRIFTNET_LOCAL_TRUST", env.DRIFTNET_LOCAL_TRUST, ["on", "off"], "on");
-  if (env.DRIFTNET_LOCAL_TRUST?.trim().toLowerCase() === "off" && !env.DRIFTNET_TOKEN) {
+  if (env.DRIFTNET_LOCAL_TRUST) env.DRIFTNET_LOCAL_TRUST = enumValue("DRIFTNET_LOCAL_TRUST", env.DRIFTNET_LOCAL_TRUST, ["on", "off"], "on");
+  if (env.DRIFTNET_LOCAL_TRUST === "off" && !env.DRIFTNET_TOKEN) {
     throw new ConfigError("DRIFTNET_LOCAL_TRUST=off needs DRIFTNET_TOKEN: without a password nobody could change anything");
   }
 }

@@ -16,6 +16,13 @@ test("local config rejects invalid numeric and access values", () => {
   assert.throws(() => validateLocalConfig({ DRIFTNET_ACCESS: "secret" }), /DRIFTNET_ACCESS/);
 });
 
+test("the protective settings are kept the way they were understood", () => {
+  const env: NodeJS.ProcessEnv = { DRIFTNET_TOKEN: "long-secret", DRIFTNET_ACCESS: " Private ", DRIFTNET_LOCAL_TRUST: "OFF", DRIFTNET_TRUST_PROXY: "None" };
+  validateLocalConfig(env);
+  assert.deepEqual([env.DRIFTNET_ACCESS, env.DRIFTNET_LOCAL_TRUST, env.DRIFTNET_TRUST_PROXY], ["private", "off", "none"], "the settings page compares them as they are");
+  assert.throws(() => validateLocalConfig({ DRIFTNET_ACCESS: "Private" }), /DRIFTNET_TOKEN/);
+});
+
 test("cloud config rejects missing domains and half Paddle setup", () => {
   assert.doesNotThrow(() =>
     validateCloudConfig({

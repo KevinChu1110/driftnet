@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { cardSig, createDriftnet } from "@driftnet/core";
 import { contained, createApp, routes } from "../src/app.ts";
 import type { Route } from "../src/route.ts";
+import { Settings } from "../src/settings.ts";
 
 const PASSWORD = "route-table-test-password-1A!";
 const READ_KEY = "route-table-read-key";
@@ -16,7 +17,8 @@ after(() => {
   for (const s of servers) s.close();
 });
 
-async function start(extra: Record<string, string> = {}) {
+/** `fromFile`: the settings count as read from the .env file, so the page may change them. */
+async function start(extra: Record<string, string> = {}, fromFile = false) {
   const env: NodeJS.ProcessEnv = {
     DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-routes-")),
     DRIFTNET_JUDGE: "off",
@@ -26,7 +28,7 @@ async function start(extra: Record<string, string> = {}) {
     ...extra,
   };
   const dn = createDriftnet(env);
-  const server = createApp({ dn, env, port: 0 });
+  const server = createApp({ dn, env, port: 0, ...(fromFile ? { settings: new Settings(env, new Set()) } : {}) });
   servers.push(server);
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
@@ -229,6 +231,23 @@ test("DRIFTNET_LOCAL_TRUST=off: a request from this machine is a reader until it
   assert.equal((await call("GET", "/api/settings", auth)).status, 200);
   const removed = await call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
   assert.equal(removed.status, 400);
+});
+
+test("private reading and a password: neither can be saved away from the other, however the value is written", async () => {
+  const auth = { authorization: `Bearer ${PASSWORD}` };
+  const closed = await start({ DRIFTNET_ACCESS: "Private" }, true);
+  assert.equal((await closed.call("GET", "/api/items")).status, 401);
+  const removed = await closed.call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
+  assert.equal(removed.status, 400, "the password stays while reading is private");
+  assert.match(removed.body, /private access needs an admin password/);
+  // No password yet, so this machine itself changes the settings.
+  const open = await start({ DRIFTNET_TOKEN: "" }, true);
+  const save = (values: object) => fetch(`http://127.0.0.1:${open.port}/api/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ values }) });
+  for (const values of [{ DRIFTNET_ACCESS: "private" }, { DRIFTNET_ACCESS: " private " }, { DRIFTNET_ACCESS: "private", DRIFTNET_TOKEN: " " }]) {
+    const res = await save(values);
+    assert.equal(res.status, 400, JSON.stringify(values));
+    assert.match(await res.text(), /private access needs an admin password/);
+  }
 });
 
 /** One request exactly as written, so the address and the Host header can be ones Node's own client refuses to send. */

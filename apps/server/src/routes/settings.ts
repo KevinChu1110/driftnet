@@ -46,17 +46,15 @@ export const routes: Route[] = [
       if (req.method === "PUT") {
         try {
           const values = (await json<{ values?: Record<string, unknown> }>()).values ?? {};
-          // Private needs a password to exist afterwards, or nobody could read anything.
-          const nextToken = "DRIFTNET_TOKEN" in values ? values.DRIFTNET_TOKEN : token(env);
-          const nextAccess = "DRIFTNET_ACCESS" in values ? values.DRIFTNET_ACCESS : env.DRIFTNET_ACCESS;
-          if (nextAccess === "private" && !nextToken) throw new SettingsError("private access needs an admin password");
-          if (!localTrust(env) && !nextToken) throw new SettingsError("DRIFTNET_LOCAL_TRUST=off needs an admin password");
           if (values.DRIFTNET_TOKEN === null && tunnel.running) throw new SettingsError("turn the public URL off before removing the password");
           if (typeof values.DRIFTNET_TOKEN === "string" && values.DRIFTNET_TOKEN.trim() && tunnel.running && strength(values.DRIFTNET_TOKEN.trim()) === "weak") {
             throw new SettingsError("while the public URL is open, the password must not be weak");
           }
-          // A half-filled model (no model name, no key) would stop driftnet from starting next time: refuse it now.
           const changed = settings.update(values, (next) => {
+            // Private needs a password to exist afterwards, or nobody could read anything.
+            if (isPrivate(next) && !token(next)) throw new SettingsError("private access needs an admin password");
+            if (!localTrust(next) && !token(next)) throw new SettingsError("DRIFTNET_LOCAL_TRUST=off needs an admin password");
+            // A half-filled model (no model name, no key) would stop driftnet from starting next time: refuse it now.
             try {
               createProvider(next);
             } catch (err) {

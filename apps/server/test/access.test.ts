@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { createDriftnet } from "@driftnet/core";
 import { canRead, clientIp, hostAllowed, isAdmin, isLocal, isPassword, isPasswordItself, isTrustedLocal, newKey, readOnly, role, STORE_EXTENSION_ID, strength, Tunnel } from "../src/access.ts";
+import { validateLocalConfig } from "../src/config.ts";
 import { createSession, endSession, sessionOk } from "../src/sessions.ts";
 
 const req = (o: { url?: string; auth?: string; host?: string; ip?: string; headers?: Record<string, string> } = {}) =>
@@ -147,6 +148,22 @@ test("the throttle counts the socket peer; forwarded headers count only from a l
   assert.equal(clientIp(req({ ip: "::ffff:127.0.0.1", headers: { "cf-connecting-ip": "5.6.7.8" } }), {}), "::ffff:127.0.0.1", "a forged cf header alone changes nothing");
   assert.equal(clientIp(req({ headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4, 7.7.7.7" } }), {}), "7.7.7.7", "the last entry is the proxy's own sighting");
   assert.equal(clientIp(req(), {}), "127.0.0.1");
+});
+
+test("a protective setting means here what the startup check takes it for: capitals and spaces don't switch it off", () => {
+  const typed = { DRIFTNET_TOKEN: "admin-pass-123", DRIFTNET_READ_KEY: "share-key-abcdefghijkl" };
+  const cf = { headers: { "cf-connecting-ip": "5.6.7.8", "x-forwarded-for": "9.9.9.9" } };
+  for (const write of [(v: string) => v, (v: string) => v.toUpperCase(), (v: string) => ` ${v} `]) {
+    const set = (values: Record<string, string>) => {
+      const checked: NodeJS.ProcessEnv = { ...typed, ...values };
+      assert.doesNotThrow(() => validateLocalConfig({ ...checked }), JSON.stringify(values));
+      return checked;
+    };
+    assert.equal(canRead(req({ ip: "203.0.113.9" }), set({ DRIFTNET_ACCESS: write("private") })), false, JSON.stringify(write("private")));
+    assert.equal(isTrustedLocal(req(), set({ DRIFTNET_LOCAL_TRUST: write("off") })), false);
+    assert.equal(clientIp(req(cf), set({ DRIFTNET_TRUST_PROXY: write("none") })), "127.0.0.1");
+    assert.equal(clientIp(req(cf), set({ DRIFTNET_TRUST_PROXY: write("cloudflare") })), "5.6.7.8");
+  }
 });
 
 test("an extension origin is trusted, or only one extension when DRIFTNET_EXTENSION_ID pins it", async () => {
