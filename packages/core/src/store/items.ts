@@ -147,6 +147,11 @@ export class ItemStore extends TokenStore {
     return row ? toItem(row) : null;
   }
 
+  /** Every card, in the trash or not, whose summary recommends a link. */
+  recommending(): Item[] {
+    return (this.db.prepare("SELECT * FROM items WHERE summary LIKE '%\"primaryUrl\"%'").all() as unknown as ItemRow[]).map(toItem).filter((i) => i.summary?.primaryUrl);
+  }
+
   /** Remember another URL for this card without overwriting its user-edited data. */
   addAlias(itemId: number, url: string): void {
     this.db.prepare("INSERT OR IGNORE INTO aliases (url, item_id) VALUES (?, ?)").run(url, itemId);

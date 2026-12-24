@@ -34,7 +34,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Sending a page from the browser extension leaves the card in the folder you put it in.
 - Imported bookmarks keep their title when the page can't be opened or has none; the list showed the bare address. Refreshing a page that is down keeps the title too.
 - Importing bookmarks with **Keep my bookmark folders** no longer moves a card you had filed by hand.
-- Folder packs: a pack of a built-in folder (such as Coding agents) goes into that folder instead of into Other, and importing a pack into the catalogue it came from changes nothing. Two cards that recommend the same link (a video about a repo, and the repo) both arrive, because a pack now holds each card's own address next to the one it recommends.
+- Folder packs: a pack of a built-in folder (such as Coding agents) goes into that folder instead of into Other, and importing a pack into the catalogue it came from changes nothing. Two cards that recommend the same link (a video about a repo, and the repo) both arrive: the video then goes by its own address.
 - Pages with one invalid character code keep their title and text, and a file with a broken percent sign in its name is saved under that name.
 - Video captions: spoken lines that start with words like "Language" ("Language models are great") reach the summary, and a caption that spells out `&lt;` keeps it.
 - A GitHub repo with "youtube.com" in its name is followed from a video's description like any other.

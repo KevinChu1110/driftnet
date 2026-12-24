@@ -107,29 +107,81 @@ test("a bookmark path finds a built-in folder the reader moved under Imported", 
   assert.equal(store.folders().find((f) => f.id === sub)!.parent, "news");
 });
 
-test("a pack keeps each card's own link next to the link it recommends", () => {
+test("a pack lists a card under the link it recommends, and both cards when two recommend the same one", () => {
   const from = catalogue();
   const f = from.createFolder({ name: "Mine" });
-  const video = "https://video.example/widget-review",
+  const post = "https://social.example/p/1?token=abc",
+    video = "https://video.example/widget-review",
+    gadget = "https://github.com/acme/gadget",
     repo = "https://github.com/acme/widget";
+  card(from, post, f.id, { primaryUrl: gadget });
   card(from, video, f.id, { primaryUrl: repo });
   card(from, repo, f.id, { primaryUrl: repo });
+  card(from, "https://blog.example/widget-too", f.id, { primaryUrl: repo });
   card(from, "https://blog.example/plain", f.id);
   const text = exported(from, f.id);
+  assert.ok(!text.includes("social.example"), "where it was found is not passed on");
   const links = (JSON.parse(text).items as { url: string; primary_url?: string }[]).map((i) => [i.url, i.primary_url]).sort();
   assert.deepEqual(links, [
     ["https://blog.example/plain", undefined],
-    [repo, undefined], // only when it differs
+    ["https://blog.example/widget-too", repo],
+    [gadget, undefined],
+    [repo, undefined],
     [video, repo],
   ]);
 
   const to = catalogue();
-  assert.equal(planImport(to, parseImport(text).entries).entries.length, 3, "the preview counts all three");
-  assert.deepEqual(imported(to, text), [3, 0, 0]);
+  assert.equal(planImport(to, parseImport(text).entries).entries.length, 5, "the preview counts all five");
+  assert.deepEqual(imported(to, text), [5, 0, 0]);
   assert.equal(to.findByUrl(video)!.summary!.primaryUrl, repo);
   assert.equal(to.findByUrl(repo)!.summary!.name, "widget");
   assert.equal("primaryUrl" in to.findByUrl(repo)!.summary!, false);
-  assert.deepEqual(imported(to, text), [0, 3, 0], "again: nothing new");
+  for (const store of [to, from]) {
+    const before = state(store);
+    assert.equal(planImport(store, parseImport(text).entries).entries.length, 0);
+    assert.deepEqual(imported(store, text), [0, 5, 0], "again, or where it came from: nothing new");
+    assert.deepEqual(state(store), before);
+  }
+});
+
+test("two cards that recommend one link both arrive when neither is the link's own card, also with the same name", () => {
+  const from = catalogue();
+  const [a, b, repo] = ["https://a.example/widget", "https://b.example/widget", "https://github.com/acme/widget"];
+  card(from, a, "news", { primaryUrl: repo, oneLiner: "a review" });
+  card(from, b, "news", { primaryUrl: repo, oneLiner: "a tutorial" });
+  const to = catalogue();
+  assert.deepEqual(imported(to, exported(from, "news")), [2, 0, 0]);
+  assert.deepEqual(imported(from, exported(from, "news")), [0, 2, 0]);
+});
+
+test("a pack taken in with 2.1.3 and again from a newer driftnet: the cards that arrived then are not doubled", () => {
+  const from = catalogue();
+  const [video, post] = ["https://video.example/review", "https://blog.example/gadget"];
+  const [repo, gadget] = ["https://github.com/acme/widget", "https://github.com/acme/gadget"];
+  card(from, video, "news", { primaryUrl: repo });
+  card(from, post, "news", { primaryUrl: gadget });
+  card(from, repo, "news");
+  const text = exported(from, "news");
+  // 2.1.3 listed every card under the link it recommends, and the second one with a link was lost.
+  const old = JSON.parse(text) as { items: { url: string; primary_url?: string }[] };
+  for (const i of old.items) if (i.primary_url) [i.url, i.primary_url] = [i.primary_url, undefined];
+  old.items.sort((x, y) => Number(x.url === repo && (x as { name?: string }).name === "widget") - Number(y.url === repo && (y as { name?: string }).name === "widget"));
+  const to = catalogue();
+  assert.deepEqual(imported(to, JSON.stringify(old)), [2, 1, 0]);
+  assert.deepEqual(imported(to, text), [0, 3, 0]);
+  // A card of the reader's own about the same tool is another card.
+  const other = catalogue();
+  card(other, "https://mine.example/gadget", "news", { primaryUrl: gadget, oneLiner: "in my own words" });
+  assert.deepEqual(imported(other, text), [3, 0, 0]);
+});
+
+test("a folder whose name has invisible characters (Persian spelling) is the same folder in its own pack", () => {
+  const store = catalogue();
+  const f = store.createFolder({ name: "\u06a9\u062a\u0627\u0628\u200c\u0647\u0627" });
+  card(store, "https://github.com/o/alpha", f.id);
+  const before = state(store);
+  assert.deepEqual(imported(store, exported(store, f.id)), [0, 1, 0]);
+  assert.deepEqual(state(store), before);
 });
 
 test("a card saved from an intranet page goes into a pack under the link it recommends", () => {

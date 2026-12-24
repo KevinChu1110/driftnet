@@ -3,7 +3,7 @@ import { safeTryIt } from "./command.ts";
 import { isPublicAddress } from "./extractors/net.ts";
 import { guard } from "./guard.ts";
 import type { Store } from "./store.ts";
-import { WORTH, type Kind, type MediaRef, type Worth } from "./types.ts";
+import { WORTH, type Item, type Kind, type MediaRef, type Worth } from "./types.ts";
 import { canonicalize } from "./url.ts";
 import { normalizeMedia } from "./media.ts";
 import { linkSigOk, signLink } from "./sign.ts";
@@ -29,7 +29,7 @@ export interface PackFolder {
 }
 export interface PackItem {
   url: string;
-  /** The link the summary recommends, when it is another one than the card's own (a video about a repo). */
+  /** The link the summary recommends, when `url` is the card's own instead: another card of the pack already goes by it. */
   primary_url?: string;
   name: string;
   one_liner: string;
@@ -91,18 +91,23 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
   };
   const folders = tree(folderId, []);
   // exportable() already leaves out the trash and anything flagged as an injection.
+  const cards = store.exportable().filter((i) => paths.has(i.category));
   const items: PackItem[] = [];
-  for (const i of store.exportable()) {
-    const path = paths.get(i.category);
-    if (!path) continue;
+  // A card goes by the link it recommends, not by the post it was found in. Only when another card has that link already
+  // (a video about a repo, and the repo) does it go by its own, or one of the two would be lost.
+  const taken = new Set(cards.map((i) => canonicalize(i.url)));
+  for (const i of cards) {
+    const path = paths.get(i.category)!;
     const s = i.summary;
     const media = (i.media ?? []).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
     const primary = s?.primaryUrl;
-    // An intranet page is of no use to a stranger (and import refuses it): then the recommended link stands in for it.
-    const url = primary && privateHost(i.url) ? primary : i.url;
+    const key = primary ? canonicalize(primary) : null;
+    // An intranet page is of no use to a stranger, and import refuses it.
+    const own = !key || key === canonicalize(i.url) || (taken.has(key) && !privateHost(i.url));
+    if (!own) taken.add(key);
     items.push({
-      url,
-      ...(primary && primary !== url ? { primary_url: primary } : {}),
+      url: own ? i.url : primary!,
+      ...(own && key && key !== canonicalize(i.url) ? { primary_url: primary } : {}),
       name: s?.name || i.title,
       one_liner: s?.oneLiner ?? "",
       highlights: s?.highlights ?? [],
@@ -168,6 +173,12 @@ export interface ParsedPack {
 }
 
 export const isPackJson = (data: unknown): boolean => !!data && typeof data === "object" && !Array.isArray(data) && "driftnet_pack" in (data as object);
+
+/** Is this the card a pack describes: the same name and the same words about it? */
+export function sameCard(item: Item, p: PackItem): boolean {
+  const s = item.summary;
+  return !!s && texts(s.name || item.title, 200, []) === p.name && texts(s.oneLiner, 400, []) === p.one_liner;
+}
 
 function texts(s: unknown, n: number, flags: string[]): string {
   const g = guard(clip(s, n));

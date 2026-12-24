@@ -1,9 +1,11 @@
 import { guard } from "./guard.ts";
 import { attrs, Needle, stripTags, Tags } from "./html.ts";
 import { categoryLabel, LOCALES } from "./i18n.ts";
-import { isPackJson, parsePack, privateHost, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
+import { isPackJson, parsePack, privateHost, sameCard, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
+import { stripInvisible } from "./guard.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Folder, FolderError, type Store } from "./store.ts";
+import type { Item } from "./types.ts";
 import { canonicalize, extractUrls } from "./url.ts";
 
 /**
@@ -297,7 +299,27 @@ export interface ImportPlan {
   capped: boolean;
 }
 
-export function planImport(store: Pick<Store, "findByUrl">, parsed: ImportEntry[], cap = IMPORT_CAP): ImportPlan {
+/**
+ * The card a pack's card already is here, if any. A pack lists a card under the link it recommends, so a card with the same
+ * words that recommends the link is the same one: the pack was made from this catalogue, or was taken in before.
+ */
+function findPacked(store: Pick<Store, "findByUrl" | "recommending">): (p: PackItem) => Item | null {
+  let recommending: { link: string | null; card: Item }[] | undefined;
+  return (p) => {
+    const url = canonicalize(p.url);
+    const exact = url ? store.findByUrl(url) : null;
+    if (exact) return exact;
+    if (p.primary_url) {
+      const under = store.findByUrl(canonicalize(p.primary_url) ?? p.primary_url);
+      return under && sameCard(under, p) ? under : null;
+    }
+    recommending ??= store.recommending().map((card) => ({ link: canonicalize(card.summary!.primaryUrl!), card }));
+    return recommending.find((r) => r.link === url && sameCard(r.card, p))?.card ?? null;
+  };
+}
+
+export function planImport(store: Pick<Store, "findByUrl" | "recommending">, parsed: ImportEntry[], cap = IMPORT_CAP): ImportPlan {
+  const packed = findPacked(store);
   const seen = new Set<string>();
   const entries: ImportPlan["entries"] = [];
   let duplicates = 0,
@@ -314,7 +336,7 @@ export function planImport(store: Pick<Store, "findByUrl">, parsed: ImportEntry[
       continue;
     }
     seen.add(url);
-    if (store.findByUrl(url)) {
+    if (e.pack ? packed(e.pack) : store.findByUrl(url)) {
       duplicates++;
       continue;
     }
@@ -340,8 +362,11 @@ export interface ImportProgress {
 
 export const IMPORT_FOLDER = "Imported";
 
+/** A pack's names come without invisible characters (guard.ts); Persian folder names, for one, have them. */
+const plainName = (name: string): string => stripInvisible(name).trim().toLowerCase();
+
 /** Whether a folder goes by this name. A built-in one goes by its id and its label in every language: the names createFolder refuses next to it. */
-const isNamed = (f: Folder, name: string): boolean => (f.name ? [f.name] : [f.id, ...LOCALES.map((l) => categoryLabel(f.id, l))]).some((n) => n.toLowerCase() === name.toLowerCase());
+const isNamed = (f: Folder, name: string): boolean => (f.name ? [f.name] : [f.id, ...LOCALES.map((l) => categoryLabel(f.id, l))]).some((n) => plainName(n) === plainName(name));
 
 /** The folder of this name under `parent`; one the reader named comes before a built-in one. */
 function findFolder(store: Store, parent: string | null, name: string): Folder | undefined {
@@ -433,11 +458,12 @@ function findOrMake(store: Store, parent: string | null, name: string, descripti
  * same name are reused, built-in ones too), the cards stored exactly as the pack summarised them. No page is
  * fetched and no model is called. A link the catalogue already has keeps its own summary; it is only filed into
  * the pack's folder if it was never filed anywhere by hand. Importing the same pack again, or into the catalogue
- * it came from, changes nothing.
+ * it came from, changes nothing (but for cards more than 8 folders deep: a pack keeps 8).
  */
 export function runPackImport(store: Store, parsed: ParsedPack, progress: ImportProgress): ImportProgress {
   const { pack } = parsed;
   const ids = new Map<string, string>();
+  const packed = findPacked(store);
   const mine = new Map(store.folders().map((f) => [f.id, f]));
   /** The card is in a folder of the pack's name and path, wherever that sits (a pack can be made from a sub-folder, or be given another name). */
   const inPlace = (category: string, path: string[]): boolean => {
@@ -486,7 +512,7 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
           progress.failed++;
           continue;
         }
-        const existing = store.findByUrl(url);
+        const existing = packed(p);
         if (existing) {
           progress.already++;
           if (!existing.placed && !existing.trashedAt && !inPlace(existing.category, p.folder)) store.moveItems([existing.id], folderFor(p.folder), "pack");
