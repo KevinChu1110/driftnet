@@ -382,7 +382,8 @@ export async function runImport(
         const r = await dn.pipeline.ingest(e.url, { platform: "import", chatId: "import", ...(note ? { note } : {}) });
         if (r.cached) progress.already++;
         else progress.added++;
-        if (keep && e.folderPath?.length) {
+        // A card that was here already and that the reader filed by hand stays where it is.
+        if (keep && e.folderPath?.length && !(r.cached && r.item.placed)) {
           const key = e.folderPath.join("\u0000");
           let id = folderIds.get(key);
           if (!id) {

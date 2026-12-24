@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Store, importFolder, parseImport, planImport, runImport, type IngestResult } from "../src/index.ts";
+import { Pipeline, registerExtractor, Store, importFolder, parseImport, planImport, runImport, type IngestResult } from "../src/index.ts";
 import { parseCsv } from "../src/import.ts";
 
 const NETSCAPE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -200,4 +200,28 @@ test("folders=none leaves placement to the classifier; a throw counts as failed 
     false,
   );
   assert.notEqual(store.findByUrl("https://n.example/1")!.placed, true);
+});
+
+test("folders=keep: a bookmark that leads to a card the reader filed by hand leaves it there", async () => {
+  registerExtractor({
+    name: "import-redirect",
+    matches: (u) => u.startsWith("https://short.example/"),
+    extract: async (url) => ({ url: url.replace("short.", "tool."), kind: "product", title: "Tool", text: "", outlinks: [], meta: {} }),
+  });
+  const store = new Store(":memory:");
+  store.seedFolders({ news: "AI news", learning: "courses", other: "rest" });
+  const byHand = seed(store, "https://tool.example/a");
+  store.moveItem(byHand.id, "learning");
+  const sorted = seed(store, "https://tool.example/b");
+  const { entries } = parseImport(`<DL><DT><H3>Old stuff</H3><DL><DT><A HREF="https://short.example/a">A</A></DL><DT><H3>Tools</H3><DL><DT><A HREF="https://short.example/b">B</A></DL></DL>`);
+  const p = await runImport({ store, pipeline: new Pipeline({ store, categories: { news: "AI news", other: "rest" } }) }, planImport(store, entries).entries, { folders: "keep" });
+  assert.deepEqual([p.added, p.already, p.failed], [0, 2, 0]);
+  assert.equal(store.get(byHand.id)!.category, "learning");
+  assert.equal(
+    store.folders().some((f) => f.name === "Old stuff"),
+    false,
+    "and no empty folder is made for it",
+  );
+  const tools = store.folders().find((f) => f.name === "Tools")!;
+  assert.deepEqual([store.get(sorted.id)!.category, store.get(sorted.id)!.placed], [tools.id, true], "a card nobody filed goes where the bookmark was");
 });
