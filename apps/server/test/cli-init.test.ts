@@ -443,6 +443,85 @@ test("init: a re-run keeps env variables the user added, and the location follow
   assert.match(readFileSync(codexFile(t.home), "utf8"), /HTTPS_PROXY/);
 });
 
+test("init: options the user added to an entry stay, also when the way of connecting changes", async () => {
+  const added = {
+    cursor: { type: "stdio" },
+    windsurf: { disabled: true },
+    "gemini-cli": { timeout: 60_000, trust: true, excludeTools: ["driftnet_delete_item"] },
+    vscode: { dev: { watch: "src" } },
+    "claude-desktop": { note: "mine" },
+  } as Record<string, Record<string, unknown>>;
+  const t = setup();
+  const at: Record<string, [string, string]> = {
+    cursor: [cursorFile(t.home), "mcpServers"],
+    windsurf: [join(t.home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"],
+    "gemini-cli": [geminiFile(t.home), "mcpServers"],
+    vscode: [vscodeFile(t.home), "servers"],
+    "claude-desktop": [desktopFile(t.home), "mcpServers"],
+  };
+  const files = [...Object.values(at).map(([f]) => f), codexFile(t.home)];
+  for (const f of files) mkdirSync(dirname(f), { recursive: true });
+  const all = () => files.map((f) => readFileSync(f, "utf8"));
+  const backups = () => files.flatMap((f) => baks(dirname(f))).length;
+  const entry = (client: string) => JSON.parse(readFileSync(at[client]![0], "utf8"))[at[client]![1]].driftnet as Record<string, unknown>;
+  assert.equal(await t.run("--yes"), 0);
+  for (const [client, [file, root]] of Object.entries(at)) {
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    doc[root].driftnet = { ...added[client], ...doc[root].driftnet, cwd: "/work" };
+    writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
+  }
+  const mine = 'startup_timeout_sec = 60\nenabled = false # for now [\nenabled_tools = [\n  "driftnet_search_items", # "[\n]\n';
+  const table = '[mcp_servers.driftnet.tools.driftnet_save_link]\napproval_mode = "prompt"\n';
+  writeFileSync(codexFile(t.home), readFileSync(codexFile(t.home), "utf8").replace("args = [", `${mine}cwd = "/work"\nargs = [`).replace("# <<< driftnet", `\n${table}# <<< driftnet`));
+
+  // Nothing else changed: nothing to write.
+  const edited = all();
+  t.out.length = 0;
+  assert.equal(await t.run("--yes"), 0);
+  assert.deepEqual(all(), edited);
+  assert.equal(backups(), 0);
+  assert.equal(t.text().match(/already set: .*(json|toml)/g)!.length, 6);
+
+  // To a remote driftnet: only what belongs to a local command goes.
+  assert.equal(await t.run("--yes", "--remote", "https://dn.example.com", "--token", TOKEN), 0);
+  for (const client of ["windsurf", "gemini-cli", "vscode"]) {
+    const { command, args, env, cwd, ...rest } = entry(client);
+    assert.deepEqual([command, args, env, cwd], [undefined, undefined, undefined, undefined], client);
+    for (const [k, v] of Object.entries(added[client]!)) assert.deepEqual(rest[k], v, `${client}: ${k}`);
+  }
+  assert.deepEqual(Object.keys(entry("cursor")), ["url", "headers"], "type: stdio goes with the command");
+  assert.equal(entry("claude-desktop").note, "mine");
+  const remote = readFileSync(codexFile(t.home), "utf8");
+  assert.ok(remote.includes(`"X-Driftnet-Agent" = "codex" }\n${mine}\n${table}# <<< driftnet\n`), remote);
+  assert.doesNotMatch(remote, /command|args|cwd|driftnet\.env/);
+
+  // And back: nothing of the remote one is left, the token least of all. An old address under another client's name goes too.
+  const doc = JSON.parse(readFileSync(cursorFile(t.home), "utf8"));
+  doc.mcpServers.driftnet = { ...doc.mcpServers.driftnet, type: "http", serverUrl: "https://old.example.com", autoApprove: ["driftnet_stats"] };
+  writeFileSync(cursorFile(t.home), JSON.stringify(doc));
+  assert.equal(await t.run("--yes"), 0);
+  for (const text of all()) assert.doesNotMatch(text, new RegExp(`${TOKEN}|dn\\.example|old\\.example|[Hh]eaders`));
+  assert.deepEqual(entry("cursor"), { autoApprove: ["driftnet_stats"], command: "npx", args: ["-y", "driftnet", "mcp"], env: { DRIFTNET_AGENT: "cursor" } });
+  assert.equal(entry("windsurf").disabled, true);
+  const back = readFileSync(codexFile(t.home), "utf8");
+  assert.ok(back.includes(`args = ["-y", "driftnet", "mcp"]\n${mine}\n[mcp_servers.driftnet.env]\nDRIFTNET_AGENT = "codex"\n\n${table}# <<< driftnet\n`), back);
+});
+
+test("init: a header the user added to a remote entry stays; the token is replaced however its header is written", async () => {
+  const t = setup();
+  const remote = (token: string) => t.run("--yes", "--client", "cursor", "--remote", "https://dn.example.com", "--token", token);
+  assert.equal(await remote("old-token"), 0);
+  const doc = JSON.parse(readFileSync(cursorFile(t.home), "utf8"));
+  doc.mcpServers.driftnet.headers = { "CF-Access-Client-Id": "me", authorization: "Bearer old-token" };
+  writeFileSync(cursorFile(t.home), JSON.stringify(doc));
+  assert.equal(await remote(TOKEN), 0);
+  assert.deepEqual(JSON.parse(readFileSync(cursorFile(t.home), "utf8")).mcpServers.driftnet.headers, {
+    "CF-Access-Client-Id": "me",
+    Authorization: `Bearer ${TOKEN}`,
+    "X-Driftnet-Agent": "cursor",
+  });
+});
+
 test("init: a config file that was there before is closed to other users once it holds the token, its backups too", { skip: process.platform === "win32" }, async () => {
   const t = setup();
   const files = [join(t.home, ".codeium", "windsurf", "mcp_config.json"), codexFile(t.home)];

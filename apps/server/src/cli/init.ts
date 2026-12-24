@@ -165,11 +165,25 @@ function writeConfig(file: string, text: string, secret: boolean): void {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** `env` plus what the user added to the old entry's env, in the order they have it. */
-function withUserEnv(old: unknown, env: Vars): Record<string, unknown> {
-  const was = (old as { env?: unknown } | null | undefined)?.env;
-  const kept = was && typeof was === "object" && !Array.isArray(was) ? Object.entries(was).filter(([k]) => k in env || !OWN_ENV.includes(k)) : [];
-  return { ...Object.fromEntries(kept), ...env };
+/** What belongs to a local or to a remote entry only, whatever client writes it. Anything else in an entry is the user's own. */
+const LOCAL_ONLY = ["command", "args", "env", "envFile", "env_vars", "cwd"];
+const REMOTE_ONLY = ["url", "serverUrl", "httpUrl", "type", "headers", "http_headers", "env_http_headers", "bearer_token_env_var", "oauth_resource"];
+
+/** `mine` plus what `old` has beyond it, in the order the user has it, without the keys that `gone` names. */
+function withUserKeys(old: unknown, mine: Record<string, unknown>, gone: (key: string, value: unknown) => boolean): Record<string, unknown> {
+  const kept = old && typeof old === "object" && !Array.isArray(old) ? Object.entries(old).filter(([k, v]) => k in mine || !gone(k, v)) : [];
+  return { ...Object.fromEntries(kept), ...mine };
+}
+
+/** The new entry with what the user added to the old one: options (a timeout, "disabled"), env variables, headers. */
+function withUserOptions(old: unknown, entry: Record<string, unknown>): Record<string, unknown> {
+  const was = (old ?? {}) as Record<string, unknown>;
+  const local = "command" in entry;
+  const next = { ...entry };
+  if (entry.env) next.env = withUserKeys(was.env, entry.env as Vars, (k) => OWN_ENV.includes(k));
+  if (entry.headers) next.headers = withUserKeys(was.headers, entry.headers as Vars, (k) => /^(authorization|x-driftnet-agent)$/i.test(k));
+  // An address is always init's, also under another client's name for it: two in one entry would contradict each other.
+  return withUserKeys(old, next, (k, v) => (k === "type" ? !(local && v === "stdio") : REMOTE_ONLY.includes(k) || (!local && LOCAL_ONLY.includes(k))));
 }
 
 function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, remote?: Remote): Step {
@@ -190,8 +204,7 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
   const rootKey = client === "vscode" ? "servers" : "mcpServers";
   const rawServers = doc[rootKey];
   const servers = (rawServers && typeof rawServers === "object" && !Array.isArray(rawServers) ? rawServers : {}) as Record<string, unknown>;
-  const entry = jsonEntry(client, location, remote);
-  if (entry.env) entry.env = withUserEnv(servers.driftnet, entry.env as Vars);
+  const entry = withUserOptions(servers.driftnet, jsonEntry(client, location, remote));
   if (same(servers.driftnet, entry)) return { client, state: "same", detail: file };
   const state: State = servers.driftnet === undefined ? "add" : "update";
   const via = remote ? (client === "claude-desktop" ? "remote via mcp-remote bridge" : `remote ${remote.url}`) : localVia(location, JSON.stringify(servers.driftnet));
@@ -208,25 +221,54 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
 }
 
 const tomlStr = (s: string) => JSON.stringify(s);
+const CODEX_MAIN = "[mcp_servers.driftnet]";
 const CODEX_ENV = "[mcp_servers.driftnet.env]";
-/** The lines the user added to the env table of our old block, as they are. */
-function codexUserEnv(old: string): string[] {
-  const lines = old.split(/\r?\n/);
-  const from = lines.findIndex((l) => l.replace(/#.*$/, "").trim() === CODEX_ENV) + 1;
-  if (!from) return [];
-  const to = lines.findIndex((l, i) => i >= from && (l.trim().startsWith("[") || l.trim() === END));
-  const own = new RegExp(`^\\s*["']?(${OWN_ENV.join("|")})["']?\\s*=`);
-  return lines.slice(from, to).filter((l) => !own.test(l));
+/** Lines of TOML, a value that goes on over several lines (an array) kept together. Brackets in strings and comments don't count. */
+function tomlStatements(lines: string[]): string[][] {
+  const out: string[][] = [];
+  let open = 0;
+  for (const line of lines) {
+    if (open > 0) out.at(-1)!.push(line);
+    else out.push([line]);
+    const bare = line.replace(/"(?:[^"\\]|\\.)*"|'[^']*'|#.*$/g, "");
+    open = Math.max(0, open + (bare.match(/[[{]/g)?.length ?? 0) - (bare.match(/[\]}]/g)?.length ?? 0));
+  }
+  return out;
+}
+/** What the user added to our old block, as they wrote it: in its two tables, and tables of their own. */
+function codexUserLines(old: string, remote: boolean): { main: string[]; env: string[]; tables: string[] } {
+  const user = { main: [] as string[], env: [] as string[], tables: [] as string[] };
+  const gone = remote ? [...LOCAL_ONLY, "url", "http_headers"] : [...REMOTE_ONLY, "command", "args", "env"];
+  let table: keyof typeof user | undefined;
+  for (const lines of tomlStatements(old.split(/\r?\n/).slice(1, -1))) {
+    const first = lines[0]!;
+    if (first.trim().startsWith("[")) {
+      const name = first.replace(/#.*$/, "").replace(/[\s"']/g, "");
+      const part = /^\[mcp_servers\.driftnet\.([^.\]]+)/.exec(name)?.[1];
+      if (name === CODEX_MAIN) table = "main";
+      else if (name === CODEX_ENV && !remote) table = "env";
+      else if (part && gone.includes(part)) table = undefined;
+      else user[(table = "tables")].push(...lines);
+      continue;
+    }
+    const key = /^\s*["']?([\w-]+)/.exec(first)?.[1] ?? "";
+    const init = table === "main" ? gone : table === "env" ? OWN_ENV : [];
+    if (table && !init.includes(key)) user[table].push(...lines);
+  }
+  while (user.main.at(-1)?.trim() === "") user.main.pop(); // the empty line before the next table
+  return user;
 }
 function codexBlock(location: Vars, old = "", remote?: Remote): string {
-  const lines = [START, "[mcp_servers.driftnet]"];
+  const user = codexUserLines(old, !!remote);
+  const lines = [START, CODEX_MAIN];
   if (remote) {
-    lines.push(`url = ${tomlStr(remote.url)}`, `http_headers = { "Authorization" = ${tomlStr(`Bearer ${remote.token}`)}, "X-Driftnet-Agent" = "codex" }`);
+    lines.push(`url = ${tomlStr(remote.url)}`, `http_headers = { "Authorization" = ${tomlStr(`Bearer ${remote.token}`)}, "X-Driftnet-Agent" = "codex" }`, ...user.main);
   } else {
-    lines.push(`command = "npx"`, `args = [${STDIO_ARGS.map(tomlStr).join(", ")}]`, "", CODEX_ENV, `DRIFTNET_AGENT = "codex"`);
-    lines.push(...Object.entries(location).map(([k, v]) => `${k} = ${tomlStr(v)}`), ...codexUserEnv(old));
+    lines.push(`command = "npx"`, `args = [${STDIO_ARGS.map(tomlStr).join(", ")}]`, ...user.main, "", CODEX_ENV, `DRIFTNET_AGENT = "codex"`);
+    lines.push(...Object.entries(location).map(([k, v]) => `${k} = ${tomlStr(v)}`), ...user.env);
   }
-  lines.push(END);
+  if (user.tables.length && lines.at(-1)!.trim()) lines.push("");
+  lines.push(...user.tables, END);
   return lines.join("\n");
 }
 
@@ -240,9 +282,11 @@ function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote
   let next: string;
   let state: State;
   if (m) {
-    if (m[0] === block) return { client: "codex", state: "same", detail: file };
-    // The user's variables are copied line by line, which would cut a multi-line string in half.
-    if (!remote && /"""|'''/.test(m[0])) return { client: "codex", state: "fail", detail: `${file} has a multi-line value in the driftnet entry; put it on one line, nothing was changed` };
+    // The same lines, only the user's stand elsewhere in their table: nothing to change.
+    const sorted = (text: string) => text.split(/\r?\n/).filter(Boolean).sort();
+    if (same(sorted(m[0]), sorted(block))) return { client: "codex", state: "same", detail: file };
+    // What the user added is copied line by line, which would cut a multi-line string in half.
+    if (/"""|'''/.test(m[0])) return { client: "codex", state: "fail", detail: `${file} has a multi-line value in the driftnet entry; put it on one line, nothing was changed` };
     next = text.replace(managed, () => block);
     state = "update";
   } else if (/^\s*\[mcp_servers\.driftnet(\.[^\]]*)?\]/m.test(text)) {
