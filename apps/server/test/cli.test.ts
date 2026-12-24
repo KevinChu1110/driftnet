@@ -456,6 +456,7 @@ function runCli(args: string[], env: Record<string, string>) {
     env: { PATH: process.env.PATH ?? "", HOME: env.DRIFTNET_HOME!, PORT: "1", DRIFTNET_JUDGE: "off", DRIFTNET_OPEN: "0", ...env },
     input: "",
     encoding: "utf8",
+    timeout: 60_000, // only ends a server that should not have started
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -504,6 +505,25 @@ test("cli: a damaged database or an unusable path is one line that names the fil
   const denied = Object.assign(new Error("EACCES: permission denied, mkdir '/ro/d'"), { code: "EACCES", syscall: "mkdir", path: "/ro/d" });
   assert.match(plainError(denied, { DRIFTNET_HOME: "/ro/d" })!, /^cannot use \/ro\/d: permission denied\. Set DRIFTNET_HOME/);
   assert.equal(plainError(new Error("a mistake of ours"), {}), undefined, "anything else keeps its stack trace");
+});
+
+test("cli: --help after start or mcp prints the help and starts nothing; --port points at PORT", () => {
+  for (const args of [
+    ["start", "--help"],
+    ["start", "-h"],
+    ["mcp", "--help"],
+  ]) {
+    const home = join(tmp(), "never");
+    const r = runCli(args, { DRIFTNET_HOME: home });
+    assert.deepEqual([r.code, r.err], [0, ""], args.join(" "));
+    assert.match(r.out, /npx driftnet mcp +run as a local MCP server[\s\S]*PORT +port for the web page/);
+    assert.ok(!existsSync(home), "no data folder was made");
+  }
+  for (const args of [["--port", "18874"], ["--port=18874"], ["-p", "18874"]]) {
+    const r = runCli(args, { DRIFTNET_HOME: join(tmp(), "never") });
+    assert.equal(r.code, 1);
+    assert.match(r.err, /^driftnet: there is no (--port|-p) option; set PORT instead: PORT=18874 npx driftnet\n$/);
+  }
 });
 
 test("cli status, open and completion", async () => {

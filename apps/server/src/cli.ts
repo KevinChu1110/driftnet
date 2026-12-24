@@ -16,14 +16,14 @@ const rest = process.argv.slice(3);
 const SUBCOMMANDS = ["add", "search", "open", "export", "import", "completion", "status", "lint", "init", "backup", "restore", "service"];
 
 const wantsHelp = rest.some((a) => a === "--help" || a === "-h");
-if (cmd === "start") await run(() => import("./main.ts"));
-else if (cmd === "mcp") await run(() => import("./mcp-stdio.ts"));
+if (cmd === "start" && !wantsHelp) await run(() => import("./main.ts"));
+else if (cmd === "mcp" && !wantsHelp) await run(() => import("./mcp-stdio.ts"));
 else if (SUBCOMMANDS.includes(cmd) && !wantsHelp) {
   const { HANDLERS, realCtx } = await import("./cli/commands.ts");
   process.exitCode = await HANDLERS[cmd]!(realCtx(), rest);
 } else if (cmd === "--version" || cmd === "-v") console.log(VERSION);
 else {
-  const known = cmd === "help" || cmd === "--help" || cmd === "-h" || SUBCOMMANDS.includes(cmd);
+  const known = ["help", "--help", "-h", "start", "mcp", ...SUBCOMMANDS].includes(cmd);
   const home = process.env.DRIFTNET_HOME || "~/.driftnet";
   const help = `driftnet ${VERSION} — drop links into any chat; get them sorted, explained and searchable.
 
@@ -68,7 +68,11 @@ Docs: https://github.com/KevinChu1110/driftnet/blob/main/docs/cli.md`;
     if (cmd === "service") console.log("\n  install also updates: `npx driftnet@latest service install`. --dry-run prints what would be written and run.");
     if (cmd !== "service") console.log("\n  Options for all commands: --url <server>  --token <password>   (or DRIFTNET_URL / DRIFTNET_TOKEN)");
   } else if (known) console.log(help);
-  else {
+  else if (/^(--port|-p)(=|$)/.test(cmd)) {
+    const port = /^\d+$/.exec(cmd.split("=")[1] ?? rest[0] ?? "")?.[0] ?? "8788";
+    console.error(`driftnet: there is no ${cmd.split("=")[0]} option; set PORT instead: PORT=${port} npx driftnet`);
+    process.exitCode = 1;
+  } else {
     const near = [...SUBCOMMANDS, "mcp", "start"].map((c) => [c, distance(c, cmd)] as const).sort((a, b) => a[1] - b[1])[0]!;
     console.error(`driftnet: unknown command "${cmd}".${near[1] <= 2 ? ` Did you mean "${near[0]}"?` : ""} Run \`driftnet --help\` for the list.`);
     process.exitCode = 1;
