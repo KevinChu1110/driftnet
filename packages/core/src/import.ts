@@ -1,9 +1,10 @@
 import { isIP } from "node:net";
 import { isPublicAddress } from "./extractors/net.ts";
 import { attrs, Needle, stripTags, Tags } from "./html.ts";
+import { categoryLabel, LOCALES } from "./i18n.ts";
 import { isPackJson, parsePack, type PackFolder, type PackItem, type ParsedPack } from "./pack.ts";
 import type { Pipeline } from "./pipeline.ts";
-import { FolderError, type Store } from "./store.ts";
+import { type Folder, FolderError, type Store } from "./store.ts";
 import { canonicalize, extractUrls } from "./url.ts";
 
 /**
@@ -346,17 +347,26 @@ export interface ImportProgress {
 
 export const IMPORT_FOLDER = "Imported";
 
+/** Whether a folder goes by this name. A built-in one goes by its id and its label in every language: the names createFolder refuses next to it. */
+const isNamed = (f: Folder, name: string): boolean => (f.name ? [f.name] : [f.id, ...LOCALES.map((l) => categoryLabel(f.id, l))]).some((n) => n.toLowerCase() === name.toLowerCase());
+
+/** The folder of this name under `parent`; one the reader named comes before a built-in one. */
+function findFolder(store: Store, parent: string | null, name: string): Folder | undefined {
+  const found = store.folders().filter((f) => (f.parent ?? null) === parent && isNamed(f, name));
+  return found.find((f) => f.name) ?? found[0];
+}
+
 /** Finds or makes IMPORT_FOLDER › A › B, reusing a folder of that name under the same parent. */
 export function importFolder(store: Store, path: string[]): string {
   let parent: string | null = null;
   for (const raw of [IMPORT_FOLDER, ...path]) {
     const name = raw.trim().slice(0, 60);
     if (!name || /^\.+$/.test(name)) continue;
-    const found = store.folders().find((f) => (f.parent ?? null) === parent && f.name?.toLowerCase() === name.toLowerCase());
+    const found = findFolder(store, parent, name);
     try {
       parent = found?.id ?? store.createFolder({ name, parent }).id;
     } catch (err) {
-      // A name the folder tree refuses (it clashes with a built-in shelf): file under what we have so far.
+      // A name the folder tree refuses: file under what we have so far.
       if (!(err instanceof FolderError)) throw err;
       break;
     }
@@ -408,12 +418,12 @@ export async function runImport(
 
 /** Finds or makes a folder of this name under `parent` (case-insensitive), so importing a pack twice reuses its folders. */
 function findOrMake(store: Store, parent: string | null, name: string, description: string): string | null {
-  const found = store.folders().find((f) => (f.parent ?? null) === parent && f.name?.toLowerCase() === name.toLowerCase());
+  const found = findFolder(store, parent, name);
   if (found) return found.id;
   try {
     return store.createFolder({ name, description, parent }).id;
   } catch (err) {
-    // A name the tree refuses (it clashes with a built-in shelf, e.g. "Other"): keep what we have so far.
+    // A name the tree refuses: keep what we have so far.
     if (!(err instanceof FolderError)) throw err;
     return null;
   }
@@ -421,14 +431,24 @@ function findOrMake(store: Store, parent: string | null, name: string, descripti
 
 /**
  * Take a pack in: the folder tree under a top-level folder named after the pack (existing folders of the
- * same name are reused), the cards stored exactly as the pack summarised them. No page is fetched and no
- * model is called. A link the catalogue already has keeps its own summary; it is only filed into the pack's
- * folder if it was never filed anywhere by hand. Importing the same pack again changes nothing.
+ * same name are reused, built-in ones too), the cards stored exactly as the pack summarised them. No page is
+ * fetched and no model is called. A link the catalogue already has keeps its own summary; it is only filed into
+ * the pack's folder if it was never filed anywhere by hand. Importing the same pack again, or into the catalogue
+ * it came from, changes nothing.
  */
 export function runPackImport(store: Store, parsed: ParsedPack, progress: ImportProgress): ImportProgress {
   const { pack } = parsed;
   const ids = new Map<string, string>();
-  const root = findOrMake(store, null, pack.name, pack.description) ?? "other";
+  const mine = new Map(store.folders().map((f) => [f.id, f]));
+  /** The card is in a folder of the pack's name and path, wherever that sits (a pack can be made from a sub-folder, or be given another name). */
+  const inPlace = (category: string, path: string[]): boolean => {
+    let at = mine.get(category);
+    for (const name of path.toReversed()) {
+      if (!at || !isNamed(at, name)) return false;
+      at = at.parent ? mine.get(at.parent) : undefined;
+    }
+    return !!at && (isNamed(at, pack.name) || isNamed(at, pack.folders.name));
+  };
   const walk = (f: PackFolder, parent: string, path: string[]) => {
     for (const c of f.children) {
       const id = findOrMake(store, parent, c.name, c.description) ?? parent;
@@ -436,11 +456,16 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
       walk(c, id, [...path, c.name]);
     }
   };
-  ids.set("", root);
-  walk(pack.folders, root, []);
+  // The pack's folders are made when the first card needs one: a pack whose cards all stay where they are leaves the tree alone.
+  let root: string | undefined;
+  const makeFolders = (): string => {
+    root = findOrMake(store, null, pack.name, pack.description) ?? "other";
+    walk(pack.folders, root, []);
+    return root;
+  };
   const folderFor = (path: string[]): string => {
+    let id = root ?? makeFolders();
     // A path the tree doesn't list (hand-edited pack): make the folders it needs.
-    let id = root;
     for (let i = 0; i < path.length; i++) {
       const key = path.slice(0, i + 1).join("\u0000");
       let next = ids.get(key);
@@ -453,6 +478,7 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
     return id;
   };
   store.transaction(() => {
+    if (!pack.items.length) makeFolders();
     for (const p of pack.items) {
       progress.done++;
       try {
@@ -461,13 +487,13 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
           progress.failed++;
           continue;
         }
-        const folder = folderFor(p.folder);
         const existing = store.findByUrl(url);
         if (existing) {
           progress.already++;
-          if (!existing.placed && !existing.trashedAt) store.moveItems([existing.id], folder, "pack");
+          if (!existing.placed && !existing.trashedAt && !inPlace(existing.category, p.folder)) store.moveItems([existing.id], folderFor(p.folder), "pack");
           continue;
         }
+        const folder = folderFor(p.folder);
         const hasSummary = !!(p.one_liner || p.highlights.length);
         const item = store.upsert({
           url,
