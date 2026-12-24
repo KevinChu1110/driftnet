@@ -38,3 +38,13 @@ test("an entity with a number no character has stays as written, and the page ke
     },
   );
 });
+
+test("a file whose name has a broken percent sign is named after the file all the same", async () => {
+  await withSite(
+    (_req, res) => res.writeHead(200, { "content-type": "application/pdf" }).end("%PDF-1.7"),
+    async (base) => {
+      assert.deepEqual([(await extractWeb(`${base}/a/report%E0.pdf`))?.title, (await extractWeb(`${base}/a/r%C3%A9sum%C3%A9.pdf`))?.title], ["report%E0.pdf", "résumé.pdf"]);
+      assert.equal((await extractWeb(`${base}/a/100%.pdf`))?.kind, "article");
+    },
+  );
+});
