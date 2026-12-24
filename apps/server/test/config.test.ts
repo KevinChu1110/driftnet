@@ -67,6 +67,9 @@ test("an empty PORT is no PORT, not port 0", () => {
     const env: NodeJS.ProcessEnv = { PORT };
     validateLocalConfig(env);
     assert.equal(env.PORT, undefined);
+    const cloud: NodeJS.ProcessEnv = { PORT, DRIFTNET_CLOUD_DOMAIN: "driftnet.app", DRIFTNET_CLOUD_DATA: "/tmp/driftnet" };
+    validateCloudConfig(cloud);
+    assert.equal(cloud.PORT, undefined);
   }
 });
 

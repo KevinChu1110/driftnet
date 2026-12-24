@@ -66,6 +66,7 @@ export function validateLocalConfig(env: NodeJS.ProcessEnv, file?: string, envir
 export function validateCloudConfig(env: NodeJS.ProcessEnv): void {
   if (!env.DRIFTNET_CLOUD_DOMAIN) throw new ConfigError("DRIFTNET_CLOUD_DOMAIN is required");
   if (!env.DRIFTNET_CLOUD_DATA) throw new ConfigError("DRIFTNET_CLOUD_DATA is required");
+  if (!env.PORT?.trim()) delete env.PORT; // as above
   positiveInt("PORT", env.PORT, 8790, 65535);
   positiveInt("DRIFTNET_CLOUD_MAX_OPEN", env.DRIFTNET_CLOUD_MAX_OPEN, 50, 10_000);
   positiveInt("DRIFTNET_CLOUD_MEDIA_MB", env.DRIFTNET_CLOUD_MEDIA_MB, 100, 1_000_000);
