@@ -11,6 +11,9 @@
  * @param {string | null} forceSite  tests only: "threads" | "x" | "instagram" | "none" instead of detecting by hostname
  */
 export async function collectPage(linkUrl, forceSite = null) {
+  // google.com and Google's regional domains (the list at google.com/supported_domains), and no look-alike such as evilgoogle.com.
+  const googleHost =
+    /(^|\.)google\.(com|cat|com\.(af|ag|ar|au|bd|bh|bn|bo|br|bz|co|cu|cy|do|ec|eg|et|fj|gh|gi|gt|hk|jm|kh|kw|lb|ly|mm|mt|mx|my|na|ng|ni|np|om|pa|pe|pg|ph|pk|pr|py|qa|sa|sb|sg|sl|sv|tj|tr|tw|ua|uy|vc|vn)|co\.(ao|bw|ck|cr|id|il|in|jp|ke|kr|ls|ma|mz|nz|th|tz|ug|uk|uz|ve|vi|za|zm|zw)|ad|ae|al|am|as|at|az|ba|be|bf|bg|bi|bj|bs|bt|by|ca|cd|cf|cg|ch|ci|cl|cm|cn|cv|cz|de|dj|dk|dm|dz|ee|es|fi|fm|fr|ga|ge|gg|gl|gm|gr|gy|hn|hr|ht|hu|ie|im|iq|is|it|je|jo|kg|ki|kz|la|li|lk|lt|lu|lv|md|me|mg|mk|ml|mn|mu|mv|mw|ne|nl|no|nr|nu|pl|pn|ps|pt|ro|rs|ru|rw|sc|se|sh|si|sk|sm|sn|so|sr|st|td|tg|tl|tm|tn|to|tt|vu|ws)$/;
   // Social sites wrap outbound links in a redirector; keep the real target.
   const decode = (href) => {
     try {
@@ -18,7 +21,7 @@ export async function collectPage(linkUrl, forceSite = null) {
       const redirect =
         /^(l|lm)\.(facebook|instagram)\.com$/.test(u.hostname) || /^l\.threads\.(com|net)$/.test(u.hostname)
           ? u.searchParams.get("u")
-          : u.hostname.endsWith("google.com") && u.pathname === "/url"
+          : googleHost.test(u.hostname) && u.pathname === "/url"
             ? u.searchParams.get("q") || u.searchParams.get("url")
             : null;
       const target = new URL(redirect || u.href);
