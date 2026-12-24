@@ -472,6 +472,11 @@ test("existing providers are unchanged", () => {
   const o = createProvider({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "gpt-x", DRIFTNET_LLM_BASE_URL: "http://127.0.0.1:11434/v1" });
   assert.ok(o instanceof OpenAICompatibleProvider);
   assert.equal(o.label, "openai:gpt-x @ 127.0.0.1:11434");
+  // Only OpenAI itself goes unnamed: another server says who it is, wherever its address mentions OpenAI.
+  const label = (baseUrl?: string) => createProvider({ DRIFTNET_LLM_PROVIDER: "openai", DRIFTNET_LLM_MODEL: "m", ...(baseUrl ? { DRIFTNET_LLM_BASE_URL: baseUrl } : {}) })?.label;
+  for (const url of [undefined, "https://api.openai.com/v1", "https://API.OPENAI.COM/v1/"]) assert.equal(label(url), "openai:m");
+  assert.equal(label("http://127.0.0.1:4000/api.openai.com/v1"), "openai:m @ 127.0.0.1:4000");
+  assert.equal(label("https://api.openai.com.evil.test/v1"), "openai:m @ api.openai.com.evil.test");
   assert.equal(createProvider({}), undefined);
   assert.equal(createProvider({ DRIFTNET_LLM_PROVIDER: "off" }), undefined);
   assert.throws(() => createProvider({ DRIFTNET_LLM_PROVIDER: "openai" }), /DRIFTNET_LLM_MODEL is required/);

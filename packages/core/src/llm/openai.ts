@@ -26,7 +26,8 @@ export class OpenAICompatibleProvider implements LlmProvider {
   private readonly fetch: EndpointFetch;
 
   constructor(private readonly opts: OpenAICompatibleOptions) {
-    this.label = `openai:${opts.model}${opts.baseUrl.includes("api.openai.com") ? "" : ` @ ${new URL(opts.baseUrl).host}`}`;
+    const { host } = new URL(opts.baseUrl);
+    this.label = `openai:${opts.model}${host === "api.openai.com" ? "" : ` @ ${host}`}`;
     this.fetch = opts.fetch ?? endpointFetch(opts.baseUrl);
   }
 
