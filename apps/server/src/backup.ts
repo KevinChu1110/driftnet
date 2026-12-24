@@ -574,6 +574,30 @@ export function pruneRestoreLeftovers(dbPath: string, keep = 2): void {
 }
 
 /**
+ * New cards go on counting from the highest id of the replaced database: a link signed for a card that was saved after
+ * the backup must not open the next new one. The counter is no reason to refuse a restore: an unreadable file is left.
+ */
+function keepCounting(replaced: string, restored: string): void {
+  try {
+    const old = new DatabaseSync(replaced, { readOnly: true });
+    let last: number;
+    try {
+      last = (old.prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM items), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'last_item_id'), 0)) AS n").get() as { n: number }).n;
+    } finally {
+      old.close();
+    }
+    const db = new DatabaseSync(restored);
+    try {
+      db.prepare("INSERT INTO state (key, value) VALUES ('last_item_id', ?) ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))").run(String(last));
+    } finally {
+      db.close();
+    }
+  } catch {
+    /* counted from the restored cards, as before */
+  }
+}
+
+/**
  * Call before the store opens. If a staged restore exists and still validates, keep the
  * current database as `<db>.before-restore-<timestamp>` and move the staged one into place.
  * Whatever goes wrong (an invalid file, a full disk, a permission error) the staged file is set
@@ -608,6 +632,7 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
         // The live file can't be read as a database: keep its bytes as they are (with their WAL) instead.
         for (const sfx of ["", "-wal", "-shm"]) if (existsSync(dbPath + sfx)) copyFileSync(dbPath + sfx, before + sfx);
       }
+      keepCounting(before, pending);
       for (const sfx of ["-wal", "-shm", ""]) if (existsSync(dbPath + sfx)) unlinkSync(dbPath + sfx);
     }
     renameSync(pending, dbPath);

@@ -306,6 +306,27 @@ test("restore: a valid backup is staged, nothing live changes, the settings are 
   assert.equal(createDriftnet({ ...b.env, DRIFTNET_HOME: b.home }).store.stats().items, 3);
 });
 
+test("restore: a card saved after the backup keeps its id to itself, also when it was deleted; a damaged old database does not stop the restore", async () => {
+  const b = await boot();
+  const g = await genuine(b); // cards 1 to 3
+  const save = (dn: typeof b.dn, n: number) => dn.store.upsert({ url: `https://backup.test/${n}`, aliases: [], title: `item ${n}`, judgement, summary: null, flags: [], source: "s" }).id;
+  assert.deepEqual([save(b.dn, 4), save(b.dn, 5)], [4, 5]);
+  b.dn.store.setTrashed(5, true);
+  b.dn.store.purgeItem(5);
+  writeFileSync(pendingPath(b.db), g.db);
+  assert.ok((await applyPendingRestore(b.db, () => {}))?.before);
+  const restored = createDriftnet({ ...b.env, DRIFTNET_HOME: b.home });
+  assert.equal(restored.store.stats().items, 3);
+  assert.equal(save(restored, 6), 6);
+
+  const home = mkdtempSync(join(tmpdir(), "driftnet-damaged-"));
+  const db = join(home, "driftnet.db");
+  writeFileSync(db, "not a database any more");
+  writeFileSync(pendingPath(db), g.db);
+  assert.ok((await applyPendingRestore(db, () => {}))?.before);
+  assert.equal(save(createDriftnet({ ...b.env, DRIFTNET_HOME: home }), 7), 4);
+});
+
 test("pending swap at start: nothing staged is a no-op; a staged file that no longer validates is set aside, the live database stays", async () => {
   const b = await boot();
   assert.equal(await applyPendingRestore(b.db, () => {}), null);
