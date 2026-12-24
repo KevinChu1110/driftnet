@@ -569,7 +569,10 @@ test("cli backup with a server up: sends the password, and --secrets needs it ag
 
 test("cli backup --secrets: a wrong password is called wrong", async () => {
   // This computer is trusted, so only the second password is checked; without that trust the first one is refused.
-  for (const trust of ["on", "off"]) {
+  for (const [trust, says] of [
+    ["on", /the admin password is wrong/],
+    ["off", /the server refused the password/],
+  ] as const) {
     const home = mkdtempSync(join(tmpdir(), "driftnet-cli-wrong-"));
     const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_LOCAL_TRUST: trust };
     const srv = createApp({ dn: createDriftnet({ ...env }), env });
@@ -578,7 +581,7 @@ test("cli backup --secrets: a wrong password is called wrong", async () => {
       const out = join(home, "s.zip");
       const { ctx, err } = cliCtx(home, { DRIFTNET_URL: `http://127.0.0.1:${(srv.address() as { port: number }).port}` });
       assert.equal(await HANDLERS.backup!(ctx, ["-o", out, "--secrets", "--token", "wrong"]), 1);
-      assert.match(err.join("\n"), /the admin password is wrong|the server refused the password/);
+      assert.match(err.join("\n"), says);
       assert.ok(!existsSync(out));
     } finally {
       srv.close();

@@ -550,7 +550,8 @@ test("cli export --folder: an older server that would send everything is refused
 function runCli(args: string[], env: Record<string, string>) {
   const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
   const r = spawnSync(process.execPath, ["--import", "tsx", cli, ...args], {
-    env: { PATH: process.env.PATH ?? "", HOME: env.DRIFTNET_HOME!, PORT: "1", DRIFTNET_JUDGE: "off", DRIFTNET_OPEN: "0", ...env },
+    // Node 22 may add its own warning about node:sqlite to stderr.
+    env: { NODE_NO_WARNINGS: "1", PATH: process.env.PATH ?? "", HOME: env.DRIFTNET_HOME!, PORT: "1", DRIFTNET_JUDGE: "off", DRIFTNET_OPEN: "0", ...env },
     input: "",
     encoding: "utf8",
     timeout: 60_000, // only ends a server that should not have started
