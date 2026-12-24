@@ -154,7 +154,7 @@ export class Semantic {
     }
     return embedder
       ? `semantic search: on (${embedder.label}${embedder.local ? ", local" : ""}); ${this.store.vectors.count()} items embedded, the rest in the background`
-      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : ' (no local embedding model found; see docs/how-it-works.md "Search by meaning")'}`;
+      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : " (no local embedding model found); see https://github.com/KevinChu1110/driftnet/blob/main/docs/how-it-works.md#search-by-meaning"}`;
   }
 
   /** Install an embedder (tests, plugins). Vectors of another model are dropped, then the backfill starts. */

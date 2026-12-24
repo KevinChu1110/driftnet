@@ -354,7 +354,11 @@ test("auto mode turns on only for a local Ollama that has the model; off means o
   assert.equal(await createEmbedder({}, { fetch: down }), undefined);
   assert.equal(await createEmbedder({ DRIFTNET_EMBED: "off" }, { fetch: has }), undefined);
   const sem = new Semantic(new Store(":memory:"), { fetch: down });
-  assert.match(await sem.configure({}), /^semantic search: off/);
+  // A full address: an installed driftnet has no docs folder.
+  assert.match(
+    await sem.configure({}),
+    /^semantic search: off \(no local embedding model found\); see https:\/\/github\.com\/KevinChu1110\/driftnet\/blob\/main\/docs\/how-it-works\.md#search-by-meaning$/,
+  );
   assert.equal(sem.enabled, false);
 });
 
