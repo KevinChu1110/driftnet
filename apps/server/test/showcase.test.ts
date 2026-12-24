@@ -257,7 +257,7 @@ test("CLI site export includes downvoted items like offline export while filteri
   const outDir = join(mkdtempSync(join(tmpdir(), "driftnet-site-api-")), "docs");
   const requests: string[] = [];
   const ctx: Ctx = {
-    env: { DRIFTNET_HOME: home },
+    env: { DRIFTNET_HOME: home, DRIFTNET_URL: "http://driftnet.test" },
     out: () => {},
     err: () => {},
     writeBytes: () => {},

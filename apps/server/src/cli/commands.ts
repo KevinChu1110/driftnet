@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { driftnetHome, videoTools, type Locale } from "@driftnet/core";
 import { parseArgs, UsageError, type ArgSpec } from "./args.ts";
-import { call, HttpError, ok, resolveConnection, ServerDown, TimedOut, type Connection, type Reply } from "./client.ts";
+import { call, ensureDriftnet, fileOf, HttpError, ok, OtherProgram, resolveConnection, ServerDown, TimedOut, type Connection, type Reply } from "./client.ts";
 import { completionScript } from "./completion.ts";
 import { init } from "./init.ts";
 import { backupCmd, restoreCmd } from "./backup.ts";
@@ -71,6 +71,9 @@ interface PubItem {
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const nameOf = (i: PubItem) => clean(i.summary?.name || i.title || i.url);
 
+/** Is it a list of cards, and not some other program's data? */
+const areItems = (v: unknown): boolean => Array.isArray(v) && v.every((i: PubItem | null | undefined) => typeof i?.id === "number" && typeof i.worth === "string");
+
 export function formatItem(i: PubItem): string {
   const line = clean(i.summary?.oneLiner ?? "");
   return `#${i.id}  ${i.worth.padEnd(8)}  ${nameOf(i)}${line ? ` — ${line}` : ""}  ${i.url}`;
@@ -116,6 +119,7 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
     if (positional.length !== 1) throw new UsageError('usage: driftnet add <url> [--note "…"]');
     const c = conn(ctx, flags);
     const note = typeof flags.note === "string" ? flags.note : undefined;
+    await ensureDriftnet(c, ctx.fetch); // outside the try: a timeout here means the link was never sent
     let r: Reply;
     try {
       r = await call(c, ctx.fetch, "POST", "/api/ingest", { json: { url: positional[0], ...(note ? { note } : {}) }, timeoutMs: ADD_TIMEOUT_MS });
@@ -124,7 +128,7 @@ export async function add(ctx: Ctx, argv: string[]): Promise<number> {
       ctx.err(`driftnet: the server at ${c.url} is still working on that link (a slow model?). It will appear in your catalogue when it is done.`);
       return 1;
     }
-    const results = ok<{ item: PubItem; cached?: boolean }[]>(r);
+    const results = ok<{ item: PubItem; cached?: boolean }[]>(r, (v) => Array.isArray(v) && areItems(v.map((x) => x?.item)));
     if (!results.length) {
       ctx.err("driftnet: no link found in that argument");
       return 1;
@@ -154,7 +158,7 @@ async function listItems(ctx: Ctx, c: Connection, o: ListOpts): Promise<{ items:
   if (o.view) qs.set("view", o.view);
   qs.set("limit", String(o.limit));
   try {
-    return { items: ok<PubItem[]>(await call(c, ctx.fetch, "GET", `/api/items?${qs}`, { timeoutMs: 30_000 })), direct: false };
+    return { items: ok<PubItem[]>(await call(c, ctx.fetch, "GET", `/api/items?${qs}`, { timeoutMs: 30_000 }), areItems), direct: false };
   } catch (e) {
     if (!(e instanceof ServerDown)) throw e;
     ctx.err(e.note);
@@ -196,6 +200,9 @@ export async function open(ctx: Ctx, argv: string[]): Promise<number> {
     const { positional, flags } = parseArgs(argv);
     if (positional.length > 1 || (positional[0] && !/^#?\d+$/.test(positional[0]))) throw new UsageError("usage: driftnet open [id]");
     const c = conn(ctx, flags);
+    await ensureDriftnet(c, ctx.fetch).catch((e) => {
+      if (e instanceof OtherProgram) throw e;
+    });
     const target = positional[0] ? `${c.url}/#item-${positional[0].replace("#", "")}` : `${c.url}/`;
     ctx.open(target);
     ctx.out(target);
@@ -207,7 +214,7 @@ async function allItemsJson(ctx: Ctx, c: Connection, includeDownvoted = false): 
   const all: PubItem[] = [];
   for (;;) {
     const r = await call(c, ctx.fetch, "GET", `/api/items?limit=200&offset=${all.length}${includeDownvoted ? "&all=1" : ""}`, { timeoutMs: 60_000 });
-    const page = ok<PubItem[]>(r);
+    const page = ok<PubItem[]>(r, areItems);
     all.push(...page);
     const total = Number(r.headers.get("x-total-count") ?? page.length);
     if (!page.length || all.length >= total) return all;
@@ -231,8 +238,7 @@ export async function exportCmd(ctx: Ctx, argv: string[]): Promise<number> {
       if (format === "json") bytes = new TextEncoder().encode(JSON.stringify(await allItemsJson(ctx, c), null, 2) + "\n");
       else {
         const r = await call(c, ctx.fetch, "GET", `/api/export?format=${format}`, { timeoutMs: 120_000 });
-        if (r.status !== 200) ok(r);
-        bytes = r.bytes;
+        bytes = fileOf(r, format === "vault" ? "application/zip" : "text/markdown");
       }
     } catch (e) {
       if (!(e instanceof ServerDown)) throw e;
@@ -254,9 +260,9 @@ async function exportSite(ctx: Ctx, c: Connection, outDir: string, opts: { folde
   try {
     const [items, folders, ui] = await Promise.all([
       allItemsJson(ctx, c, true) as Promise<Parameters<typeof toShowcaseFromApi>[0]>,
-      call(c, ctx.fetch, "GET", "/api/folders", { timeoutMs: 30_000 }).then((r) => ok<Parameters<typeof toShowcaseFromApi>[1]>(r)),
+      call(c, ctx.fetch, "GET", "/api/folders", { timeoutMs: 30_000 }).then((r) => ok<Parameters<typeof toShowcaseFromApi>[1]>(r, Array.isArray)),
       call(c, ctx.fetch, "GET", "/api/ui", { timeoutMs: 30_000 })
-        .then((r) => ok<{ locale?: Locale }>(r))
+        .then((r) => ok<{ locale?: Locale }>(r, (ui) => !!ui))
         .catch(() => ({ locale: undefined })),
     ]);
     built = toShowcaseFromApi(items, folders, { ...opts, locale: ui.locale ?? resolveLocale(c.env) });
@@ -330,7 +336,7 @@ export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
       }
     const c = conn(ctx, flags);
     const folders = flags["keep-folders"] ? "keep" : "none";
-    const preview = ok<Counts>(await call(c, ctx.fetch, "POST", "/api/import", { json: { ...src, folders, dryRun: true } }));
+    const preview = ok<Counts>(await call(c, ctx.fetch, "POST", "/api/import", { json: { ...src, folders, dryRun: true } }), (p) => typeof p?.total === "number");
     // total is what will be imported: duplicates and skipped links are already left out of it.
     ctx.out(`${preview.total + preview.duplicates + preview.skipped} links found: ${preview.total} new, ${preview.duplicates} already saved, ${preview.skipped} skipped.`);
     if (preview.total <= 0) {
@@ -352,10 +358,10 @@ export async function importCmd(ctx: Ctx, argv: string[]): Promise<number> {
       ctx.err("driftnet: an import is already running; wait for it to finish.");
       return 1;
     }
-    const { job } = ok<{ job: string }>(started, [200, 202]);
+    const { job } = ok<{ job: string }>(started, (s) => typeof s?.job === "string", [200, 202]);
     let last = "";
     for (;;) {
-      const s = ok<JobState>(await call(c, ctx.fetch, "GET", `/api/import/${encodeURIComponent(job)}`, { timeoutMs: 30_000 }));
+      const s = ok<JobState>(await call(c, ctx.fetch, "GET", `/api/import/${encodeURIComponent(job)}`, { timeoutMs: 30_000 }), (j) => typeof j?.state === "string");
       const line = `${s.done}/${s.total} done: ${s.added} added, ${s.already} already saved, ${s.failed} failed`;
       if (s.state === "running") {
         if (line !== last) ctx.out(line);
@@ -394,13 +400,14 @@ export async function status(ctx: Ctx, argv: string[]): Promise<number> {
     const where = `settings: ${c.envFile ?? `none (${join(home, ".env")} not created yet)`}\ndata: ${c.env.DRIFTNET_DB ?? join(home, "driftnet.db")}${video ? `\n${video}` : ""}`;
     try {
       const r = await call(c, ctx.fetch, "GET", "/api/stats", { timeoutMs: 5000 });
-      const s = ok<{ items: number; update?: { latest: string; current: string } }>(r);
+      const s = ok<{ items: number; update?: { latest: string; current: string } }>(r, (v) => typeof v?.items === "number");
       const update = s.update ? `\nupdate: driftnet ${s.update.latest} is out (you have ${s.update.current}): https://github.com/KevinChu1110/driftnet/releases/tag/v${s.update.latest}` : "";
       ctx.out(`running at ${c.url}\nitems: ${s.items}${update}\n${where}`);
       return 0;
     } catch (e) {
       if (!(e instanceof ServerDown)) throw e;
-      ctx.out(e instanceof TimedOut ? `${e.message}\n${where}` : `not running at ${c.url} (start it with \`npx driftnet\`)\n${where}`);
+      const state = e instanceof TimedOut ? e.message : e instanceof OtherProgram ? `not running: ${e.message}` : `not running at ${c.url} (start it with \`npx driftnet\`)`;
+      ctx.out(`${state}\n${where}`);
       return 1;
     }
   });

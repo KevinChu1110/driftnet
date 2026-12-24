@@ -4,7 +4,7 @@ import { driftnetHome } from "@driftnet/core";
 import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
 import { currentVersion } from "../update.ts";
 import { parseArgs, UsageError } from "./args.ts";
-import { call, errorOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
+import { call, fileOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
 import type { Ctx } from "./commands.ts";
 
 /** The database file the way the CLI finds it (no folder is created, unlike the server's own lookup). */
@@ -44,12 +44,9 @@ export async function backupCmd(ctx: Ctx, argv: string[]): Promise<number> {
       return 1;
     }
   }
-  if (reply.status !== 200) {
-    ctx.err(`driftnet: ${errorOf(reply)}`);
-    return 1;
-  }
-  writeFileSync(out, reply.bytes, { mode: 0o600 });
-  ctx.out(`wrote ${out} (${reply.bytes.length} bytes, ${secrets ? "WITH passwords and keys" : "passwords and keys removed"})`);
+  const bytes = fileOf(reply, "application/zip");
+  writeFileSync(out, bytes, { mode: 0o600 });
+  ctx.out(`wrote ${out} (${bytes.length} bytes, ${secrets ? "WITH passwords and keys" : "passwords and keys removed"})`);
   return 0;
 }
 

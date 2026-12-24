@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDriftnet, registerExtractor } from "@driftnet/core";
+import { createApp } from "../src/app.ts";
 import { parseArgs, UsageError } from "../src/cli/args.ts";
 import { resolveConnection } from "../src/cli/client.ts";
 import { COMMANDS, completionScript } from "../src/cli/completion.ts";
@@ -192,6 +193,131 @@ test("cli: a server that is slow to answer is not reported as missing", async (t
   }
 });
 
+const judgement = { isAiTool: 0, category: "other", kind: "other" as const, worth: "normal" as const, engine: "t", confidence: 1 };
+const card = (n: number) => ({ url: `https://x.test/${n}`, aliases: [], title: `Card ${n}`, judgement, summary: null, flags: [], source: "x.test" });
+const HTML = "<!doctype html><title>Other app</title>hello";
+
+test("cli: another program on the default port gets no password, and its answers are never taken for driftnet's", async () => {
+  // One answers every path with its page (a dev server does), one doesn't know any path.
+  for (const status of [200, 404]) {
+    const other = await mock(() => [status, HTML, { "content-type": "text/html" }]);
+    const port = new URL(other.url).port;
+    const home = tmp();
+    const env = { DRIFTNET_HOME: home, PORT: port, DRIFTNET_TOKEN: "correct-horse-1", DRIFTNET_JUDGE: "off" };
+    createDriftnet({ ...env }).store.upsert(card(1));
+    const run = async (cmd: string, argv: string[], ctxOver: Partial<Ctx> = {}) => {
+      const c = makeCtx(env, ctxOver);
+      const code = await HANDLERS[cmd]!(c.ctx, argv);
+      return { code, out: c.out.join("\n"), err: c.err.join("\n"), bytes: c.bytes.map((b) => new TextDecoder().decode(b)).join(""), opened: c.opened };
+    };
+    const direct = `(port ${port} is used by another program; read the database directly)`;
+    try {
+      // What can read the database does, and says why.
+      const s = await run("search", ["card"]);
+      assert.deepEqual([s.code, s.err], [0, direct]);
+      assert.match(s.out, /https:\/\/x\.test\/1/);
+      for (const format of ["json", "md"]) {
+        const e = await run("export", ["--format", format]);
+        assert.deepEqual([e.code, e.err], [0, direct]);
+        assert.match(e.bytes, /https:\/\/x\.test\/1/);
+      }
+      const site = join(tmp(), "site");
+      assert.equal((await run("export", ["--format", "site", "-o", site])).code, 0);
+      assert.match(readFileSync(join(site, "data.json"), "utf8"), /https:\/\/x\.test\/1/);
+      const zip = join(tmp(), "b.zip");
+      for (const secrets of [[], ["--secrets"]]) {
+        const b = await run("backup", ["-o", zip, ...secrets]);
+        assert.deepEqual([b.code, b.err], [0, direct]);
+        assert.equal(readFileSync(zip).subarray(0, 2).toString(), "PK");
+      }
+      // The rest stops with one sentence.
+      const file = join(tmp(), "bm.html");
+      writeFileSync(file, "<a href='https://a.test'>a</a>");
+      const taken = `port ${port} is used by a program that is not driftnet; set PORT to driftnet's own port, or give its address with --url.`;
+      for (const [cmd, argv] of [
+        ["add", ["https://g.test"]],
+        ["import", [file, "--yes"]],
+        ["open", []],
+      ] as [string, string[]][]) {
+        const x = await run(cmd, argv);
+        assert.deepEqual([x.code, x.err, x.opened], [1, `driftnet: ${taken}`, []], cmd);
+      }
+      const st = await run("status", []);
+      assert.equal(st.code, 1);
+      assert.match(st.out, /^not running: port \d+ is used by a program that is not driftnet.*\nsettings: .*\ndata: /);
+      // Restoring has nothing to do with that program.
+      const back = await run("restore", [zip]);
+      assert.equal(back.code, 0, back.err);
+      assert.match(back.out, /restored 1 items/);
+      for (const q of other.seen) {
+        assert.equal(q.url, "/manifest.webmanifest");
+        assert.deepEqual([q.headers.authorization, q.headers["x-driftnet-confirm"]], [undefined, undefined]);
+      }
+    } finally {
+      other.close();
+    }
+  }
+});
+
+test("cli: driftnet on the default port is recognised, also when nothing can be read without the password", async () => {
+  const home = tmp();
+  const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_ACCESS: "private", DRIFTNET_LOCAL_TRUST: "off", DRIFTNET_TOKEN: "correct-horse-1" };
+  const dn = createDriftnet({ ...env });
+  dn.store.upsert(card(1));
+  const server = createApp({ dn, env });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const PORT = String((server.address() as { port: number }).port);
+  try {
+    assert.equal((await fetch(`http://127.0.0.1:${PORT}/api/ui`)).status, 401);
+    const st = makeCtx({ ...env, PORT });
+    assert.equal(await HANDLERS.status!(st.ctx, []), 0, st.err.join());
+    assert.match(st.out[0]!, /^running at .*\nitems: 1\n/);
+    const s = makeCtx({ ...env, PORT });
+    assert.equal(await HANDLERS.search!(s.ctx, ["card"]), 0);
+    assert.deepEqual([s.out.length, s.err], [1, []], "answered by the server");
+    const r = makeCtx({ ...env, PORT });
+    assert.equal(await HANDLERS.restore!(r.ctx, [join(home, "b.zip")]), 1);
+    assert.match(r.err[0]!, /a server is running/);
+  } finally {
+    server.close();
+  }
+});
+
+test("cli: an address the user gave that isn't driftnet's ends in one sentence, and nothing is written", async () => {
+  const file = join(tmp(), "bm.html");
+  writeFileSync(file, "<a href='https://a.test'>a</a>");
+  for (const [body, type] of [
+    [HTML, "text/html"],
+    ['{"status":"fine"}', "application/json"],
+    ["[1]", "application/json"],
+  ] as const) {
+    const other = await mock(() => [200, body, { "content-type": type }]);
+    const zip = join(tmp(), "b.zip");
+    const md = join(tmp(), "x.md");
+    try {
+      for (const [cmd, ...argv] of [
+        ["status"],
+        ["search", "foo"],
+        ["add", "https://g.test"],
+        ["import", file, "--yes"],
+        ["export", "--format", "json"],
+        ["export", "-o", md],
+        ["export", "--format", "vault", "-o", zip],
+        ["export", "--format", "site", "-o", join(tmp(), "site")],
+        ["backup", "-o", zip],
+      ] as [string, ...string[]][]) {
+        const { ctx, out, err, bytes } = makeCtx({ DRIFTNET_URL: other.url, DRIFTNET_TOKEN: "correct-horse-1" });
+        assert.equal(await HANDLERS[cmd]!(ctx, argv), 1, cmd);
+        assert.deepEqual([out, bytes], [[], []], cmd);
+        assert.deepEqual(err, [`driftnet: ${other.url} answered, but not the way driftnet does; check the address (--url or DRIFTNET_URL).`], cmd);
+      }
+      assert.ok(!existsSync(zip) && !existsSync(md));
+    } finally {
+      other.close();
+    }
+  }
+});
+
 test("cli import: preview, --yes, progress, done; refusal without --yes; 409", async () => {
   const file = join(tmp(), "bookmarks.html");
   writeFileSync(file, "<a href='https://a.test'>a</a>");
@@ -242,7 +368,7 @@ test("cli import: preview, --yes, progress, done; refusal without --yes; 409", a
 });
 
 test("cli export: server formats, -o file, vault needs -o", async () => {
-  const m = await mock((r) => (r.url.startsWith("/api/export") ? [200, "# md body"] : [200, [item(1, "A")], { "X-Total-Count": "1" }]));
+  const m = await mock((r) => (r.url.startsWith("/api/export") ? [200, "# md body", { "content-type": "text/markdown; charset=utf-8" }] : [200, [item(1, "A")], { "X-Total-Count": "1" }]));
   try {
     const a = makeCtx({ DRIFTNET_URL: m.url });
     assert.equal(await HANDLERS.export!(a.ctx, []), 0);

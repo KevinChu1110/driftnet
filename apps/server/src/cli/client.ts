@@ -6,6 +6,10 @@ import { driftnetHome } from "@driftnet/core";
 export interface Connection {
   url: string;
   token?: string;
+  /** The port, when nobody named an address and it is the default one: any program may be listening there. */
+  port?: string;
+  /** The answer to "is that driftnet?", asked once (see ensureDriftnet). */
+  checked?: Promise<void>;
   /** Where settings come from (for `status`), if the file exists. */
   envFile?: string;
   /** The environment with ~/.driftnet/.env merged under it (shell wins). */
@@ -31,9 +35,11 @@ export function mergedEnv(env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; env
 export function resolveConnection(flags: Record<string, string | boolean>, rawEnv: NodeJS.ProcessEnv): Connection {
   const { env, envFile } = mergedEnv(rawEnv);
   const flag = (n: string) => (typeof flags[n] === "string" ? (flags[n] as string) : undefined);
-  const url = (flag("url") || env.DRIFTNET_URL || `http://127.0.0.1:${env.PORT || 8787}`).replace(/\/+$/, "");
+  const named = flag("url") || env.DRIFTNET_URL;
+  const port = env.PORT || "8787";
+  const url = (named || `http://127.0.0.1:${port}`).replace(/\/+$/, "");
   const token = flag("token") || env.DRIFTNET_TOKEN || undefined;
-  return { url, ...(token ? { token } : {}), ...(envFile ? { envFile } : {}), env };
+  return { url, ...(named ? {} : { port }), ...(token ? { token } : {}), ...(envFile ? { envFile } : {}), env };
 }
 
 /** No server answered (refused, DNS): the signal to fall back or say how to start one. */
@@ -51,6 +57,14 @@ export class ServerDown extends Error {
 export class TimedOut extends ServerDown {
   protected override readonly why = "the server did not answer in time";
 }
+/** Something listens on the default port, but it isn't driftnet. */
+export class OtherProgram extends ServerDown {
+  protected override readonly why: string;
+  constructor(port: string) {
+    super(`port ${port} is used by a program that is not driftnet; set PORT to driftnet's own port, or give its address with --url.`);
+    this.why = `port ${port} is used by another program`;
+  }
+}
 /** The server answered with an error status. */
 export class HttpError extends Error {
   constructor(
@@ -62,6 +76,8 @@ export class HttpError extends Error {
 }
 
 export interface Reply {
+  /** The address that answered. */
+  from: string;
   status: number;
   headers: Headers;
   text: string;
@@ -69,45 +85,83 @@ export interface Reply {
 }
 
 /** What a failed fetch means. Node's fetch has limits of its own (300 s without an answer) and reports them as a cause. */
-function noAnswer(err: unknown, url: string): ServerDown {
-  const { name, cause } = err as { name?: string; cause?: { code?: string } };
-  const slow = name === "TimeoutError" || cause?.code === "UND_ERR_HEADERS_TIMEOUT" || cause?.code === "UND_ERR_BODY_TIMEOUT";
-  return slow ? new TimedOut(`the server at ${url} did not answer in time; it may be busy, try again in a moment.`) : new ServerDown();
+function noAnswer(err: unknown, conn: Connection): ServerDown {
+  const { name, cause } = err as { name?: string; cause?: { code?: string; name?: string } };
+  if (name === "TimeoutError" || cause?.code === "UND_ERR_HEADERS_TIMEOUT" || cause?.code === "UND_ERR_BODY_TIMEOUT")
+    return new TimedOut(`the server at ${conn.url} did not answer in time; it may be busy, try again in a moment.`);
+  // An answer that isn't even HTTP.
+  if (conn.port && cause?.name === "HTTPParserError") return new OtherProgram(conn.port);
+  return new ServerDown();
+}
+
+async function request(conn: Connection, fetchFn: typeof fetch, path: string, init: RequestInit): Promise<Reply> {
+  try {
+    const res = await fetchFn(conn.url + path, init);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { from: conn.url, status: res.status, headers: res.headers, bytes, text: new TextDecoder().decode(bytes) };
+  } catch (err) {
+    throw noAnswer(err, conn);
+  }
+}
+
+/**
+ * On the default address, make sure it is driftnet that answers before anything is sent to it: the real
+ * requests carry the password. The web app manifest is public in every version, also on a private catalogue.
+ * An address the user named is trusted as it is.
+ */
+export function ensureDriftnet(conn: Connection, fetchFn: typeof fetch): Promise<void> {
+  const { port } = conn;
+  if (!port) return Promise.resolve();
+  return (conn.checked ??= request(conn, fetchFn, "/manifest.webmanifest", { redirect: "manual", signal: AbortSignal.timeout(5000) }).then((r) => {
+    if (json<{ name?: unknown } | null>(r)?.name !== "driftnet") throw new OtherProgram(port);
+  }));
 }
 
 export async function call(conn: Connection, fetchFn: typeof fetch, method: string, path: string, opts: { json?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {}): Promise<Reply> {
+  await ensureDriftnet(conn, fetchFn);
+  return request(conn, fetchFn, path, {
+    method,
+    headers: {
+      "X-Driftnet-Agent": "cli",
+      ...opts.headers,
+      ...(conn.token ? { Authorization: `Bearer ${conn.token}` } : {}),
+      ...(opts.json !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    ...(opts.json !== undefined ? { body: JSON.stringify(opts.json) } : {}),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+  });
+}
+
+/** The body as JSON, or undefined when it isn't. */
+function json<T>(r: Reply): T | undefined {
   try {
-    const res = await fetchFn(conn.url + path, {
-      method,
-      headers: {
-        "X-Driftnet-Agent": "cli",
-        ...opts.headers,
-        ...(conn.token ? { Authorization: `Bearer ${conn.token}` } : {}),
-        ...(opts.json !== undefined ? { "content-type": "application/json" } : {}),
-      },
-      ...(opts.json !== undefined ? { body: JSON.stringify(opts.json) } : {}),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
-    });
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    return { status: res.status, headers: res.headers, bytes, text: new TextDecoder().decode(bytes) };
-  } catch (err) {
-    throw noAnswer(err, conn.url);
+    return JSON.parse(r.text) as T;
+  } catch {
+    return undefined;
   }
 }
 
+/** The address answers, but with something driftnet never sends (a web page, another program's data). */
+const notDriftnet = (r: Reply) => new HttpError(r.status, `${r.from} answered, but not the way driftnet does; check the address (--url or DRIFTNET_URL).`);
+
 export function errorOf(r: Reply): string {
-  try {
-    const e = (JSON.parse(r.text) as { error?: unknown }).error;
-    if (typeof e === "string" && e) return e;
-  } catch {
-    /* not JSON */
-  }
+  const e = json<{ error?: unknown } | null>(r)?.error;
+  if (typeof e === "string" && e) return e;
   if (r.status === 401 || r.status === 403) return "the server refused the password (set DRIFTNET_TOKEN or pass --token)";
   return `server answered ${r.status}`;
 }
 
-/** The body as JSON, or an HttpError carrying the server's own message. */
-export function ok<T>(r: Reply, accept: number[] = [200]): T {
+/** The body as JSON, or an HttpError carrying the server's own message. `is` says what driftnet's answer looks like. */
+export function ok<T>(r: Reply, is: (v: T) => boolean, accept: number[] = [200]): T {
   if (!accept.includes(r.status)) throw new HttpError(r.status, errorOf(r));
-  return JSON.parse(r.text) as T;
+  const v = json<T>(r);
+  if (v === undefined || !is(v)) throw notDriftnet(r);
+  return v;
+}
+
+/** The body of a file driftnet sends, only if it is that kind of file. */
+export function fileOf(r: Reply, type: string): Uint8Array {
+  if (r.status !== 200) throw new HttpError(r.status, errorOf(r));
+  if (!(r.headers.get("content-type") ?? "").startsWith(type)) throw notDriftnet(r);
+  return r.bytes;
 }
