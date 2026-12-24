@@ -285,6 +285,47 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   await ro.close();
 });
 
+test("driftnet_update_item changes everything it was given or, when one field is refused, nothing", async () => {
+  const client = await connect();
+  const update = (args: Record<string, unknown>) => client.callTool({ name: "driftnet_update_item", arguments: args });
+  const card = dn.store.upsert({ url: "https://mcp.test/whole", aliases: [], title: "w", judgement, summary: null, flags: [], source: "whole" });
+  dn.store.setNote(card.id, "the reader's long note");
+  dn.store.setTrashed(card.id, true);
+  await new Promise((r) => setImmediate(r));
+  const hooks: string[] = [];
+  const { onTrash, onIndexed } = dn.store;
+  dn.store.onTrash = (id, trashed) => hooks.push(`${id} ${trashed ? "trashed" : "restored"}`);
+  dn.store.onIndexed = (id) => hooks.push(`${id} indexed`);
+  try {
+    const before = [dn.store.get(card.id), dn.store.history(card.id)];
+    // Each of these would work on its own; the tags are refused, by the missing summary or by their own rules.
+    for (const tags of [["pdf"], ["x".repeat(41)]]) {
+      const r = await update({ id: card.id, trashed: false, favorite: true, note: "short", vote: "up", tags });
+      assert.equal(r.isError, true);
+      assert.match(text(r), /^Nothing changed: (no summary yet|each tag must be 1-40 characters)\.$/);
+    }
+    // Refused by the database after the first changes were written.
+    (dn.store as { vote: unknown }).vote = () => {
+      throw new Error("disk full");
+    };
+    assert.equal((await update({ id: card.id, trashed: false, favorite: true, vote: "up" })).isError, true);
+    delete (dn.store as { vote?: unknown }).vote;
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual([dn.store.get(card.id), dn.store.history(card.id)], before);
+    assert.equal(dn.store.reputation("whole").up, 0);
+    assert.equal(hooks.join(), "", "a change that was taken back is not announced");
+
+    const ok = await update({ id: card.id, trashed: false, favorite: true, note: "short", vote: "up" });
+    assert.deepEqual(ok.structuredContent, { id: card.id, changed: ["restored", "starred", "note saved", "voted up"] });
+    await new Promise((r) => setImmediate(r));
+    assert.ok(hooks.includes(`${card.id} restored`));
+    assert.match(text(await update({ id: 9999, note: "x" })), /no item 9999/);
+  } finally {
+    Object.assign(dn.store, { onTrash, onIndexed });
+  }
+  await client.close();
+});
+
 test("batch deletion requires confirmation and deletes only an entire valid batch", async () => {
   const client = await connect();
   const make = (name: string) =>

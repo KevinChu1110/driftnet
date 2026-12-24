@@ -311,7 +311,7 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       description:
         "Change how the reader keeps one item: star it, write its note, set its tags, vote on it, or move it to or from the trash. " +
         "To file it into a folder use driftnet_move_items; to change its summary use driftnet_refresh_item. " +
-        'Pass only the fields to change, at least one. They are applied together, and changed lists what was done, e.g. ["starred", "note saved"]. ' +
+        'Pass only the fields to change, at least one. They are applied together or, when one is refused, not at all; changed lists what was done, e.g. ["starred", "note saved"]. ' +
         "Side effects: nothing is deleted and nothing is fetched. Each change is written to the item's version history under this agent's name, and the reader can put an earlier version back on the web page. " +
         "Trashing or restoring also fires the reader's item.trashed or item.restored webhook when one is set. " +
         "note replaces the whole note ('' clears it), so read the current one with driftnet_get_item before adding to it. " +
@@ -333,38 +333,41 @@ export function createMcpServer(dn: Driftnet, agentName = "agent", opts: { readO
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ id, favorite, note, tags, vote, vote_reason, trashed }) => {
-      const current = dn.store.get(id);
-      if (!current) return fail(`No item ${id}.`);
       if (favorite === undefined && note === undefined && tags === undefined && vote === undefined && trashed === undefined) return fail("Pass at least one of favorite, note, tags, vote or trashed.");
       const changed: string[] = [];
-      if (trashed === false && current.trashedAt) {
-        dn.store.setTrashed(id, false, `agent:${agentName}`);
-        changed.push("restored");
-      }
-      if (favorite !== undefined) {
-        dn.store.setFavorite(id, favorite, `agent:${agentName}`);
-        changed.push(favorite ? "starred" : "unstarred");
-      }
-      if (note !== undefined) {
-        dn.store.setNote(id, note, `agent:${agentName}`);
-        changed.push(note.trim() ? "note saved" : "note cleared");
-      }
-      if (tags !== undefined) {
-        try {
-          dn.store.setTags(id, tags, `agent:${agentName}`);
-        } catch (err) {
-          if (err instanceof ItemError) return fail(err.message);
-          throw err;
-        }
-        changed.push(tags.length ? "tags saved" : "tags cleared");
-      }
-      if (vote) {
-        dn.store.vote(id, vote === "up" ? 1 : -1, `agent:${agentName}`, vote_reason);
-        changed.push(`voted ${vote}`);
-      }
-      if (trashed === true && !current.trashedAt) {
-        dn.store.setTrashed(id, true, `agent:${agentName}`);
-        changed.push("moved to the trash (restorable)");
+      try {
+        dn.store.transaction(() => {
+          const current = dn.store.get(id);
+          if (!current) throw new ItemError(`no item ${id}`);
+          // Tags first: only they can be refused, and then nothing else has been touched yet.
+          if (tags !== undefined) {
+            dn.store.setTags(id, tags, `agent:${agentName}`);
+            changed.push(tags.length ? "tags saved" : "tags cleared");
+          }
+          if (trashed === false && current.trashedAt) {
+            dn.store.setTrashed(id, false, `agent:${agentName}`);
+            changed.push("restored");
+          }
+          if (favorite !== undefined) {
+            dn.store.setFavorite(id, favorite, `agent:${agentName}`);
+            changed.push(favorite ? "starred" : "unstarred");
+          }
+          if (note !== undefined) {
+            dn.store.setNote(id, note, `agent:${agentName}`);
+            changed.push(note.trim() ? "note saved" : "note cleared");
+          }
+          if (vote) {
+            dn.store.vote(id, vote === "up" ? 1 : -1, `agent:${agentName}`, vote_reason);
+            changed.push(`voted ${vote}`);
+          }
+          if (trashed === true && !current.trashedAt) {
+            dn.store.setTrashed(id, true, `agent:${agentName}`);
+            changed.push("moved to the trash (restorable)");
+          }
+        });
+      } catch (err) {
+        if (err instanceof ItemError) return fail(`Nothing changed: ${err.message}.`);
+        throw err;
       }
       return { ...done(changed.length ? `Item ${id}: ${changed.join(", ")}.` : `Item ${id}: nothing to change.`), structuredContent: { id, changed } };
     },
