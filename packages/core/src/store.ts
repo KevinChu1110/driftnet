@@ -17,6 +17,7 @@ import type { Hit } from "./vectors.ts";
 import { type ItemRow, type ListQuery, RRF_K, SEMANTIC_MAX, DEFAULT_FLOOR, clampInt, WORTH_ORDER, toItem } from "./store/types.ts";
 import { CurationStore } from "./store/curation.ts";
 
+export { DATA_RESTORED } from "./store/base.ts";
 export { FolderError, ItemError, HistoryError, HISTORY_KEEP, HISTORY_DAYS, NOTE_WITHHELD, OAUTH_ACCESS_TTL_MS, OAUTH_REFRESH_TTL_MS, hashToken, DEFAULT_FLOOR } from "./store/types.ts";
 export type { Reputation, Folder, FolderRow, HistoryEntry, ShareEvent, ReleaseWatch, ReleaseEvent, AgentToken, Note, ListQuery, RepoFacts } from "./store/types.ts";
 
@@ -198,7 +199,7 @@ export class Store extends CurationStore {
       : (query.q ?? "")
           .slice(0, 200)
           .split(/\s+/)
-          .map((t) => t.replace(/"/g, ""))
+          .map((t) => t.replace(/"/g, "").replace(/^http:\/\//i, "")) // a card's http:// address is indexed as https://
           .filter(Boolean)
           .slice(0, 8);
     // Terms of 3+ characters go to the trigram index (substring match, CJK included); shorter ones

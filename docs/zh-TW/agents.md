@@ -19,7 +19,7 @@ Claude Desktop、pi、Hermes、OpenClaw 或任何 MCP 用戶端連 `/mcp`（Stre
 （Atom 格式，最新 50 則，加 `?folder=<id>` 只看某一支）；**🔌 連接 AI** 裡有已經帶好分享碼的連結。想主動推送的話，
 設定對外 Webhook（`DRIFTNET_WEBHOOK_URL`，見[設定](settings.md)）：每收進一張新卡片、每寫好或重寫一次摘要，都會以 JSON POST 過去，有設密鑰時會附 `X-Driftnet-Signature` 簽章。
 
-在同一台電腦上，stdio 伺服器不需要密碼，讀的就是網頁上那一份清單。
+在同一台電腦上，stdio 伺服器不需要密碼，讀的就是網頁上那一份清單。如果你的清單放在自訂資料夾（`DRIFTNET_HOME`），`driftnet init` 會把它寫進設定；2.1.3 和更早的版本要自己加到伺服器的 `env`。
 Claude Code：`claude mcp add driftnet -- npx -y driftnet mcp`。Claude Desktop 寫在 `claude_desktop_config.json`：
 
 ```json

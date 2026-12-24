@@ -26,7 +26,7 @@ fetch on the side; if a site's markup changes it falls back to the generic reade
 **Install**
 
 - **[Chrome Web Store](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)**: one click, updates itself.
-- **From the zip** (a [release build](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml), or `pnpm build:extension` → `dist/driftnet-extension-<version>.zip`): unzip it, open `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick the unzipped folder.
+- **From the zip** (the latest [test build](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml): open the newest run, **Artifacts**; needs a GitHub login; or `pnpm build:extension` → `dist/driftnet-extension-<version>.zip`): unzip it, open `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick the unzipped folder.
 - **From the source**: the same, picking `apps/chrome-extension`.
 
 An unpacked build has its own extension id. A driftnet with no password trusts only the Web Store build, so

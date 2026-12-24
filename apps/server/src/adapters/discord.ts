@@ -332,7 +332,9 @@ export function startDiscord(dn: Driftnet, token: string, report: Report = () =>
 
         switch (payload.op) {
           case 10: {
-            const interval = Number(payload.d?.heartbeat_interval) || 41_250;
+            // Discord says about 41 s. A number that makes no sense (setInterval takes one too large or below 1 as 1 ms) is not followed.
+            const asked = Number(payload.d?.heartbeat_interval);
+            const interval = asked >= 1000 && asked <= 600_000 ? asked : 41_250;
             clearHeartbeat();
             heartbeatTimer = setInterval(() => sendJson(socket, { op: 1, d: seq }), interval);
             sendJson(socket, {

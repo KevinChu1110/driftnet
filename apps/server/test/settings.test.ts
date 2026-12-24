@@ -32,6 +32,23 @@ test("saving rewrites only the changed lines, keeps comments, and round-trips tr
   assert.equal(env.DRIFTNET_LLM_MODEL, undefined);
 });
 
+test("saving leaves every other setting as it was, also one whose text looks like settings", () => {
+  const files = {
+    "a line of another value looks like the saved setting": "DRIFTNET_SUMMARY_RULES=`a\nDRIFTNET_REPLY=full\nb`\nDRIFTNET_REPLY=link\n",
+    "other quotes, and a note after them": "OTHER = 'a\nDRIFTNET_REPLY=full\nb' # DRIFTNET_REPLY=x\nexport DRIFTNET_REPLY=link\nMORE=1\n",
+    "a key driftnet doesn't use": 'MY.KEY="a\nDRIFTNET_REPLY=full"\nMORE=`b`\n',
+    "the saved setting itself is a long one, in double quotes": 'DRIFTNET_REPLY="link\nMORE=2\n"\nMORE=1\n',
+    "the saved setting has a note after its quotes": "DRIFTNET_REPLY=`link` # mine\nMORE=1\nLAST=`2`\n",
+    "a quote that never closes": "OTHER='a\nDRIFTNET_REPLY=link\nMORE=1\n",
+    "a quote in a comment": "# it's DRIFTNET_REPLY='x\nDRIFTNET_REPLY=link\nMORE=1\n",
+  };
+  for (const [name, file] of Object.entries(files)) {
+    const { home, settings } = setup(file);
+    settings.update({ DRIFTNET_REPLY: "off" });
+    assert.deepEqual({ ...parseEnv(readFileSync(join(home, ".env"), "utf8")) }, { ...parseEnv(file), DRIFTNET_REPLY: "off" }, name);
+  }
+});
+
 test("secrets are never shown, and an empty secret keeps the old one", () => {
   const { env, settings } = setup("DRIFTNET_LLM_API_KEY=sk-secret\n");
   const key = settings.view().settings.find((s) => s.key === "DRIFTNET_LLM_API_KEY")!;

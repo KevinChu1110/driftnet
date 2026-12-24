@@ -1,5 +1,5 @@
 import type { Digest, Kind, MediaRef } from "../types.ts";
-import { decodeEntities, fetchText, metaTags, withoutCounts } from "./http.ts";
+import { decodeEntities, type FetchResult, fetchText, metaTags, withoutCounts } from "./http.ts";
 import { mediaKindOf, normalizeMedia } from "../media.ts";
 import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../digest.ts";
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
@@ -36,6 +36,10 @@ export async function extractWeb(url: string): Promise<Digest | null> {
   // Sites that serve Markdown to agents (Cloudflare "Markdown for Agents" and friends) answer with it; the rest ignore the preference.
   const page = await fetchText(url, { headers: { accept: "text/markdown, text/html;q=0.9, */*;q=0.1" } });
   if (page.status >= 400) return null;
+  return { ...digestOf(url, page), httpOnly: page.url.startsWith("http://") };
+}
+
+function digestOf(url: string, page: FetchResult): Digest {
   // Redirected to a login wall: the page tells us nothing, and its URL is not
   // the item's URL. Keep the shared one so a browser capture can fill it in.
   if (isLoginWall(page.url)) {
@@ -43,7 +47,7 @@ export async function extractWeb(url: string): Promise<Digest | null> {
   }
   if (!page.body) {
     // Not a web page: a PDF, a video file, an image. Name it after the file.
-    const file = decodeURIComponent(new URL(page.url).pathname.split("/").filter(Boolean).pop() ?? "") || hostOf(url);
+    const file = decoded(new URL(page.url).pathname.split("/").filter(Boolean).pop() ?? "") || hostOf(url);
     const kind: Kind = page.contentType.startsWith("video/") ? "video" : page.contentType === "application/pdf" ? "article" : "other";
     return { url: canonicalize(page.url) ?? url, kind, title: file, text: "", outlinks: [], meta: { site: hostOf(url), type: page.contentType } };
   }
@@ -199,22 +203,22 @@ function contentLinks(html: string, base: string): string[] {
   return out;
 }
 
+/** One path segment without its percent codes; as it is when they are broken ("report%E0.pdf"). */
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /**
  * The caption a Facebook og:url carries as a slug: ".../videos/1分鐘帶你看完本週-ai-大事/123/" → "1分鐘帶你看完本週 ai 大事".
  * Only a segment with hyphens or CJK counts; "videos", "reel" and ids do not.
  */
 export function slugTitle(ogUrl: string | undefined): string {
   if (!ogUrl || !URL.canParse(ogUrl)) return "";
-  const segments = new URL(ogUrl).pathname
-    .split("/")
-    .filter(Boolean)
-    .map((p) => {
-      try {
-        return decodeURIComponent(p);
-      } catch {
-        return p;
-      }
-    });
+  const segments = new URL(ogUrl).pathname.split("/").filter(Boolean).map(decoded);
   const slug = segments.filter((p) => /\p{L}/u.test(p) && /-|[぀-ヿ㐀-鿿가-힯]/u.test(p)).sort((a, b) => b.length - a.length)[0] ?? "";
   return slug.replace(/-+/g, " ").trim();
 }

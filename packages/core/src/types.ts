@@ -24,6 +24,8 @@ export interface Digest {
   meta: Record<string, string | number>;
   /** Candidate pictures (original URLs), best first. */
   media?: MediaRef[];
+  /** The page was read over plain http (true) or https (false): `url` is always the https form. Absent: not read. */
+  httpOnly?: boolean;
 }
 
 /** A picture or GIF that shows what the thing looks like. `url` is the third-party original; pages only ever see the proxy path. */
@@ -117,6 +119,8 @@ export interface ShareContext {
   userId?: string;
   /** The rest of the chat message — often the most useful context for social posts. */
   note?: string;
+  /** What the link was called where it came from (a bookmark's title): the card's title when the page gives none. */
+  title?: string;
 }
 
 /**
@@ -133,6 +137,8 @@ export interface IngestResult {
   item: Item;
   /** true when the item came from the cache: nothing was fetched or sent to a model. */
   cached: boolean;
+  /** What a new card had to do without: its page could not be read, or it got no summary although a model is set up. */
+  missing?: "page" | "summary";
   /** Repos found from tools the content mentioned by name. */
   related?: IngestResult[];
 }

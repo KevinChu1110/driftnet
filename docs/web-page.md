@@ -48,7 +48,7 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
 - **Every change can be undone.** Open a card and press **History**: its last 20 changes (note, summary,
   title, folder, star, trash; up to 180 days) are listed with who made them and what the card said before,
   and **Restore** puts one back as a new change, so a restore can be undone too. Anyone who can read the
-  card can see its history (the old text of your private note is shown to the admin only); restoring needs
+  card can see its history (the old text of your note only to someone who can change the catalogue); restoring needs
   write access and passes the same checks as a normal edit. **Forget history** (admin) erases one card's list.
 - **Share timeline.** Open a card and select **Shares** to see its latest 100 share events, including platform, chat, user, time, source URL and recorded note. The owner password (or trusted local access) is required; agent tokens and share keys cannot open the timeline or see or search the recorded chat notes through the catalogue, exports or MCP. Card summaries may still reflect context used when they were created.
 - **Link sources.** In the share timeline, an owner can confirm a link to another card by its number. The timeline combines shares from linked cards, including indirectly linked cards (up to 50 cards per group). This does not merge or delete cards, notes, ratings or other data; direct links can be removed.
@@ -57,7 +57,9 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
 - **GitHub releases.** On a GitHub card, open **GitHub releases** and opt in. The first successful check establishes a baseline without notifying about old releases. Later stable releases are kept on the card and sent to devices with browser notifications enabled; delivery is best effort. Checks normally run every six hours, including for idle cloud accounts, and retry after errors or GitHub rate limits. The owner alone can view or change tracking. Stopping tracking removes its history; starting again establishes a new baseline. Repositories with 1,000 or more releases are not tracked to avoid silently missing updates.
 - **Notes.** 📝 on any card for your own note (tried it? needs a GPU?). What people wrote with the link
   in chat shows on the owner's card too (💬); both are searchable by the owner. **📝 Notes** in the sidebar holds
-  free-standing Markdown notes; `#12` links card 12.
+  free-standing Markdown notes; `#12` links card 12. Notes are part of the catalogue: whoever can read it can read
+  them, which is anyone who can reach the address in the default public mode, and everyone with the share key in
+  private mode ([Security](security.md)).
 - **Search.** Every word must appear somewhere on the card: its name, summary, tags, link, your note, the
   chat text (owner only), or the name of the folder it sits in (“Coding agents” finds the whole shelf, in either language). Spelling suggestions are available only to the owner, so they cannot reveal private chat vocabulary.
   `must-see` (or `必看`) finds the must-see cards, `#47` card 47. When nothing matches, a misspelt word is
@@ -75,14 +77,16 @@ phone the sidebar folds into a ☰ drawer, and a line under the search box says 
   already have, repeats, non-web and private addresses are skipped, up to 5,000 per import. With a model
   set up, each new link is one model call, so hundreds of links mean hundreds of calls.
 - **Share a folder.** A folder's ⋯ menu → *Share as pack…* turns that folder, its sub-folders and the cards
-  in them into one JSON file (`"driftnet_pack": 1`, at most 1,000 cards and 2 MB): links, summaries, tags
-  and original picture URLs. Your notes, chat text, who shared what, counters, tokens and the share key never
+  in them into one JSON file (`"driftnet_pack": 1`, at most 1,000 cards and 2 MB): links, summaries, tags and
+  public picture URLs. A card goes in under the link it recommends; only when two cards recommend the same one
+  does the second go in under its own address. Private addresses, credentialled links and links too long to import use a safe public recommendation when there is one; otherwise export stops and asks you to fix the card. Your notes, chat text, who shared what, counters, tokens and the share key never
   go in, and neither do trashed or flagged cards. Download it, or copy a link (needs `DRIFTNET_PUBLIC_URL` or a
   tunnel); on a private catalogue the link is signed for that one pack, so it opens without the share key and
   shows nothing else. To pull one in, use Settings → Import → *From a pack link* (or `driftnet import <link>`,
-  or import the file): the folders are recreated under a top-level folder named after the pack and the cards
-  are stored as summarised, with no model call. Cards you already have keep your summary, text that looks like
-  instructions to an AI drops the card, and importing the same pack twice adds nothing.
+  or import the file): the folders are recreated under a top-level folder named after the pack (a built-in folder
+  of that name is used if there is one) and the cards are stored as summarised, with no model call. Cards you
+  already have keep your summary, text that looks like instructions to an AI drops the card, and importing the
+  same pack twice, or into the catalogue it came from, changes nothing.
 - **Shared links open read-only.** A card link from a chat bot or an agent is signed for that one card, so
   it opens on a phone without a password and shows nothing else (the share key never goes into a chat);
   edit buttons appear after **Unlock** with the admin password. Forgot it? Open driftnet on the computer it runs on: Settings there sets a new one.

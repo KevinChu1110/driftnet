@@ -9,11 +9,14 @@ export class FolderStore extends ItemStore {
 
   /** First run: the built-in (or DRIFTNET_CATEGORIES) shelves become the starting tree. */
   seedFolders(seed: Record<string, string>): void {
-    const has = this.db.prepare("SELECT COUNT(*) AS n FROM folders").get() as { n: number };
-    if (has.n > 0) return;
-    const insert = this.db.prepare("INSERT INTO folders (id, description, position, builtin) VALUES (?, ?, ?, 1)");
-    Object.entries(seed).forEach(([id, description], i) => insert.run(id, description, i));
-    if (!("other" in seed)) insert.run("other", "Anything that fits none of the above", Object.keys(seed).length);
+    const empty = () => (this.db.prepare("SELECT COUNT(*) AS n FROM folders").get() as { n: number }).n === 0;
+    if (!empty()) return;
+    this.transaction(() => {
+      if (!empty()) return; // another process starting right now made them first
+      const insert = this.db.prepare("INSERT INTO folders (id, description, position, builtin) VALUES (?, ?, ?, 1)");
+      Object.entries(seed).forEach(([id, description], i) => insert.run(id, description, i));
+      if (!("other" in seed)) insert.run("other", "Anything that fits none of the above", Object.keys(seed).length);
+    });
   }
 
   /** Every item ever stored, trash included: a template may only replace the tree of an empty catalogue. */

@@ -25,7 +25,7 @@
 **安裝**
 
 - **[Chrome 線上應用程式商店](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)**：一鍵安裝，自動更新。
-- **用 zip**（[建置產物](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml)，或 `pnpm build:extension` → `dist/driftnet-extension-<版本>.zip`）：解壓縮，開 `chrome://extensions` → 開發人員模式 → **載入未封裝項目** → 選解壓縮後的資料夾。
+- **用 zip**（最新的[測試版](https://github.com/KevinChu1110/driftnet/actions/workflows/extension.yml)：打開最上面那次執行的 **Artifacts**，需要登入 GitHub；或 `pnpm build:extension` → `dist/driftnet-extension-<版本>.zip`）：解壓縮，開 `chrome://extensions` → 開發人員模式 → **載入未封裝項目** → 選解壓縮後的資料夾。
 - **用原始碼**：同上，選 `apps/chrome-extension`。
 
 未封裝的版本有自己的擴充功能 ID。沒設密碼的 driftnet 只信任商店版本，所以請在擴充功能的設定裡填 token，

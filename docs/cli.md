@@ -2,17 +2,17 @@
 
 # Command line
 
-With driftnet running (`npx driftnet`), the same command talks to it. `search`, `export` and `backup` also work when it is not running (they read `~/.driftnet/driftnet.db` directly); `restore` only works when it is *not* running; `add` and `import` need it running.
+With driftnet running (`npx driftnet`), the same command talks to it. `search`, `export` and `backup` also work when it is not running (they read `~/.driftnet/driftnet.db` directly), or when another program uses its port; the other commands then ask you to set `PORT` or `--url`. `restore` only works when it is *not* running (agents that start `driftnet mcp` themselves have to reconnect afterwards); `add` and `import` need it running.
 
 | Command | Example |
 |---|---|
 | `driftnet add <url> [--note "…"]` | `npx driftnet add https://github.com/acme/widget --note "for the demo"` |
 | `driftnet search [query…] [--folder id] [--kind …] [--view inbox\|favorites\|trash] [--limit N] [--json]` | `npx driftnet search vector database --kind repo --limit 5` |
 | `driftnet open [id]` | `npx driftnet open 12` |
-| `driftnet export [--format json\|md\|vault\|site] [-o file or directory]` | `npx driftnet export --format vault -o links.zip` |
+| `driftnet export [--format json\|md\|vault\|site] [--folder id] [-o file or directory]` | `npx driftnet export --format vault -o links.zip` |
 | `driftnet import <file or pack link> [--keep-folders] [--yes]` | `npx driftnet import bookmarks.html --keep-folders` |
 | `driftnet backup [-o file] [--secrets]` | `npx driftnet backup -o driftnet.zip` |
-| `driftnet restore <file> [--print-settings]` | `npx driftnet restore driftnet.zip` |
+| `driftnet restore <file> [--print-settings]` (`--print-settings` only shows the settings in the backup and restores nothing) | `npx driftnet restore driftnet.zip` |
 | `driftnet status` (with `DRIFTNET_UPDATE_CHECK=1`, also says when a newer version is out, and shows the yt-dlp version and JS runtime when yt-dlp is installed) | `npx driftnet status` |
 | `driftnet lint [--json] [--limit N]` | `npx driftnet lint` |
 | `driftnet completion bash\|zsh` | `eval "$(driftnet completion zsh)"` |
@@ -21,7 +21,7 @@ With driftnet running (`npx driftnet`), the same command talks to it. `search`, 
 
 `driftnet lint` reads your local database (it never goes online, with or without a running server) and lists what needs tidying: duplicate cards (same canonical address, or the same or nearly the same title), cards with no summary, folders you made that are empty, and suspect links (the last periodic link check said dead or moved, or the address is not a web address). It changes nothing. `--json` prints the structured report (the same one the `driftnet_lint_catalogue` MCP tool returns, with `counts` for the full totals); `--limit N` cuts each list (default 200).
 
-`driftnet export --format site -o ./docs` builds a static showcase. Add `--folder <id>` to include only that folder and its descendants, or `--title <text>` to name the site. Online and offline exports include downvoted items but exclude trash and items flagged for prompt injection. Review the output before publishing it.
+`driftnet export --format site -o ./docs` builds a static showcase. `--folder <id>` works with every format: only that folder and its descendants, without your personal notes. `--title <text>` names the site (site only). Online and offline exports include downvoted items but exclude trash and items flagged for prompt injection. Review the output before publishing it.
 
 For a server elsewhere, add `--url http://host:8787 --token <password>` (or set `DRIFTNET_URL` and `DRIFTNET_TOKEN`; the password is also read from `~/.driftnet/.env`).
 

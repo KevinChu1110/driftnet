@@ -231,13 +231,13 @@ export class Settings {
     const done = new Set<string>();
     for (let i = 0; i < lines.length; i++) {
       const key = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(lines[i]!)?.[1];
+      // A value may span several lines, and one of those may look like another setting.
+      const from = i;
+      i = lastLine(lines, i);
       if (!key || !changes.has(key)) {
-        out.push(lines[i]!);
+        out.push(...lines.slice(from, i + 1));
         continue;
       }
-      // A multi-line value (backtick-quoted) spans several lines: skip all of them.
-      const rest = lines[i]!.slice(lines[i]!.indexOf("=") + 1).trim();
-      if (rest.startsWith("`") && !(rest.length > 1 && rest.endsWith("`"))) while (i + 1 < lines.length && !lines[++i]!.trimEnd().endsWith("`"));
       if (!done.has(key)) {
         done.add(key);
         const value = changes.get(key);
@@ -250,6 +250,14 @@ export class Settings {
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.file);
   }
+}
+
+/** The last line of the setting that starts at `i`: a quoted value ends at the next quote of its kind, as parseEnv reads it (without one, on its own line). */
+function lastLine(lines: string[], i: number): number {
+  const [, quote, rest] = /^\s*[^#\s][^=]*=\s*(["'`])(.*)/s.exec(lines[i]!) ?? [];
+  if (!quote || rest!.includes(quote)) return i;
+  const end = lines.findIndex((l, n) => n > i && l.includes(quote));
+  return end < 0 ? i : end;
 }
 
 /** Plain when safe; otherwise backtick-quoted, which keeps quotes, # and line breaks as they are. */

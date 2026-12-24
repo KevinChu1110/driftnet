@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { HANDLERS, type Ctx } from "../src/cli/commands.ts";
 import { completionScript } from "../src/cli/completion.ts";
 import type { RunResult } from "../src/cli/init.ts";
-import { LABEL, type Files, type PortState, type ServiceCtx } from "../src/cli/service.ts";
+import { LABEL, realProbe, type Files, type PortState, type ServiceCtx } from "../src/cli/service.ts";
 
 /** An in-memory file system and a fake runner: nothing here touches the real machine. */
 function setup(
@@ -305,4 +306,21 @@ test("service: runs the stable node on PATH (Homebrew symlink), not the versione
   assert.equal(await t.run("install", "--dry-run"), 0, t.text());
   assert.match(t.text(), /the service runs: \/opt\/homebrew\/bin\/node /);
   assert.match(t.text(), /run: \/opt\/homebrew\/bin\/node \/opt\/homebrew\/lib\/node_modules\/npm\/bin\/npm-cli\.js install/);
+});
+
+test("service: driftnet on the port is recognised on a private catalogue too, another program is not", async (t) => {
+  const answers: Record<string, [number, string]> = { "/manifest.webmanifest": [200, '{"name":"driftnet"}'] };
+  const srv = createServer((req, res) => {
+    const [status, body] = answers[req.url!] ?? [401, '{"error":"unauthorized"}'];
+    res.writeHead(status, { "content-type": "application/json" }).end(body);
+  });
+  await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+  t.after(() => srv.close());
+  const port = (srv.address() as { port: number }).port;
+  assert.equal(await realProbe({ fetch }, port), "driftnet");
+  answers["/manifest.webmanifest"] = [200, '{"name":"something else"}'];
+  answers["/api/stats"] = [200, '{"items":3}'];
+  assert.equal(await realProbe({ fetch }, port), "other");
+  await new Promise((ok) => (srv.closeAllConnections(), srv.close(ok)));
+  assert.equal(await realProbe({ fetch }, port), "free");
 });

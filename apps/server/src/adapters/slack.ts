@@ -74,7 +74,7 @@ export async function sendSlackReply(dn: Driftnet, botToken: string, channel: st
       res = undefined;
     }
   }
-  res ??= await post(botToken, { channel, thread_ts: threadTs, text: reply.text, unfurl_links: false });
+  res ??= await post(botToken, { channel, thread_ts: threadTs, text: slackEscape(reply.text), unfurl_links: false });
   if (res.ok && res.ts) rememberReply(dn.store, `slack:${res.channel ?? channel}:${res.ts}`, reply.ids);
 }
 
@@ -86,8 +86,11 @@ export function onSlackEvent(dn: Driftnet, ev: any, botToken: string): Promise<v
       .catch((err) => console.warn("[slack]", (err as Error).message));
   }
   if (ev?.type !== "message" || ev.subtype || ev.bot_id || !ev.text) return Promise.resolve();
-  // Slack wraps links as <https://x|label>; unwrap before extracting.
-  const text = String(ev.text).replace(/<(https?:\/\/[^|<>]+)(?:\|[^<>]*)?>/g, "$1");
+  // Slack wraps links as <https://x|label> and writes & < > as &amp; &lt; &gt;, in links too. Unwrap first and undo that
+  // last, in one pass: what someone typed can then never turn into a wrapped link.
+  const text = String(ev.text)
+    .replace(/<(https?:\/\/[^|<>]+)(?:\|[^<>]*)?>/g, "$1")
+    .replace(/&(?:amp|lt|gt);/g, (c) => (c === "&amp;" ? "&" : c === "&lt;" ? "<" : ">"));
   return Promise.resolve()
     .then(() => handleChat(dn, text, { platform: "slack", chatId: ev.channel, userId: ev.user }))
     .then(async (reply) => {

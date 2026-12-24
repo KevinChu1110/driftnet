@@ -851,7 +851,8 @@
       kind1: { repo: "Repo", product: "Product", video: "Video", article: "Article", post: "Post", other: "Other" },
       worth: { skip: "skip", low: "low", normal: "worth a look", "must-see": "must-see" },
       flags: { injection: "prompt injection", "hidden-chars": "hidden characters", "low-reputation": "low-reputation source", "video-read": "read from video", "video-captions": "video captions", "video-ocr": "video on-screen text", "video-speech": "video speech", "video-watch": "watched by the model", "video-vision": "frames seen by the model" },
-      pending: "waiting for a summary", noModel: "no summary — no model set up", noModelTip: "Open Settings to enable a model for summaries", aiBannerText: "Summaries are off: no AI model is set up yet. Open Settings → AI to enable a model detected on this computer.", aiBannerOpen: "Set up AI", aiBannerDismiss: "Dismiss", enrichedBy: (a) => `summary by ${a}`,
+      pending: "waiting for a summary", noModel: "no summary — no model set up", noModelTip: "Open Settings to enable a model for summaries", aiBannerText: "Summaries are off: no AI model is set up yet. Open Settings → AI to enable a model detected on this computer.", aiBannerOpen: "Set up AI", aiBannerDismiss: "Dismiss",
+      sumText: (n) => `${n} ${n === 1 ? "card here has" : "cards here have"} no summary yet. Writing one takes a model call per card.`, sumGo: "Summarise now", sumRunning: (k, n) => `Summarising ${k} of ${n}…`, sumStop: "Stop", sumDone: (k, n) => `Summarised ${k} of ${n}.`, enrichedBy: (a) => `summary by ${a}`,
       favorite: "Add to favorites", unfavorite: "Remove from favorites", remove: "Move to trash", restore: "Restore",
       swipeFav: "Favorite", swipeUnfav: "Unfavorite", swipeTrash: "Remove", swipeRestore: "Restore",
       removed: (n) => `“${n}” moved to the trash`, restored: (n) => `“${n}” restored`, faved: (n) => `“${n}” added to favorites`,
@@ -2284,6 +2285,16 @@
     const reg = await navigator.serviceWorker.getRegistration();
     return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
   }
+  // <push-sub>
+  /** This browser's subscription for `key`. One made with another key (before a backup was restored) no longer gets anything: replace it. */
+  async function subscribeWith(manager, key) {
+    const old = await manager.getSubscription();
+    const made = new Uint8Array(old?.options?.applicationServerKey ?? []);
+    if (old && made.length === key.length && key.every((b, i) => b === made[i])) return old;
+    await old?.unsubscribe();
+    return manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  }
+  // </push-sub>
   async function loadPush() {
     const box = $("push-panel");
     if (!box) return;
@@ -2315,8 +2326,7 @@
         if (await Notification.requestPermission() !== "granted") return loadPush();
         const reg = await navigator.serviceWorker.register("/sw.js");
         await navigator.serviceWorker.ready;
-        const sub = (await reg.pushManager.getSubscription())
-          ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes($("push-panel").dataset.key) });
+        const sub = await subscribeWith(reg.pushManager, b64uToBytes($("push-panel").dataset.key));
         if (await adminFetch("/api/push", "POST", { subscription: sub.toJSON(), label: deviceLabel() })) await loadPush();
       } else if (b.id === "push-test") {
         const r = await adminFetch("/api/push/test", "POST", {});
@@ -4193,6 +4203,7 @@
       host.insertAdjacentHTML("beforeend", moreHtml());
       watchMore();
       syncSelection();
+      paintSumBanner();
     } catch (err) {
       if (err.unauthorized) askToken(); else toast(T().failed);
     } finally {
@@ -4245,7 +4256,7 @@
     const aiBanner = role === "admin" && !summaries && items.some((x) => x.pending) && store.get("driftnet-ai-banner") !== "dismissed"
       ? `<div class="ai-banner" role="note"><span>${esc(t.aiBannerText)}</span><button type="button" class="btn primary compact" data-open-ai>${esc(t.aiBannerOpen)}</button><button type="button" class="btn compact" data-ai-banner-dismiss>${esc(t.aiBannerDismiss)}</button></div>` : "";
     $("list").innerHTML = items.length
-      ? aiBanner + fixed + suggest + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
+      ? aiBanner + sumBanner() + fixed + suggest + addQ + (state.view === "trash" ? `<div class="trash-bar"><button class="btn danger" type="button" id="trash-empty">${ic("trash")} ${esc(t.emptyTrashBtn)}</button></div>` : "") + `<p class="hint swipe-hint">${esc(state.view === "trash" ? t.hintTrash : state.view === "inbox" ? t.hintInbox : state.view === "review" ? t.hintReview : t.hint)}</p>` + items.map(card).join("") + moreHtml()
       : state.q
         // Searching found nothing: say so (not "Inbox zero"), and offer the whole catalogue when only part of it was searched.
         ? `<div class="empty nomatch"><span>${esc(t.noMatch(state.q, viewName()))}</span>${scoped ? `<button class="btn" type="button" data-search-all>${esc(t.searchAll)}</button>` : ""}<button class="btn" type="button" data-clear-search>${esc(t.clearSearch)}</button>${addQ}</div>`
@@ -4326,7 +4337,7 @@
               <a class="name" id="name-${i.id}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s?.name ?? i.title)}</a>
               <span class="badge folder" style="--c:${folderColor(i.category)}">${esc(catLabel(i.category))}</span>
               ${i.worth === "normal" ? "" : `<span class="rating ${i.worth === "must-see" ? "must" : ""}">${i.worth === "must-see" ? ic("star") : ""}${esc(t.worth[i.worth] ?? i.worth)}</span>`}
-              ${i.pending ? (summaries || role !== "admin" ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>` : `<button type="button" class="rating rating-btn" data-open-ai title="${esc(t.noModelTip)}">${esc(t.noModel)}</button>`) : ""}
+              ${i.pending ? (summaries || role !== "admin" ? `<span class="rating">${esc(summaries ? t.pending : t.noModel)}</span>${summaries && role === "admin" && canSummarise(i) ? ` <button type="button" class="rating rating-btn" data-sum-one>${esc(t.sumGo)}</button>` : ""}` : `<button type="button" class="rating rating-btn" data-open-ai title="${esc(t.noModelTip)}">${esc(t.noModel)}</button>`) : ""}
               ${healthBadge(i)}
             </div>
             ${s ? `<p>${esc(s.oneLiner)}</p>` : ""}
@@ -4472,6 +4483,53 @@
     }
   }
 
+  /** Cards saved while no model was set up (or it failed). Not those whose page nobody could read: a model has nothing to go on there. */
+  const canSummarise = (x) => x.pending && !(x.flags ?? []).some((f) => f === "needs-page" || f === "needs-transcript");
+  const sumTried = new Set();
+  let sumRun = null; // { at, of, stop } while they are being summarised
+  const waitingCards = () => items.filter((x) => canSummarise(x) && !sumTried.has(x.id)).map((x) => x.id);
+  function sumBanner() {
+    const t = T(), ids = role === "admin" && summaries ? waitingCards() : [];
+    const inner = sumRun
+      ? `<span>${esc(t.sumRunning(sumRun.at, sumRun.of))}</span><button type="button" class="btn compact" data-sum-stop>${esc(t.sumStop)}</button>`
+      : ids.length && Math.max(...ids) > Number(store.get("driftnet-sum-dismissed") || 0)
+        ? `<span>${esc(t.sumText(ids.length))}</span><button type="button" class="btn primary compact" data-sum-all>${esc(t.sumGo)}</button><button type="button" class="btn compact" data-sum-dismiss>${esc(t.aiBannerDismiss)}</button>`
+        : "";
+    return `<div class="ai-banner" id="sum-banner" role="status" ${inner ? "" : "hidden"}>${inner}</div>`;
+  }
+  const paintSumBanner = () => { const el = $("sum-banner"); if (el) el.outerHTML = sumBanner(); };
+  /** Only on a click, one card at a time: every card costs a model call. Three in a row without a summary: the model is not answering, stop. */
+  async function summariseWaiting() {
+    const ids = waitingCards();
+    if (sumRun || !ids.length) return;
+    const run = (sumRun = { at: 0, of: ids.length, stop: false });
+    let done = 0, misses = 0;
+    try {
+      for (const id of ids) {
+        if (run.stop || misses === 3) break;
+        run.at++;
+        refreshing.add(id);
+        paintSumBanner();
+        repaintItem(id);
+        const token = store.get("driftnet-token");
+        const res = await fetch(`/api/items/${id}/refresh`, { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {} }).catch(() => null);
+        refreshing.delete(id);
+        if (res?.status === 401) { repaintItem(id); return needAdmin(); }
+        const data = res?.ok ? await res.json().catch(() => null) : null;
+        const item = find(id);
+        if (data && item) Object.assign(item, data);
+        sumTried.add(id);
+        if (data?.summary) { done++; misses = 0; } else misses++;
+        repaintItem(id);
+      }
+      toast(T().sumDone(done, run.of));
+    } finally {
+      sumRun = null;
+      paintSumBanner();
+      refreshCounts();
+    }
+  }
+
   /** A newer release is out: a small header notice, dismissed per version (this browser only). */
   function showUpdate(u) {
     const el = $("update");
@@ -4582,6 +4640,10 @@
     // With cards selected a click picks or drops the card; Shift-click selects a range. Links and buttons don't fire meanwhile.
     if (e.target.closest("[data-ai-banner-dismiss]")) { store.set("driftnet-ai-banner", "dismissed"); e.target.closest(".ai-banner")?.remove(); return; }
     if (e.target.closest("[data-open-ai]")) return openSettings(false, "ai");
+    if (e.target.closest("[data-sum-all]")) return summariseWaiting();
+    if (e.target.closest("[data-sum-stop]")) { if (sumRun) sumRun.stop = true; return; }
+    if (e.target.closest("[data-sum-dismiss]")) { store.set("driftnet-sum-dismissed", String(Math.max(...waitingCards()))); return paintSumBanner(); }
+    if (e.target.closest("[data-sum-one]")) return refreshItem(Number(e.target.closest(".swipe").dataset.id));
     const sw = e.target.closest(".swipe");
     if (sw && role === "admin" && (e.shiftKey || selected.size) && !e.target.closest(".tool, .link-btn, .chip")) {
       e.preventDefault();

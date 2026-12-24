@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { cardSigOk, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
-import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, token, Tunnel } from "./access.ts";
+import { cardSigOk, DATA_RESTORED, mediaSigOk, packSigOk, setMediaSecret, type Driftnet, type loadHomeEnv } from "@driftnet/core";
+import { canRead, clientIp, foreignOrigin, hostAllowed, isAdmin, isLocal, isPassword, isTrustedLocal, queryKey, token, Tunnel, wrongCredential } from "./access.ts";
 import { Settings } from "./settings.ts";
 import type { ChatManager } from "./chats.ts";
 import { BadRequest, readBody, readJson, type App, type Ctx, type Route } from "./route.ts";
@@ -136,11 +136,11 @@ export function createHandler(opts: AppOptions): RequestHandler {
     signedCard(path, url.searchParams.get("s"));
 
   /**
-   * Guessing passwords: after 20 refused attempts that carried a password or key,
+   * Guessing passwords: after 20 refused attempts that carried a wrong password or key,
    * the same address waits 15 minutes.
    */
   const misses = new Map<string, { n: number; since: number }>();
-  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || /[?&]key=/.test(req.url ?? ""));
+  const triedCredentials = (req: IncomingMessage) => !markOf(req)?.owner && (!!req.headers.authorization || queryKey(req) !== null);
   const guessKey = (req: IncomingMessage) => {
     const label = markOf(req)?.label;
     return label ? `${label}|${clientIp(req, env)}` : clientIp(req, env);
@@ -175,7 +175,8 @@ export function createHandler(opts: AppOptions): RequestHandler {
 
   function send(res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8", headers: Record<string, string> = {}) {
     const req = res.req;
-    if ((status === 401 || status === 403) && req && triedCredentials(req)) miss(req);
+    // Only a wrong one is a guess: a valid token that may not do this gets its answer, not a wait.
+    if ((status === 401 || status === 403) && req && triedCredentials(req) && wrongCredential(req, env, dn.store)) miss(req);
     // No CORS headers: the page is same-origin, and agents, the extension and chat platforms aren't browsers' pages.
     res.writeHead(status, { "content-type": type, ...headers });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
@@ -229,7 +230,9 @@ export function createHandler(opts: AppOptions): RequestHandler {
       return send(res, 400, { error: "bad address" });
     }
     const path = url.pathname;
-    const reply: Ctx["send"] = (status, body, type, headers) => send(res, status, body, type, headers);
+    // Also when the work is done: it may have taken a while.
+    const reply: Ctx["send"] = (status, body, type, headers) => (dn.store.replaced ? send(res, 503, { error: DATA_RESTORED }) : send(res, status, body, type, headers));
+    if (dn.store.replaced) return send(res, 503, { error: DATA_RESTORED });
     try {
       const method = req.method ?? "GET";
       let route: Route | undefined;
@@ -275,7 +278,7 @@ export function createHandler(opts: AppOptions): RequestHandler {
       }
       // The path is the visitor's: passed as an argument, so a "%c" in it can't swallow the error.
       console.error("[http] %s %s:", req.method, path, err);
-      if (!res.headersSent) send(res, 500, { error: "internal error" });
+      if (!res.headersSent) reply(500, { error: "internal error" });
     }
   };
 }

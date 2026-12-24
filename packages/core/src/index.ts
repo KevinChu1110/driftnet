@@ -43,6 +43,7 @@ export { cardLink, linkTo, type CardLinker } from "./render.ts";
 export { cardSig, cardSigOk, linkSigOk, signLink } from "./sign.ts";
 export { loadPlugins, type PluginApi, type PluginExports } from "./plugins.ts";
 export {
+  DATA_RESTORED,
   FolderError,
   HistoryError,
   HISTORY_KEEP,
@@ -64,9 +65,9 @@ export {
 export { createProvider, registerProvider, IncompleteOutput, parseStructured, type LlmProvider, type ProviderFactory, type StructuredRequest } from "./llm/index.ts";
 export { registerJudge, type JudgeFactory } from "./judge/index.ts";
 export { parseRules, RulesJudge } from "./judge/rules.ts";
-export { Summarizer, summaryDepth, DEPTHS, type Depth } from "./summarize.ts";
+export { Summarizer, summaryDepth, summaryLimits, DEPTHS, type Depth } from "./summarize.ts";
 export { readerProfile, profileLine, PROFILE_MAX_CHARS, PROFILE_MAX_TOKENS } from "./profile.ts";
-export { LATEST_VERSION as SCHEMA_LATEST, MIGRATIONS, schemaVersion, migrate } from "./migrations.ts";
+export { LATEST_VERSION as SCHEMA_LATEST, MIGRATIONS, MigrationError, schemaVersion, migrate } from "./migrations.ts";
 export { keywordSuggestions, cleanSuggestions, suggestionsFor } from "./suggest.ts";
 export { applyPlan, proposePlan, validatePlan, PlanError, PLAN_MAX_OPS, PLAN_MAX_CARDS, type PlanOp, type PlanResult } from "./folderPlan.ts";
 export { defaultDbPath, driftnetHome, loadHomeEnv } from "./home.ts";

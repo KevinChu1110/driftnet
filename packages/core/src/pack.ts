@@ -1,7 +1,9 @@
+import { isIP } from "node:net";
 import { safeTryIt } from "./command.ts";
+import { isPublicAddress } from "./extractors/net.ts";
 import { guard } from "./guard.ts";
 import type { Store } from "./store.ts";
-import { WORTH, type Kind, type MediaRef, type Worth } from "./types.ts";
+import { WORTH, type Item, type Kind, type MediaRef, type Worth } from "./types.ts";
 import { canonicalize } from "./url.ts";
 import { normalizeMedia } from "./media.ts";
 import { linkSigOk, signLink } from "./sign.ts";
@@ -27,6 +29,8 @@ export interface PackFolder {
 }
 export interface PackItem {
   url: string;
+  /** The link the summary recommends, when `url` is the card's own instead: another card of the pack already goes by it. */
+  primary_url?: string;
   name: string;
   one_liner: string;
   highlights: string[];
@@ -49,6 +53,45 @@ export interface Pack {
   created: string;
   folders: PackFolder;
   items: PackItem[];
+}
+
+/** An address only this machine or its network can open. */
+export function privateHost(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.$/, "")
+      .toLowerCase();
+  } catch {
+    return true;
+  }
+  if (!host.includes(".") || [".localhost", ".local", ".internal", ".lan", ".home", ".corp", ".intranet", ".corp.example", ".test", ".invalid"].some((suffix) => host.endsWith(suffix))) return true;
+  return isIP(host) !== 0 && !isPublicAddress(host);
+}
+
+/** A link in a pack must work for somebody outside this machine and must not carry a credential in its query. */
+function safePackLink(url: string): boolean {
+  if (url.length > 2000 || privateHost(url)) return false;
+  try {
+    const u = new URL(url);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
+    const secretNames = new Set(["token", "key", "sig", "signature", "secret", "password", "passwd", "auth", "authorization", "credential", "jwt"]);
+    const hasSecretName = (name: string) => {
+      const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return (
+        secretNames.has(key) ||
+        /^(x)?(access|refresh|auth|session|share|api|client|private|public)?(token|key|secret|sig|signature|password|passwd|credential|jwt)$/.test(key) ||
+        key.endsWith("signature")
+      );
+    };
+    const names = [...u.searchParams.keys()];
+    if (u.hash.includes("?")) names.push(...new URLSearchParams(u.hash.slice(u.hash.indexOf("?") + 1)).keys());
+    else names.push(...new URLSearchParams(u.hash.slice(1)).keys());
+    return !names.some(hasSecretName);
+  } catch {
+    return false;
+  }
 }
 
 // ---------- export ----------
@@ -80,14 +123,29 @@ export function buildPack(store: Store, folderId: string, opts: BuildOptions): P
   };
   const folders = tree(folderId, []);
   // exportable() already leaves out the trash and anything flagged as an injection.
+  const cards = store.exportable().filter((i) => paths.has(i.category));
   const items: PackItem[] = [];
-  for (const i of store.exportable()) {
-    const path = paths.get(i.category);
-    if (!path) continue;
+  // A card goes by the link it recommends, not by the post it was found in. Only when another card has that link already
+  // (a video about a repo, and the repo) does it go by its own, or one of the two would be lost.
+  const taken = new Set(cards.map((i) => canonicalize(i.url)));
+  for (const i of cards) {
+    const path = paths.get(i.category)!;
     const s = i.summary;
-    const media = (i.media ?? []).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
+    const media = (i.media ?? []).filter((m) => safePackLink(m.url)).map((m) => ({ url: m.url, kind: m.kind, alt: m.alt }));
+    const primary = s?.primaryUrl;
+    const key = primary ? canonicalize(primary) : null;
+    const ownKey = canonicalize(i.url);
+    const ownIsSafe = safePackLink(i.url);
+    const primaryIsSafe = !!primary && safePackLink(primary);
+    const useOwn = ownIsSafe && (!primaryIsSafe || !key || key === ownKey || taken.has(key));
+    const usePrimary = !useOwn && primaryIsSafe && !!key && key !== ownKey && !taken.has(key);
+    if (!useOwn && !usePrimary) {
+      throw new PackError(`“${i.title}” has no safe public link to share; add a public recommended link or remove its private address and try again`);
+    }
+    if (usePrimary) taken.add(key!);
     items.push({
-      url: s?.primaryUrl || i.url,
+      url: useOwn ? i.url : primary!,
+      ...(useOwn && primaryIsSafe && key && key !== ownKey ? { primary_url: primary } : {}),
       name: s?.name || i.title,
       one_liner: s?.oneLiner ?? "",
       highlights: s?.highlights ?? [],
@@ -154,6 +212,12 @@ export interface ParsedPack {
 
 export const isPackJson = (data: unknown): boolean => !!data && typeof data === "object" && !Array.isArray(data) && "driftnet_pack" in (data as object);
 
+/** Is this the card a pack describes: the same name and the same words about it? */
+export function sameCard(item: Item, p: PackItem): boolean {
+  const s = item.summary;
+  return !!s && texts(s.name || item.title, 200, []) === p.name && texts(s.oneLiner, 400, []) === p.one_liner;
+}
+
 function texts(s: unknown, n: number, flags: string[]): string {
   const g = guard(clip(s, n));
   flags.push(...g.flags.filter((f) => f === "injection"));
@@ -167,6 +231,9 @@ function list(v: unknown, count: number, n: number, flags: string[]): string[] {
         .slice(0, count)
     : [];
 }
+
+/** A web address, normalised; null for anything else. */
+const link = (v: unknown): string | null => (typeof v === "string" && v.length <= 2000 && /^https?:\/\//i.test(v.trim()) ? canonicalize(v.trim()) : null);
 
 function folderTree(raw: unknown, depth: number, budget: { n: number }, flags: string[]): PackFolder {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -215,7 +282,9 @@ export function parsePack(src: string | unknown): ParsedPack {
   let skipped = 0;
   for (const raw of o.items) {
     const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const url = typeof r.url === "string" && r.url.length <= 2000 && /^https?:\/\//i.test(r.url.trim()) ? canonicalize(r.url.trim()) : null;
+    const key = link(r.url);
+    const url = key && /^\s*http:/i.test(r.url as string) ? key.replace(/^https:/, "http:") : key; // the sender's card opens over http only
+    const primary = link(r.primary_url);
     const flags: string[] = [];
     const itemName = texts(r.name, 200, flags);
     if (!url || !itemName) {
@@ -241,6 +310,7 @@ export function parsePack(src: string | unknown): ParsedPack {
     const demo = texts(r.demo, 600, flags),
       why = texts(r.why, 600, flags),
       tryIt = safeTryIt(texts(r.try_it, 600, flags));
+    if (primary && primary !== key) item.primary_url = primary;
     if (demo) item.demo = demo;
     if (why) item.why = why;
     if (tryIt) item.try_it = tryIt;

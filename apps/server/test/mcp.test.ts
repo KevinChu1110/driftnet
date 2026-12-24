@@ -285,6 +285,47 @@ test("driftnet_update_item tags, and driftnet_delete_item only purges trashed it
   await ro.close();
 });
 
+test("driftnet_update_item changes everything it was given or, when one field is refused, nothing", async () => {
+  const client = await connect();
+  const update = (args: Record<string, unknown>) => client.callTool({ name: "driftnet_update_item", arguments: args });
+  const card = dn.store.upsert({ url: "https://mcp.test/whole", aliases: [], title: "w", judgement, summary: null, flags: [], source: "whole" });
+  dn.store.setNote(card.id, "the reader's long note");
+  dn.store.setTrashed(card.id, true);
+  await new Promise((r) => setImmediate(r));
+  const hooks: string[] = [];
+  const { onTrash, onIndexed } = dn.store;
+  dn.store.onTrash = (id, trashed) => hooks.push(`${id} ${trashed ? "trashed" : "restored"}`);
+  dn.store.onIndexed = (id) => hooks.push(`${id} indexed`);
+  try {
+    const before = [dn.store.get(card.id), dn.store.history(card.id)];
+    // Each of these would work on its own; the tags are refused, by the missing summary or by their own rules.
+    for (const tags of [["pdf"], ["x".repeat(41)]]) {
+      const r = await update({ id: card.id, trashed: false, favorite: true, note: "short", vote: "up", tags });
+      assert.equal(r.isError, true);
+      assert.match(text(r), /^Nothing changed: (no summary yet|each tag must be 1-40 characters)\.$/);
+    }
+    // Refused by the database after the first changes were written.
+    (dn.store as { vote: unknown }).vote = () => {
+      throw new Error("disk full");
+    };
+    assert.equal((await update({ id: card.id, trashed: false, favorite: true, vote: "up" })).isError, true);
+    delete (dn.store as { vote?: unknown }).vote;
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual([dn.store.get(card.id), dn.store.history(card.id)], before);
+    assert.equal(dn.store.reputation("whole").up, 0);
+    assert.equal(hooks.join(), "", "a change that was taken back is not announced");
+
+    const ok = await update({ id: card.id, trashed: false, favorite: true, note: "short", vote: "up" });
+    assert.deepEqual(ok.structuredContent, { id: card.id, changed: ["restored", "starred", "note saved", "voted up"] });
+    await new Promise((r) => setImmediate(r));
+    assert.ok(hooks.includes(`${card.id} restored`));
+    assert.match(text(await update({ id: 9999, note: "x" })), /no item 9999/);
+  } finally {
+    Object.assign(dn.store, { onTrash, onIndexed });
+  }
+  await client.close();
+});
+
 test("batch deletion requires confirmation and deletes only an entire valid batch", async () => {
   const client = await connect();
   const make = (name: string) =>
@@ -375,4 +416,58 @@ test("a saved card that waits for a summary says so, and can be enriched without
   const got = await client.callTool({ name: "driftnet_get_item", arguments: { id: skipped.id } });
   assert.equal((got.structuredContent as { item: { pending: boolean } }).item.pending, false);
   await client.close();
+});
+
+test("driftnet_enrich_item: what fits the declared limits is stored whole, anything longer is refused by name", async () => {
+  type Schema = { maxLength?: number; maxItems?: number; items?: Schema; anyOf?: Schema[] };
+  for (const depth of ["brief", "standard", "detailed"]) {
+    const env = { DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-mcp-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en", DRIFTNET_SUMMARY_DEPTH: depth };
+    const own = createDriftnet(env);
+    const card = own.store.upsert({ url: "https://mcp.test/limits", aliases: [], title: "t", judgement, summary: null, flags: [], source: "s" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createMcpServer(own, "test", { env }).connect(a);
+    const client = new Client({ name: "t", version: "0" });
+    await client.connect(b);
+    const enrich = (fields: Record<string, unknown>) => client.callTool({ name: "driftnet_enrich_item", arguments: { id: card.id, ...fields } });
+
+    // The longest call the tool's own schema allows.
+    const props = (await client.listTools()).tools.find((t) => t.name === "driftnet_enrich_item")!.inputSchema.properties as Record<string, Schema>;
+    const longest = (f: string) => props[f]!.maxLength ?? props[f]!.anyOf!.find((s) => s.maxLength)!.maxLength!;
+    const full: Record<string, unknown> = {};
+    for (const f of ["name", "one_liner", "demo", "why", "try_it"]) full[f] = "x".repeat(longest(f));
+    for (const f of ["highlights", "use_cases", "tags"]) full[f] = Array.from({ length: props[f]!.maxItems! }, (_, i) => String(i).padEnd(props[f]!.items!.maxLength!, "x"));
+    full.mentions = Array.from({ length: props.mentions!.maxItems! }, (_, i) => ({ name: `tool ${i}`, open_source: false }));
+
+    for (const [field, value] of Object.entries(full)) {
+      const more = typeof value === "string" ? `${value}x` : [...(value as unknown[]), (value as unknown[])[0] ?? "x"];
+      const r = await enrich({ ...full, [field]: more });
+      assert.equal(r.isError, true, `${depth}: ${field}`);
+      const limit = typeof value === "string" ? value.length : (value as unknown[]).length;
+      assert.match(text(r), new RegExp(`<=${limit} (characters|items).*\\b${field}\\b`, "s"), `${depth}: the answer names the field and its limit`);
+      if (Array.isArray(value) && typeof value[0] === "string") {
+        const long = await enrich({ ...full, [field]: [`${value[0]}x`] });
+        assert.match(text(long), new RegExp(`<=${value[0].length} characters.*\\b${field}\\b`, "s"), `${depth}: one entry of ${field}`);
+      }
+    }
+    assert.equal(own.store.get(card.id)!.pending, true, "a refused text leaves the card in the queue");
+
+    assert.match(text(await enrich(full)), /^Saved/);
+    const { mentions, ...summary } = own.store.get(card.id)!.summary!;
+    assert.deepEqual(
+      { ...summary, mentions: mentions!.map((m) => m.name) },
+      {
+        name: full.name,
+        oneLiner: full.one_liner,
+        highlights: full.highlights,
+        useCases: full.use_cases,
+        demo: full.demo,
+        why: full.why,
+        ...(depth === "detailed" ? { tryIt: full.try_it } : {}),
+        tags: full.tags,
+        mentions: (full.mentions as { name: string }[]).map((m) => m.name),
+      },
+      depth,
+    );
+    await client.close();
+  }
 });

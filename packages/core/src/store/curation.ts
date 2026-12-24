@@ -2,6 +2,7 @@ import type { Item, Summary, Worth } from "../types.ts";
 import { unindexItem } from "../search-index.ts";
 import { guard } from "../guard.ts";
 import { type ItemRow, type Reputation, ItemError, type Note, clampInt, WORTH_ORDER, PENDING_SQL, toItem, type NoteRow, toNote } from "./types.ts";
+import { DATA_RESTORED } from "./base.ts";
 import { FolderStore } from "./folders.ts";
 
 /** What readers and agents do to cards: notes, trash, tags, favorites, votes, and the queue of cards waiting for a summary. */
@@ -155,6 +156,8 @@ export class CurationStore extends FolderStore {
   }
 
   protected dropItem(id: number): void {
+    // Its id is never given to another card: saving a new one counts on from here.
+    this.db.prepare("INSERT INTO state (key, value) VALUES ('last_item_id', ?) ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))").run(String(id));
     for (const sql of [
       "DELETE FROM aliases WHERE item_id = ?",
       "DELETE FROM shares WHERE item_id = ?",
@@ -201,6 +204,7 @@ export class CurationStore extends FolderStore {
          ON CONFLICT(item_id, voter) DO UPDATE SET vote = excluded.vote, reason = excluded.reason`,
       )
       .run(itemId, vote, voter, reason ?? null);
+    if (this.replaced) throw new Error(DATA_RESTORED); // chats answer "noted" to a vote
   }
 
   /**
@@ -254,6 +258,14 @@ export class CurationStore extends FolderStore {
   /** Store an agent's summary; optionally its classification. Releases the lease. */
   enrich(id: number, summary: Summary, by: string, classify?: { category?: string; worth?: Worth }): Item {
     return this.transaction(() => this.enrichRow(id, summary, by, classify));
+  }
+
+  /**
+   * {@link enrich} for the queue: null, and nothing stored, when the card is no longer pending. Checked with the write
+   * lock held, so of two agents that wrote about the same card (in any process) only the first is stored.
+   */
+  enrichPending(id: number, summary: Summary, by: string, classify?: { category?: string; worth?: Worth }): Item | null {
+    return this.transaction(() => (this.db.prepare(`SELECT 1 FROM items WHERE id = ? AND ${PENDING_SQL}`).get(id) ? this.enrichRow(id, summary, by, classify) : null));
   }
 
   protected enrichRow(id: number, summary: Summary, by: string, classify?: { category?: string; worth?: Worth }): Item {

@@ -25,6 +25,7 @@ import { DatabaseSync } from "node:sqlite";
 import { parseEnv } from "node:util";
 import { Worker } from "node:worker_threads";
 import { MIGRATIONS, SCHEMA_LATEST, defaultDbPath, migrate, schemaVersion } from "@driftnet/core";
+import { SUBS_STATE, VAPID_STATE } from "./push.ts";
 import { SETTINGS, isSecretSetting, serialize } from "./settings.ts";
 
 /**
@@ -119,8 +120,11 @@ function inWorker<T extends object>(data: object): Promise<T> {
   });
 }
 
-/** State rows that sign things (media links, share packs): never in a default backup; each regenerates on first use. */
-export const SIGNING_STATE_KEYS = ["media_secret", "pack_secret"];
+/**
+ * State rows that sign things (media links, share packs, notifications): never in a default backup; each regenerates
+ * on first use. The devices go with the notification key: the push services refuse a device any other key.
+ */
+export const SIGNING_STATE_KEYS = ["media_secret", "pack_secret", VAPID_STATE, SUBS_STATE];
 
 /**
  * VACUUM INTO a new file: consistent even while the server writes (WAL), and never a copy of the live file.
@@ -361,10 +365,16 @@ function inspectCounts(file: string): { schema: number; items: number } {
   }
 }
 
-/** Write a whole backup to a file (the CLI, with the server down or up). */
+/** A file that will hold passwords is closed to other users before the first byte, also when it replaces an older one. */
+export function closeToOthers(file: string): void {
+  if (existsSync(file) && statSync(file).isFile()) chmodSync(file, 0o600);
+}
+
+/** Write a whole backup to a file (the CLI, with no server running). */
 export async function writeBackupFile(o: BackupOptions, out: string): Promise<Manifest> {
   const b = await buildBackup(o);
   try {
+    closeToOthers(out);
     await pipeline(b.stream, createWriteStream(out, { mode: 0o600 }));
     chmodSync(out, 0o600);
     return b.manifest;
@@ -570,6 +580,30 @@ export function pruneRestoreLeftovers(dbPath: string, keep = 2): void {
 }
 
 /**
+ * New cards go on counting from the highest id of the replaced database: a link signed for a card that was saved after
+ * the backup must not open the next new one. The counter is no reason to refuse a restore: an unreadable file is left.
+ */
+function keepCounting(replaced: string, restored: string): void {
+  try {
+    const old = new DatabaseSync(replaced, { readOnly: true });
+    let last: number;
+    try {
+      last = (old.prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM items), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'last_item_id'), 0)) AS n").get() as { n: number }).n;
+    } finally {
+      old.close();
+    }
+    const db = new DatabaseSync(restored);
+    try {
+      db.prepare("INSERT INTO state (key, value) VALUES ('last_item_id', ?) ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))").run(String(last));
+    } finally {
+      db.close();
+    }
+  } catch {
+    /* counted from the restored cards, as before */
+  }
+}
+
+/**
  * Call before the store opens. If a staged restore exists and still validates, keep the
  * current database as `<db>.before-restore-<timestamp>` and move the staged one into place.
  * Whatever goes wrong (an invalid file, a full disk, a permission error) the staged file is set
@@ -584,6 +618,7 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
   if (!existsSync(pending)) return null;
   const ts = stamp();
   let before: string | undefined;
+  let hold: DatabaseSync | undefined;
   try {
     try {
       await inspectDb(pending);
@@ -592,6 +627,14 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
     }
     if (existsSync(dbPath)) {
       before = `${dbPath}.before-restore-${ts}`;
+      // An agent may still have the file open. Until the new one is in place its writes wait: one that landed after the
+      // copy below would be in neither file, and its save already confirmed.
+      try {
+        hold = new DatabaseSync(dbPath, { timeout: 5000 });
+        hold.exec("BEGIN IMMEDIATE");
+      } catch {
+        /* not readable as a database, or busy all the time: replaced all the same */
+      }
       try {
         const live = new DatabaseSync(dbPath, { readOnly: true });
         try {
@@ -604,6 +647,8 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
         // The live file can't be read as a database: keep its bytes as they are (with their WAL) instead.
         for (const sfx of ["", "-wal", "-shm"]) if (existsSync(dbPath + sfx)) copyFileSync(dbPath + sfx, before + sfx);
       }
+      keepCounting(before, pending);
+      if (process.platform === "win32") hold?.close(); // an open file can't be removed there
       for (const sfx of ["-wal", "-shm", ""]) if (existsSync(dbPath + sfx)) unlinkSync(dbPath + sfx);
     }
     renameSync(pending, dbPath);
@@ -629,6 +674,8 @@ export async function applyPendingRestore(dbPath: string, log: (m: string) => vo
     log(`[restore] WARNING: the staged restore was not applied (${(err as Error).message}); kept as ${aside}, starting with the current database`);
     pruneRestoreLeftovers(dbPath);
     return null;
+  } finally {
+    if (hold?.isOpen) hold.close();
   }
   log(`[restore] restored the database from a backup${before ? `; the previous one is kept as ${before}` : ""}`);
   pruneRestoreLeftovers(dbPath);

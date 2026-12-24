@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { SCHEMA_LATEST, createDriftnet } from "@driftnet/core";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { DATA_RESTORED, SCHEMA_LATEST, createDriftnet, registerExtractor } from "@driftnet/core";
 import { createApp } from "../src/app.ts";
 import { applyPendingRestore, buildBackup, checkBackupZip, inspectDb, pendingPath, settingsForBackup, snapshotTo, zipStream } from "../src/backup.ts";
 import { HANDLERS, type Ctx } from "../src/cli/commands.ts";
+import { createMcpServer } from "../src/mcp.ts";
+import { addSubscription, vapidKeys } from "../src/push.ts";
 import { agentBrief } from "../src/brief.ts";
 
 const PASSWORD = "backup-test-password-1A!";
@@ -126,7 +131,8 @@ test("backup: a zip with a manifest, a database snapshot that opens and has the 
 test("backup: secrets only with the password sent again in a header, and the response says so", async () => {
   const b = await boot();
   assert.equal((await b.call("GET", "/api/backup?secrets=1", b.auth)).status, 403);
-  assert.equal((await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": "wrong" })).status, 403);
+  const wrong = await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": "wrong" });
+  assert.deepEqual([wrong.status, JSON.parse(wrong.body.toString())], [403, { error: "the admin password is wrong" }]);
   const res = await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": PASSWORD });
   assert.equal(res.status, 200);
   assert.equal(res.headers["x-driftnet-backup-secrets"], "included");
@@ -305,6 +311,27 @@ test("restore: a valid backup is staged, nothing live changes, the settings are 
   assert.equal(createDriftnet({ ...b.env, DRIFTNET_HOME: b.home }).store.stats().items, 3);
 });
 
+test("restore: a card saved after the backup keeps its id to itself, also when it was deleted; a damaged old database does not stop the restore", async () => {
+  const b = await boot();
+  const g = await genuine(b); // cards 1 to 3
+  const save = (dn: typeof b.dn, n: number) => dn.store.upsert({ url: `https://backup.test/${n}`, aliases: [], title: `item ${n}`, judgement, summary: null, flags: [], source: "s" }).id;
+  assert.deepEqual([save(b.dn, 4), save(b.dn, 5)], [4, 5]);
+  b.dn.store.setTrashed(5, true);
+  b.dn.store.purgeItem(5);
+  writeFileSync(pendingPath(b.db), g.db);
+  assert.ok((await applyPendingRestore(b.db, () => {}))?.before);
+  const restored = createDriftnet({ ...b.env, DRIFTNET_HOME: b.home });
+  assert.equal(restored.store.stats().items, 3);
+  assert.equal(save(restored, 6), 6);
+
+  const home = mkdtempSync(join(tmpdir(), "driftnet-damaged-"));
+  const db = join(home, "driftnet.db");
+  writeFileSync(db, "not a database any more");
+  writeFileSync(pendingPath(db), g.db);
+  assert.ok((await applyPendingRestore(db, () => {}))?.before);
+  assert.equal(save(createDriftnet({ ...b.env, DRIFTNET_HOME: home }), 7), 4);
+});
+
 test("pending swap at start: nothing staged is a no-op; a staged file that no longer validates is set aside, the live database stays", async () => {
   const b = await boot();
   assert.equal(await applyPendingRestore(b.db, () => {}), null);
@@ -322,6 +349,146 @@ test("pending swap at start: nothing staged is a no-op; a staged file that no lo
   writeFileSync(pendingPath(db), g.db);
   assert.deepEqual(await applyPendingRestore(db, () => {}), {});
   assert.ok(existsSync(db));
+});
+
+/** Runs while a page of restored.test is being read. */
+let whileReading = async () => {};
+registerExtractor({
+  name: "restored",
+  matches: (u) => u.startsWith("https://restored.test/"),
+  extract: async (url) => {
+    await whileReading();
+    return { url, kind: "article", title: "t", text: "", outlinks: [], meta: {} };
+  },
+});
+
+/** A driftnet and an agent's MCP server on its data, and `swap`: another process restores a backup. */
+async function restorable() {
+  const b = await boot();
+  const g = await genuine(b);
+  const swap = async () => {
+    writeFileSync(pendingPath(b.db), g.db);
+    assert.ok(await applyPendingRestore(b.db, () => {}));
+  };
+  const [x, y] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(b.dn, "test", { env: b.env }).connect(x);
+  const client = new Client({ name: "t", version: "0" });
+  await client.connect(y);
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const answer = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+    return { isError: !!answer.isError, text: answer.content[0]!.text };
+  };
+  const post = (path: string, body: unknown) => b.call("POST", path, { ...b.auth, "content-type": "application/json" }, Buffer.from(JSON.stringify(body)));
+  return { ...b, swap, tool, post };
+}
+const share = { platform: "telegram", chatId: "c" };
+
+test("after a restore, a process that still has the old file open says so and never answers saved", async () => {
+  const b = await restorable();
+  assert.equal((await b.tool("driftnet_save_note", { title: "before", body: "x" })).isError, false);
+  await b.swap();
+  assert.deepEqual(await b.tool("driftnet_save_note", { title: "after", body: "x" }), { isError: true, text: DATA_RESTORED });
+  assert.deepEqual(await b.tool("driftnet_search_items", { query: "item" }), { isError: true, text: DATA_RESTORED });
+  for (const [method, path] of [
+    ["POST", "/api/notes"],
+    ["GET", "/api/items"],
+    ["GET", "/"],
+  ] as const) {
+    const r = await b.call(method, path, { ...b.auth, "content-type": "application/json" }, Buffer.from('{"title":"after","body":"x"}'));
+    assert.deepEqual([r.status, JSON.parse(r.body.toString())], [503, { error: DATA_RESTORED }], path);
+  }
+  assert.deepEqual(
+    b.dn.store.listNotes().map((n) => n.title),
+    ["before"],
+    "refused before any work was done",
+  );
+  let read = 0;
+  whileReading = async () => void read++;
+  await assert.rejects(b.dn.pipeline.ingestMessage("https://restored.test/chat", share), { message: DATA_RESTORED });
+  assert.equal(read, 0, "the page is not even read");
+  whileReading = async () => {};
+  assert.throws(() => b.dn.store.vote(1, 1, "telegram:u"), { message: DATA_RESTORED });
+  assert.match(DATA_RESTORED, /a backup was restored.*Restart driftnet.*reconnect the driftnet MCP server/);
+  // Started again, it works.
+  const again = createDriftnet(b.env);
+  assert.equal(again.store.replaced, false);
+  assert.equal((await again.pipeline.ingest("https://restored.test/again", share)).cached, false);
+});
+
+test("a restore while a link is being read: the save is refused, not confirmed", async () => {
+  const ways: ((b: Awaited<ReturnType<typeof restorable>>, card: number) => Promise<unknown>)[] = [
+    (b) => assert.rejects(b.dn.pipeline.ingest("https://restored.test/1", share), { message: DATA_RESTORED }),
+    async (b) => assert.deepEqual(await b.tool("driftnet_save_link", { url: "https://restored.test/1" }), { isError: true, text: DATA_RESTORED }),
+    async (b, id) => assert.deepEqual(await b.tool("driftnet_refresh_item", { id }), { isError: true, text: DATA_RESTORED }),
+    async (b) => {
+      const r = await b.post("/api/ingest", { url: "https://restored.test/1" });
+      assert.deepEqual([r.status, JSON.parse(r.body.toString())], [503, { error: DATA_RESTORED }]);
+    },
+  ];
+  for (const save of ways) {
+    const b = await restorable();
+    const { item } = await b.dn.pipeline.ingest("https://restored.test/card", share);
+    whileReading = b.swap;
+    try {
+      await save(b, item.id);
+    } finally {
+      whileReading = async () => {};
+    }
+  }
+});
+
+test("a restore holds back other writers from the copy of the old data until the new file is in place", async () => {
+  const b = await restorable();
+  const other = new DatabaseSync(b.db, { timeout: 0 });
+  const exec = DatabaseSync.prototype.exec;
+  let write = "";
+  DatabaseSync.prototype.exec = function (sql: string) {
+    exec.call(this, sql);
+    if (!sql.startsWith("VACUUM INTO") || write) return;
+    try {
+      other.prepare("UPDATE items SET note = 'late'").run();
+      write = "written";
+    } catch (err) {
+      write = (err as Error).message;
+    }
+  };
+  try {
+    await b.swap();
+  } finally {
+    DatabaseSync.prototype.exec = exec;
+    other.close();
+  }
+  assert.equal(write, "database is locked");
+});
+
+test("a VACUUM, a checkpoint, a backup or another process on the file is not taken for a restore", async () => {
+  const b = await restorable();
+  const other = new DatabaseSync(b.db);
+  other.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+  assert.equal((await b.call("GET", "/api/backup", b.auth)).status, 200);
+  createDriftnet(b.env).store.close();
+  other.close();
+  assert.equal(b.dn.store.replaced, false);
+  assert.equal((await b.tool("driftnet_save_note", { title: "still", body: "x" })).isError, false);
+  assert.equal(createDriftnet({ ...b.env, DRIFTNET_DB: ":memory:" }).store.replaced, false);
+  // Nor is a file system that numbers no files, or one that can't be asked just now.
+  const real = fs.statSync;
+  const stat = (answer: unknown) => {
+    (fs as { statSync: unknown }).statSync = answer;
+    syncBuiltinESMExports();
+  };
+  try {
+    stat(() => {
+      throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    });
+    assert.equal(b.dn.store.replaced, false);
+    let ino = 0n;
+    stat(() => ({ dev: 1n, ino: ino++ }));
+    const store = createDriftnet(b.env).store;
+    assert.equal(store.replaced, false);
+  } finally {
+    stat(real);
+  }
 });
 
 test("settingsForBackup: allow-list plus secret filter", () => {
@@ -400,6 +567,61 @@ test("cli backup with a server up: sends the password, and --secrets needs it ag
   srv.close();
 });
 
+test("cli backup over an older file that others may read: only you can read the new one, with and without a server", { skip: process.platform === "win32" }, async () => {
+  const b = await boot();
+  const older = () => {
+    const file = join(mkdtempSync(join(tmpdir(), "driftnet-cli-out-")), "b.zip");
+    writeFileSync(file, "older");
+    chmodSync(file, 0o644);
+    return file;
+  };
+  const srv: Server = createServer((_req, res) => res.writeHead(200, { "content-type": "application/zip" }).end("PK-fake"));
+  servers.push(srv);
+  await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+  for (const url of [`http://127.0.0.1:${(srv.address() as { port: number }).port}`, "http://127.0.0.1:1"]) {
+    const out = older();
+    const { ctx, err } = cliCtx(b.home, { DRIFTNET_URL: url, DRIFTNET_TOKEN: PASSWORD });
+    assert.equal(await HANDLERS.backup!(ctx, ["-o", out, "--secrets"]), 0, err.join("\n"));
+    assert.equal(statSync(out).mode & 0o777, 0o600, url);
+    assert.equal(readFileSync(out).subarray(0, 2).toString(), "PK");
+  }
+});
+
+test("cli backup --secrets: a wrong password is called wrong", async () => {
+  // This computer is trusted, so only the second password is checked; without that trust the first one is refused.
+  for (const [trust, says] of [
+    ["on", /the admin password is wrong/],
+    ["off", /the server refused the password/],
+  ] as const) {
+    const home = mkdtempSync(join(tmpdir(), "driftnet-cli-wrong-"));
+    const env = { DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off", DRIFTNET_TOKEN: PASSWORD, DRIFTNET_LOCAL_TRUST: trust };
+    const srv = createApp({ dn: createDriftnet({ ...env }), env });
+    await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+    try {
+      const out = join(home, "s.zip");
+      const { ctx, err } = cliCtx(home, { DRIFTNET_URL: `http://127.0.0.1:${(srv.address() as { port: number }).port}` });
+      assert.equal(await HANDLERS.backup!(ctx, ["-o", out, "--secrets", "--token", "wrong"]), 1);
+      assert.match(err.join("\n"), says);
+      assert.ok(!existsSync(out));
+    } finally {
+      srv.close();
+    }
+  }
+});
+
+test("cli restore --print-settings: shows the settings, also while a server runs, and restores nothing", async () => {
+  const b = await boot();
+  const zipFile = join(mkdtempSync(join(tmpdir(), "driftnet-cli-zip-")), "r.zip");
+  writeFileSync(zipFile, (await genuine(b)).zip);
+  b.dn.store.upsert({ url: "https://backup.test/9", aliases: [], title: "item 9", judgement, summary: null, flags: [], source: "s" });
+  const before = readdirSync(b.home);
+  const { ctx, out, err } = cliCtx(b.home, { DRIFTNET_URL: "http://driftnet.test" });
+  ctx.fetch = (async () => Response.json({})) as typeof fetch; // a server answers
+  assert.equal(await HANDLERS.restore!(ctx, [zipFile, "--print-settings"]), 0, err.join("\n"));
+  assert.match(out.join("\n"), /^# driftnet settings \(secrets removed\)\n[\s\S]*Japanese/);
+  assert.deepEqual([readdirSync(b.home), b.dn.store.stats().items], [before, 4]);
+});
+
 test("cli restore: refuses while a server runs; with it stopped it restores, keeps the old data and lists the settings", async () => {
   const b = await boot();
   const g = await genuine(b);
@@ -423,7 +645,7 @@ test("cli restore: refuses while a server runs; with it stopped it restores, kee
   assert.equal(await HANDLERS.restore!(down.ctx, [zipFile]), 0, down.err.join("\n"));
   assert.match(down.out[0]!, /restored 3 items/);
   assert.ok(down.out.some((l) => /before-restore/.test(l)));
-  assert.ok(down.out.some((l) => /NOT applied/.test(l)) && !down.out.join("\n").includes("Japanese"));
+  assert.ok(down.out.some((l) => /NOT applied.*restore .*r\.zip --print-settings` shows them/.test(l)) && !down.out.join("\n").includes("Japanese"));
   assert.equal(createDriftnet({ DRIFTNET_HOME: b.home }).store.stats().items, 3);
   // a bad file
   const junk = join(tmpdir(), `junk-${Date.now()}.zip`);
@@ -457,18 +679,30 @@ test("backup: a default backup carries no signing secrets (not even in free page
   b.dn.store.setState("media_secret", "MEDIA-SECRET-VALUE-xyz");
   b.dn.store.setState("pack_secret", "PACK-SECRET-VALUE-xyz");
   b.dn.store.setState("folder_uses", "{}");
+  // Notifications: the key that signs them, and a device that was subscribed with it.
+  const pushKey = vapidKeys(b.dn.store).privateJwk.d!;
+  const phone = "https://fcm.googleapis.com/fcm/send/PHONE-ENDPOINT-xyz";
+  addSubscription(
+    b.dn.store,
+    { endpoint: phone, keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } },
+    "Phone",
+  );
   const plain = await unzipTo((await b.call("GET", "/api/backup", b.auth)).body);
   const keys = stateKeys(plain.db);
   assert.ok(!keys.includes("media_secret") && !keys.includes("pack_secret"), keys.join());
+  assert.ok(!keys.includes("push:vapid") && !keys.includes("push:subscriptions"), keys.join());
   assert.ok(keys.includes("folder_uses"), "other state stays");
   const bytes = readFileSync(plain.db);
   assert.ok(!bytes.includes("MEDIA-SECRET-VALUE") && !bytes.includes("PACK-SECRET-VALUE"), "the values must not linger in the file");
+  assert.ok(!bytes.includes(pushKey), "the notification key must not linger in the file");
+  assert.ok(!bytes.includes("PHONE-ENDPOINT-xyz"), "the notification endpoint must not linger in the file");
   const full = await unzipTo((await b.call("GET", "/api/backup?secrets=1", { ...b.auth, "x-driftnet-confirm": PASSWORD })).body);
   assert.ok(stateKeys(full.db).includes("media_secret") && stateKeys(full.db).includes("pack_secret"));
+  assert.ok(stateKeys(full.db).includes("push:vapid") && stateKeys(full.db).includes("push:subscriptions"), "with the secrets both stay, so notifications go on");
   // the same holds for the file-level snapshot used by the CLI
   const dest = join(mkdtempSync(join(tmpdir(), "driftnet-snap-")), "s.db");
   await snapshotTo(b.db, dest, false);
-  assert.ok(!stateKeys(dest).includes("media_secret"));
+  assert.ok(!stateKeys(dest).includes("media_secret") && !stateKeys(dest).includes("push:vapid"));
 });
 
 test("backup: the snapshot and the integrity check run in a worker, so the event loop keeps ticking", async () => {

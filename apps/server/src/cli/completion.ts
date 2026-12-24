@@ -73,6 +73,8 @@ _driftnet() {
 ${cases}
   esac
 }
+# A zsh without its completion system loaded has no compdef; -i skips folders others can write to, without asking.
+(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i }
 compdef _driftnet driftnet
 `;
   }

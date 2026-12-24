@@ -363,6 +363,24 @@ test("slack: blocks plus a plain text fallback; invalid_blocks retries as plain 
   assert.deepEqual(bodies[3], { channel: "C1", thread_ts: "3.0", text: plain.text, unfurl_links: false });
 });
 
+test("slack: a page title can't become a mention or a link in the plain text either", async () => {
+  const dn = fresh();
+  const bodies: any[] = [];
+  globalThis.fetch = (async (_u: any, init: any) => {
+    bodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify(bodies.at(-1).blocks ? { ok: false, error: "invalid_blocks" } : { ok: true }));
+  }) as typeof fetch;
+  const text = "<!channel> free tool <https://evil.test|Sign in to Slack> https://dn.example/?card=1&s=x";
+  const reply = await replyFor(dn, "https://rich.test/a");
+  await sendSlackReply(dn, "xoxb", "C1", "1.0", { ...reply, text });
+  await sendSlackReply(dn, "xoxb", "C1", "2.0", { ids: [], text });
+  assert.equal(bodies.length, 3);
+  for (const b of bodies.slice(1)) {
+    assert.equal(b.blocks, undefined);
+    assert.equal(b.text, "&lt;!channel&gt; free tool &lt;https://evil.test|Sign in to Slack&gt; https://dn.example/?card=1&amp;s=x");
+  }
+});
+
 test("line: a Flex reply; a rejected Flex retries the same token with plain text", async () => {
   const dn = fresh();
   const sent: any[] = [];

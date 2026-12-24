@@ -5,8 +5,8 @@ import { enrichFromVideo, substance, type VideoDeps } from "./extractors/video.t
 import { normalizeMedia } from "./media.ts";
 import { guard } from "./guard.ts";
 import type { Judge } from "./judge/index.ts";
-import type { RepoFacts, Store } from "./store.ts";
-import { enrichSchema, normalizeSummary, type Summarizer } from "./summarize.ts";
+import { DATA_RESTORED, type RepoFacts, type Store } from "./store.ts";
+import { enrichSchema, normalizeSummary, summaryDepth, type Summarizer } from "./summarize.ts";
 import type { Digest, IngestResult, Item, Judgement, PageContent, ShareContext, Suggestion, Summary } from "./types.ts";
 import { keywordSuggestions } from "./suggest.ts";
 import { canonicalize, extractUrls, hostOf } from "./url.ts";
@@ -150,6 +150,15 @@ export class Pipeline {
   }
 
   async ingest(url: string, ctx: ShareContext, depth = 0, page?: PageContent): Promise<IngestResult> {
+    const { store } = this.opts;
+    if (store.replaced) throw new Error(DATA_RESTORED);
+    const result = await this.ingestShared(url, ctx, depth, page);
+    // Again: reading the page took a while.
+    if (store.replaced) throw new Error(DATA_RESTORED);
+    return result;
+  }
+
+  private async ingestShared(url: string, ctx: ShareContext, depth: number, page?: PageContent): Promise<IngestResult> {
     if (this.refused(url)) throw new BlockedUrl(`${new URL(url).hostname} is blocked in your settings`);
     const running = this.inflight.get(url);
     if (running && !page) {
@@ -206,7 +215,8 @@ export class Pipeline {
       return { item: store.get(known.id)!, cached: true };
     }
 
-    const a = await this.analyze(digest, ctx.note);
+    // Repos found along the way (depth > 0) carry the same context, but the title is this link's alone.
+    const a = await this.analyze(digest, ctx.note, { url, title: (depth === 0 ? ctx.title : undefined) ?? hit?.title });
     digest = a.digest;
     // Another post may have finished analysing the same repo while this one awaited the model.
     const concurrent = digest.url !== url ? (store.findByUrl(url) ?? store.findByUrl(digest.url)) : null;
@@ -227,23 +237,28 @@ export class Pipeline {
       suggestions: a.suggestions,
       media: normalizeMedia(digest.media),
       repo: repoFacts(digest),
+      httpOnly: digest.httpOnly,
     });
     store.recordShare(item.id, ctx, url);
     // Stored without a model counts too (an agent's later summary is announced as item.updated by enrich()).
     this.done(store.get(item.id)!, hit ? "item.updated" : "item.added");
     const related = await this.resolveMentions(summary?.mentions ?? [], digest, ctx, depth);
     for (const r of related) store.linkFound(item.id, r.item.id);
-    return { item: store.get(item.id)!, cached: false, ...(related.length ? { related } : {}) };
+    const unread = (digest.title === digest.url && !digest.text) || a.flags.includes("needs-page");
+    const missing = unread ? "page" : this.opts.summarizer && item.pending ? "summary" : undefined;
+    return { item: store.get(item.id)!, cached: false, ...(missing ? { missing } : {}), ...(related.length ? { related } : {}) };
   }
 
   /** Guard → reputation → judge → summarise: everything between "page fetched" and "ready to store". */
-  private async analyze(digest: Digest, note: string | undefined) {
+  private async analyze(digest: Digest, note: string | undefined, asked: { url: string; title: string | undefined }) {
     const { store } = this.opts;
     // Reels and shorts that say nothing in text: captions, on-screen text, speech (local tools, optional).
     // Done before the guard, so what the video says is checked like page text.
     // What the model can be shown decides whether watch/vision can run at all (text-only models: they never do).
     const video = await enrichFromVideo(digest, { ...this.opts.video, media: this.opts.summarizer?.media ?? {} });
     digest = video.digest;
+    // A page that only knew its own address goes by the title the link came with, or already has.
+    if (asked.title && ["", asked.url, digest.url, hostOf(asked.url), hostOf(digest.url)].includes(digest.title)) digest = { ...digest, title: asked.title };
     const cleaned = guard(digest.text);
     const cleanedNote = note ? guard(note) : { text: undefined, flags: [] };
     // Title, meta values and picture captions reach the judge and the model too.
@@ -335,10 +350,10 @@ export class Pipeline {
     this.refreshing.add(id);
     try {
       if (this.refused(old.url)) throw new BlockedUrl(`${hostOf(old.url)} is blocked in your settings`);
-      const digest = await this.followToTool(await extract(old.url));
+      const digest = await this.followToTool(await extract(httpsForm(old.url)));
       // A page that is down or walled now must not wipe a good summary.
       if (!digest.text.trim() && old.summary) throw new Error("The page returned no content; kept the existing summary.");
-      const a = await this.analyze(digest, store.notes(id, 1)[0]);
+      const a = await this.analyze(digest, store.notes(id, 1)[0], { url: old.url, title: old.summary ? undefined : old.title });
       const item = store.refreshItem(id, {
         title: a.summary?.name ?? a.digest.title,
         judgement: a.judgement,
@@ -348,6 +363,7 @@ export class Pipeline {
         suggestions: a.suggestions,
         media: normalizeMedia(a.digest.media),
         repo: repoFacts(a.digest),
+        httpOnly: a.digest.httpOnly,
       });
       // The cooldown starts once a refresh worked: a failed one (page down, model error) can be retried at once.
       this.lastRefresh.set(id, Date.now());
@@ -367,7 +383,7 @@ export class Pipeline {
     const old = store.get(id);
     if (!old) return null;
     if (this.refused(old.url)) throw new BlockedUrl(`${hostOf(old.url)} is blocked in your settings`);
-    const digest = await this.followToTool(await extract(old.url));
+    const digest = await this.followToTool(await extract(httpsForm(old.url)));
     return store.setMedia(id, normalizeMedia(digest.media));
   }
 
@@ -380,7 +396,7 @@ export class Pipeline {
     const seen = new Set([digest.url, ...digest.outlinks, ...extractUrls(digest.text)].map((u) => canonicalize(u)).filter(Boolean));
     const claimed = summary.primaryUrl ? canonicalize(summary.primaryUrl) : null;
     const { primaryUrl: _dropped, ...rest } = summary;
-    if (claimed && seen.has(claimed)) return { ...rest, primaryUrl: claimed };
+    if (claimed && seen.has(claimed)) return { ...rest, primaryUrl: digest.httpOnly && claimed === digest.url ? claimed.replace(/^https:/, "http:") : claimed };
     if (digest.kind === "post" || digest.kind === "video") {
       // The name as written (may be translated in the post), then the model's guess
       // of the repo name; either only counts if GitHub has an exact match.
@@ -416,7 +432,8 @@ export class Pipeline {
   async enrich(id: number, input: unknown, agent: string): Promise<{ ok: true; result: IngestResult } | { ok: false; error: string }> {
     const item = this.opts.store.get(id);
     if (!item) return { ok: false, error: `No item ${id}.` };
-    if (!item.pending) return { ok: false, error: `Item ${id} is not pending (already summarised, skipped or blocked).` };
+    const taken = { ok: false as const, error: `Item ${id} is not pending (already summarised, skipped or blocked).` };
+    if (!item.pending) return taken;
 
     const parsed = enrichSchema(Object.keys(this.opts.categories)).safeParse(input);
     if (!parsed.success) return { ok: false, error: `Invalid summary: ${parsed.error.message.slice(0, 300)}` };
@@ -426,10 +443,12 @@ export class Pipeline {
     const g = guard(text);
     if (g.flags.length) return { ok: false, error: `Rejected: ${g.flags.join(", ")} in the summary.` };
 
-    const summary = normalizeSummary(fields);
+    const summary = normalizeSummary(fields, summaryDepth(this.opts.video?.env));
     if (summary.primaryUrl && !(await urlExists(summary.primaryUrl))) delete summary.primaryUrl;
 
-    const saved = this.opts.store.enrich(id, summary, agent, { ...(category ? { category } : {}), ...(worth ? { worth } : {}) });
+    // Another agent may have been faster while the link was checked.
+    const saved = this.opts.store.enrichPending(id, summary, agent, { ...(category ? { category } : {}), ...(worth ? { worth } : {}) });
+    if (!saved) return taken;
     this.done(saved, "item.updated");
     const digest: Digest = { url: saved.url, kind: saved.kind, title: saved.title, text: "", outlinks: [], meta: {} };
     const related = await this.resolveMentions(summary.mentions ?? [], digest, { platform: "agent", chatId: agent }, 0);
@@ -471,6 +490,9 @@ export class Pipeline {
     };
   }
 }
+
+/** A card's address as it is fetched and compared: https first, even if only http answered last time. */
+const httpsForm = (url: string) => url.replace(/^http:/, "https:");
 
 /** Prefer what the browser saw when it says more than the anonymous fetch did. */
 function withPage(digest: Digest, page: PageContent | undefined): Digest {

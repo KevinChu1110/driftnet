@@ -186,7 +186,15 @@ test("subtitle parsing drops timing, tags and scrolling repeats", () => {
   const vtt =
     "WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000 align:start\nHello <c.color>there</c>\n\n00:00:02.000 --> 00:00:04.000\nHello there\nthis is Cursor\n\n00:00:04.000 --> 00:00:05.000\nthis is Cursor\n";
   assert.equal(parseSubtitles(vtt), "Hello there this is Cursor");
+  assert.equal(parseSubtitles("ignore --!>\nkeep this line"), "keep this line", "the HTML comment end spelling is not caption text");
   assert.equal(parseSubtitles("write &amp;lt;br&amp;gt; &lt;b&gt; Q&amp;A"), "write &lt;br&gt; <b> Q&A", "each entity is decoded once");
+});
+
+test("subtitle header lines go, spoken lines that start with the same word stay", () => {
+  const spoken = ["Language models are great", "Kind of a big deal", "NOTEBOOKLM is new", "STYLE matters", "Languages like Rust"];
+  for (const line of spoken) assert.equal(parseSubtitles(`WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n${line}\n`), line);
+  const header = "WEBVTT - made by hand\nKind: captions\nLanguage: zh-TW\n\nSTYLE\n\nNOTE\n\nNOTE reviewed twice\n\n00:00:00.000 --> 00:00:02.000\nHello\n";
+  assert.equal(parseSubtitles(header), "Hello");
 });
 
 test("OCR dedupe: repeated, partial and junk lines go; the fuller read stays", () => {

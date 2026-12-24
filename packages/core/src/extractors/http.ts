@@ -104,10 +104,13 @@ export function withoutCounts(s: string): string {
   return bar >= 0 && /views|觀看|reactions|心情/i.test(s.slice(0, bar)) ? s.slice(bar + 1).trimStart() : s;
 }
 
+/** The character a numeric entity stands for. A number past the last character stays as written: fromCodePoint would throw, and the whole page be lost. */
+const numbered = (entity: string, n: number): string => (n <= 0x10ffff ? String.fromCodePoint(n) : entity);
+
 export function decodeEntities(s: string): string {
   return s
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (m, n: string) => numbered(m, Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n: string) => numbered(m, parseInt(n, 16)))
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")

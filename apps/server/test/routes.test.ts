@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { cardSig, createDriftnet } from "@driftnet/core";
 import { contained, createApp, routes } from "../src/app.ts";
 import type { Route } from "../src/route.ts";
+import { Settings } from "../src/settings.ts";
 
 const PASSWORD = "route-table-test-password-1A!";
 const READ_KEY = "route-table-read-key";
@@ -16,7 +17,8 @@ after(() => {
   for (const s of servers) s.close();
 });
 
-async function start(extra: Record<string, string> = {}) {
+/** `fromFile`: the settings count as read from the .env file, so the page may change them. */
+async function start(extra: Record<string, string> = {}, fromFile = false) {
   const env: NodeJS.ProcessEnv = {
     DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-routes-")),
     DRIFTNET_JUDGE: "off",
@@ -26,7 +28,7 @@ async function start(extra: Record<string, string> = {}) {
     ...extra,
   };
   const dn = createDriftnet(env);
-  const server = createApp({ dn, env, port: 0 });
+  const server = createApp({ dn, env, port: 0, ...(fromFile ? { settings: new Settings(env, new Set()) } : {}) });
   servers.push(server);
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
@@ -229,6 +231,69 @@ test("DRIFTNET_LOCAL_TRUST=off: a request from this machine is a reader until it
   assert.equal((await call("GET", "/api/settings", auth)).status, 200);
   const removed = await call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
   assert.equal(removed.status, 400);
+});
+
+test("private reading and a password: neither can be saved away from the other, however the value is written", async () => {
+  const auth = { authorization: `Bearer ${PASSWORD}` };
+  const closed = await start({ DRIFTNET_ACCESS: "Private" }, true);
+  assert.equal((await closed.call("GET", "/api/items")).status, 401);
+  const removed = await closed.call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
+  assert.equal(removed.status, 400, "the password stays while reading is private");
+  assert.match(removed.body, /private access needs an admin password/);
+  // No password yet, so this machine itself changes the settings.
+  const open = await start({ DRIFTNET_TOKEN: "" }, true);
+  const save = (values: object) => fetch(`http://127.0.0.1:${open.port}/api/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ values }) });
+  for (const values of [{ DRIFTNET_ACCESS: "private" }, { DRIFTNET_ACCESS: " private " }, { DRIFTNET_ACCESS: "private", DRIFTNET_TOKEN: " " }]) {
+    const res = await save(values);
+    assert.equal(res.status, 400, JSON.stringify(values));
+    assert.match(await res.text(), /private access needs an admin password/);
+  }
+});
+
+test("the wait after 20 wrong passwords: a valid credential that lacks permission never causes it", async () => {
+  const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
+  const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+  const session = JSON.parse((await call("POST", "/api/session", bearer(PASSWORD), {})).body) as { token: string };
+  const refusals: [string, string, Record<string, string>][] = [
+    ["GET", "/api/items/1/shares", bearer(dn.store.createAgentToken({ name: "w", scope: "write" }).token)],
+    ["GET", "/api/items/1/shares", bearer(dn.store.createAgentToken({ name: "r", scope: "read" }).token)],
+    ["GET", "/api/settings", bearer(READ_KEY)],
+    ["GET", `/api/settings?key=${READ_KEY}`, {}],
+    ["POST", "/api/session", bearer(session.token)], // wants the password itself
+    ["PUT", "/api/settings", { ...bearer(PASSWORD), origin: "https://elsewhere.test" }],
+  ];
+  for (const [i, [method, path, headers]] of refusals.entries()) {
+    const from = { ...headers, "x-forwarded-for": `192.0.2.${i + 1}` };
+    for (let n = 0; n < 25; n++) assert.equal((await call(method, path, from, method === "GET" ? undefined : {})).status, 403, `${method} ${path} #${n}`);
+    const { origin: _, ...own } = from as Record<string, string>;
+    assert.equal((await call("GET", path.includes("key=") ? `/api/stats?key=${READ_KEY}` : "/api/stats", own)).status, 200, `${method} ${path}: still let in`);
+  }
+});
+
+test("the wait after 20 wrong passwords: a valid credential next to the guess, or between guesses, changes nothing", async () => {
+  const { call, dn } = await start({ DRIFTNET_ACCESS: "private" });
+  const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+  const session = JSON.parse((await call("POST", "/api/session", bearer(PASSWORD), {})).body) as { token: string };
+  const write = bearer(dn.store.createAgentToken({ name: "w", scope: "write" }).token);
+  const guesses: [string, Record<string, string>][] = [
+    ["/api/settings", bearer("wrong")],
+    ["/api/items?key=wrong", {}],
+    ["/api/items?k%65y=wrong", {}], // the same parameter, spelled another way
+    [`/api/items?key=${PASSWORD}`, {}], // the password never counts in a URL: right and wrong must look the same there
+    [`/api/settings?key=${READ_KEY}`, bearer("wrong")],
+    ["/api/settings?key=wrong", bearer(READ_KEY)],
+    ["/api/backup?secrets=1", { ...bearer(session.token), "x-driftnet-confirm": "wrong" }],
+  ];
+  for (const [i, [path, headers]] of guesses.entries()) {
+    const from = { "x-forwarded-for": `198.51.100.${i + 1}` };
+    for (let n = 0; n < 20; n++) {
+      const { status } = await call("GET", path, { ...headers, ...from });
+      assert.ok(status === 401 || status === 403, `${path} #${n}: ${status}`);
+      if (n < 19) assert.equal((await call("GET", "/api/stats", { ...write, ...from })).status, 200, `${path}: a valid request between guesses`);
+    }
+    assert.equal((await call("GET", path, { ...headers, ...from })).status, 429, path);
+    assert.equal((await call("GET", "/api/stats", { ...bearer(PASSWORD), ...from })).status, 429, `${path}: the right password waits too`);
+  }
 });
 
 /** One request exactly as written, so the address and the Host header can be ones Node's own client refuses to send. */

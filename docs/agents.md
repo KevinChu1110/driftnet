@@ -22,7 +22,9 @@ Claude Desktop, pi, Hermes, OpenClaw or any MCP client connects to `/mcp` (Strea
 share key filled in. To push instead, set an outgoing webhook (`DRIFTNET_WEBHOOK_URL`, see [Settings](settings.md)): every new card, and every summary written or redone, is POSTed
 as JSON, signed with `X-Driftnet-Signature` when a secret is set.
 
-On the same computer, the stdio server needs no password and reads the same catalogue as the page.
+On the same computer, the stdio server needs no password and reads the same catalogue as the page. If yours is in
+a custom folder (`DRIFTNET_HOME`), `driftnet init` writes that into the config; on 2.1.3 and older, add it to the
+server's `env` yourself.
 Claude Code: `claude mcp add driftnet -- npx -y driftnet mcp`. Claude Desktop, in `claude_desktop_config.json`:
 
 ```json

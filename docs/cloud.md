@@ -107,7 +107,8 @@ are deleted. Picture caches are not included; they are fetched again when needed
 
 **Snapshots on the same disk do not survive losing that disk.** Point `DRIFTNET_CLOUD_BACKUP_DIR` at
 other storage, or copy it off the machine on a schedule (restic, rclone, your host's volume snapshots).
-A snapshot holds every account's data: keep it as private as the live data.
+A snapshot holds every account's data, and its `control.db` holds the password of every catalogue: keep it as
+private as the live data.
 
 To restore: stop the server, then put a snapshot's `control.db` and `tenants/` in place of the ones in
 `DRIFTNET_CLOUD_DATA` (remove any `-wal` and `-shm` files next to the databases you replace), and start

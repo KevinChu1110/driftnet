@@ -354,7 +354,11 @@ test("auto mode turns on only for a local Ollama that has the model; off means o
   assert.equal(await createEmbedder({}, { fetch: down }), undefined);
   assert.equal(await createEmbedder({ DRIFTNET_EMBED: "off" }, { fetch: has }), undefined);
   const sem = new Semantic(new Store(":memory:"), { fetch: down });
-  assert.match(await sem.configure({}), /^semantic search: off/);
+  // A full address: an installed driftnet has no docs folder.
+  assert.match(
+    await sem.configure({}),
+    /^semantic search: off \(no local embedding model found\); see https:\/\/github\.com\/KevinChu1110\/driftnet\/blob\/main\/docs\/how-it-works\.md#search-by-meaning$/,
+  );
   assert.equal(sem.enabled, false);
 });
 
@@ -630,6 +634,55 @@ test("query-only: after a change on the settings page no query goes to the old p
   await stubborn.configure(cloud, { queryOnly: true, reload: () => cloud });
   assert.equal(await stubborn.queryVec("login"), null);
   assert.deepEqual(queries(), []);
+});
+
+test("query-only: a new key, floor or local model reaches a process that is already running", async () => {
+  const { writer, reader } = await twoProcesses();
+  let goodKey = "secret-A";
+  let pulled = false;
+  const refused: string[] = [];
+  const fetch = (async (url: string, init: RequestInit) => {
+    if (url.endsWith("/api/tags")) return Response.json({ models: pulled ? [{ name: "nomic-embed-text:latest" }] : [] });
+    const { input } = JSON.parse(String(init.body)) as { input: string[] };
+    if (url.endsWith("/api/embed")) return Response.json({ embeddings: input.map((t) => [...vec(t)]) });
+    const key = (init.headers as Record<string, string>).authorization!;
+    if (key === `Bearer ${goodKey}`) return Response.json({ data: input.map((t, index) => ({ index, embedding: [...vec(t)] })) });
+    refused.push(key);
+    return new Response("{}", { status: 401 });
+  }) as never;
+  const log: string[] = [];
+  const web = new Semantic(writer, { fetch });
+  const agent = new Semantic(reader, { fetch, cooldownMs: 0, log: (l) => log.push(l) });
+  let file: NodeJS.ProcessEnv = {};
+  const save = async (env: NodeJS.ProcessEnv) => {
+    file = env;
+    await web.configure(env);
+    await web.idle();
+  };
+  const oauth = add(writer, "https://a.test/1", "Sign in helper", sum("OAuth kit", { oneLiner: "OAuth flows" }));
+  const cloud = { DRIFTNET_EMBED_PROVIDER: "openai", DRIFTNET_EMBED_API_KEY: "secret-A" };
+  await save(cloud);
+  await agent.configure(file, { queryOnly: true, reload: () => file });
+  assert.ok(await agent.queryVec("login"));
+
+  await save({ ...cloud, DRIFTNET_EMBED_FLOOR: "0.8" });
+  assert.equal((await agent.queryVec("login"))?.floor, 0.8);
+  await save(cloud);
+  assert.equal((await agent.queryVec("login"))?.floor, web.floor, "and back to the model's own");
+
+  goodKey = "secret-B";
+  await save({ ...cloud, DRIFTNET_EMBED_API_KEY: "secret-B" });
+  assert.deepEqual(ids(reader, "signin", await agent.queryVec("signin")), [oauth.id]);
+  assert.deepEqual(refused, [], "the old key is not tried again");
+  const stored = JSON.stringify(reader.stateWithPrefix(""));
+  assert.doesNotMatch(stored + log.join("\n"), /secret/, "no key in the file or the log");
+
+  // Nothing named: a model on this machine, pulled after the agent started. No setting changes, only the server looks again.
+  await save({});
+  assert.equal(await agent.queryVec("login"), null);
+  pulled = true;
+  await save({});
+  assert.deepEqual(ids(reader, "login", await agent.queryVec("login")), [oauth.id]);
 });
 
 test("a card changed by another process while it is being embedded is embedded again", async () => {

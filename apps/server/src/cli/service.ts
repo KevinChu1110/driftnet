@@ -3,6 +3,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 import { parseArgs, UsageError } from "./args.ts";
+import { ensureDriftnet } from "./client.ts";
 import type { Ctx } from "./commands.ts";
 import { realRun, type RunResult } from "./init.ts";
 
@@ -77,7 +78,7 @@ function thisVersion(): string {
 }
 
 /** Is something listening on the port, and is it driftnet? */
-async function realProbe(ctx: Ctx, port: number): Promise<PortState> {
+export async function realProbe(ctx: Pick<Ctx, "fetch">, port: number): Promise<PortState> {
   const open = await new Promise<boolean>((resolve) => {
     const s = connect({ host: "127.0.0.1", port });
     s.setTimeout(1500, () => {
@@ -92,9 +93,8 @@ async function realProbe(ctx: Ctx, port: number): Promise<PortState> {
   });
   if (!open) return "free";
   try {
-    const r = await ctx.fetch(`http://127.0.0.1:${port}/api/stats`, { signal: AbortSignal.timeout(2000) });
-    const body = (await r.json()) as { items?: unknown };
-    return typeof body.items === "number" ? "driftnet" : "other";
+    await ensureDriftnet({ url: `http://127.0.0.1:${port}`, port: String(port), env: {} }, ctx.fetch);
+    return "driftnet";
   } catch {
     return "other";
   }

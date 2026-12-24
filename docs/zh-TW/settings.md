@@ -2,8 +2,11 @@
 
 # 設定
 
-所有設定都是環境變數，通常寫在 `~/.driftnet/.env`，範例見 [`.env.example`](../../.env.example)。
+所有設定都是環境變數，通常寫在 `~/.driftnet/.env`，常用的見 [`.env.example`](../../.env.example)，這一頁是完整清單。
 常用的也可以在網頁的 **⚙ 設定** 改；由執行環境本身（systemd、Docker、shell）設定的變數優先，在網頁上只能看不能改。
+
+driftnet 啟動時會檢查設定：`DRIFTNET_ACCESS`、`DRIFTNET_LOCAL_TRUST`、`DRIFTNET_TRUST_PROXY` 或 `PORT` 寫錯時不會啟動，並說明是哪個設定；
+檔案裡的數量設定不是整數或低於下限時只會警告並改用預設值；高於上限的整數會警告並改用上限。
 
 <details>
 <summary><b>全部設定</b></summary>
@@ -26,7 +29,7 @@
 | `DRIFTNET_CLI_PATH` | `claude`／`gemini` | `claude-cli`／`gemini-cli` 使用的執行檔 |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | 同時最多跑幾個 CLI |
 | `DRIFTNET_LANGUAGE` | `English` | 摘要和 bot 回覆的語言 |
-| `DRIFTNET_SUMMARY_DEPTH` | `standard` | 每張卡片寫多少：`brief`、`standard` 或 `detailed` |
+| `DRIFTNET_SUMMARY_DEPTH` | `standard` | 每張卡片寫多少：`brief`、`standard` 或 `detailed`（只有 `detailed` 會保留試用方式） |
 | `DRIFTNET_LOCALE` | 跟 `DRIFTNET_LANGUAGE` | 強制 bot 自己的用語用 `en`、`zh-TW`、`zh-CN`、`ja`、`ko` 或 `es` |
 | `DRIFTNET_REPLY` | `link` | 聊天回覆：`link`（一行＋網頁連結）、`full`（摘要直接貼在聊天室）或 `off` |
 | `DRIFTNET_REPLY_STYLE` | `rich` | `rich`（embed、Block Kit、Flex 卡片、投票按鈕）或 `text`（純文字） |
@@ -51,8 +54,8 @@
 | `DRIFTNET_UPDATE_CHECK` | 關閉 | 設 `1` 後，driftnet 啟動時會向 `registry.npmjs.org` 查最新版本號（一天最多一次），有新版就在網頁標題列顯示小提示「driftnet x.y.z 已發布」（`driftnet status` 也會顯示）。不會傳送任何與你有關的資料。預設關閉，設 `1` 才開啟 |
 | `DRIFTNET_EMBED` | `auto` | 以語意搜尋：`auto` 或 `off`。其他 `DRIFTNET_EMBED_*` 設定見[以語意搜尋](how-it-works.md#以語意搜尋) |
 | `DRIFTNET_BLOCK_DOMAINS` | — | 永遠不收錄的網域（含子網域），用逗號分隔 |
-| `DRIFTNET_LINKS_PER_MESSAGE` | `10` | 一則聊天訊息最多讀幾條連結，其餘不讀（每條連結都可能花一次模型呼叫，而群組裡任何人都能貼連結） |
-| `DRIFTNET_LINKS_PER_HOUR` | `60` | 每個聊天室／頻道每小時最多讀幾條連結，超過的不讀，等這一小時過去 |
+| `DRIFTNET_LINKS_PER_MESSAGE` | `10` | 一則聊天訊息最多讀幾條連結（1 到 999），其餘不讀（每條連結都可能花一次模型呼叫，而群組裡任何人都能貼連結） |
+| `DRIFTNET_LINKS_PER_HOUR` | `60` | 每個聊天室／頻道每小時最多讀幾條連結（⚙ 設定可填 1 到 9999，這裡最多 100000），超過的不讀，等這一小時過去 |
 | `DRIFTNET_HEALTH` | `off` | `weekly` 約每週重新檢查連結，並標記失效、封存、久未更新的卡片（見「連結健康檢查」）。預設關閉：會對外發送請求 |
 | `DRIFTNET_VIDEO` | `auto` | `auto` 使用已安裝的 `yt-dlp`、`ffmpeg`、`tesseract`、`whisper`；`captions` 只讀字幕和說明（省電）；`watch` 在 `auto` 之後，仍太少時讓 Gemini／Vertex 直接看影片（會把影片或 YouTube 連結送給該模型）；`off` 完全不讀影片（見「Reels 與 Shorts」） |
 | `DRIFTNET_VIDEO_FRAMES` | `off` | `vision` 在內容仍太少時，把最多 8 張不重複的畫面附在同一次摘要請求裡（只送給你設定的模型，模型必須看得懂圖片，例如 Ollama 的視覺模型） |
@@ -68,7 +71,7 @@
 | `DRIFTNET_PUBLIC_URL` | — | 回覆裡附上網頁連結 |
 | `DRIFTNET_HOME` | `~/.driftnet` | 放 `.env`、資料庫和服務日誌的資料夾 |
 | `DRIFTNET_DB` | `~/.driftnet/driftnet.db` | SQLite 檔案位置 |
-| `DRIFTNET_HOST`／`PORT` | `127.0.0.1`／`8787` | 監聽位址。沒有 `DRIFTNET_TOKEN` 時，只有本機與允許的本機擴充功能可修改清單；公開模式下遠端訪客只能讀取。設 `DRIFTNET_ACCESS=private` 可讓讀取也需要金鑰 |
+| `DRIFTNET_HOST`／`PORT` | `127.0.0.1`／`8787` | 監聽位址。沒有 `DRIFTNET_TOKEN` 時，只有本機與允許的本機擴充功能可修改清單；遠端訪客只能讀取。設了密碼之後，再設 `DRIFTNET_ACCESS=private` 可讓讀取也需要金鑰 |
 | `DRIFTNET_ALLOWED_HOSTS` | — | driftnet 只回應發給本機、`DRIFTNET_PUBLIC_URL`、tunnel 或這裡列出的主機名稱（逗號分隔）的請求，避免網頁透過 DNS 手法連進來。帶著密碼、金鑰或 token 的請求，以及有簽章的聊天 webhook，用任何名稱都能通過 |
 | `DRIFTNET_OPEN` | `1` | 還沒存過設定（沒有 `~/.driftnet/.env`）時，`npx driftnet` 啟動會自動開瀏覽器；存過之後請自己打開網頁。設 `0` 則一律不開 |
 | `DRIFTNET_MEDIA_CACHE_MB` | `300` | 卡片圖片快取可用的磁碟空間 |
@@ -82,16 +85,16 @@
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |
 
 **HTTP：** `GET /` · `GET /api/items[/:id]`（`?view=favorites|trash`；更正過拼字的搜尋會帶 `X-Search-Corrected` 標頭（URI 編碼），`?fuzzy=0` 可關閉）· `POST /api/items/:id/feedback` ·
-`POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack`（`?s=` 簽名連結）· `GET /api/folders/:id/pack-link` · `POST /api/ingest` ·
+`POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack`（`?s=` 簽名連結）· `GET /api/folders/:id/pack-link` · `POST /api/ingest`（新卡片的回覆可能帶 `missing`：`page` 或 `summary`）·
 `POST /api/chat` · `POST /api/digest/send`（`{"dryRun": true}` 只顯示內容）· `POST /api/pending` · `POST /api/items/:id/enrich` · `GET /api/stats` ·
-`PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id`（限垃圾桶內）· `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export`（`?format=vault`）· `POST /api/import`（`{content}` 或資料夾包的 `{url}`）· `GET /api/import/:job` ·
+`PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id`（限垃圾桶內）· `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export`（`?format=vault`、`?folder=<id>`）· `POST /api/import`（`{content}` 或資料夾包的 `{url}`）· `GET /api/import/:job` ·
 `GET|PUT /api/settings`（限本機，或帶 token）· `GET /api/backup`（`?secrets=1` 並在 `X-Driftnet-Confirm` 標頭再送一次密碼）· `POST /api/backup/restore`（body 是 zip；兩者都限管理密碼）· `POST|DELETE /api/session`（網頁登入：用密碼換工作階段，`DELETE` 結束它）· `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]`（撤銷，或移除已撤銷的；限管理密碼）· `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
 
 </details>
 
 ## 備份與還原
 
-**⚙ 設定 › 一般 › 備份** 會下載一個 zip：`driftnet.db`（一致的快照，driftnet 執行中也能做）、`settings.env` 和 `manifest.json`（driftnet 版本、資料庫結構版本、日期、卡片數）。**`settings.env` 不含密碼、金鑰和 token**；勾選「包含密碼和金鑰」並再輸入一次管理員密碼才會保留。從檔案還原時會先檢查（必須是 driftnet 的備份、資料庫完整、不是來自較新版的 driftnet），把目前的資料留成 `driftnet.db.before-restore-<時間>`，並在 driftnet 下次啟動時換上備份，所以頁面會請你重新啟動。備份裡的設定只會顯示、不會自動套用，需要的自己複製。只有管理員密碼能備份或還原，分享金鑰和 agent token 都不行。終端機：`npx driftnet backup -o driftnet.zip`（沒開時也能用）和 `npx driftnet restore driftnet.zip`（driftnet 必須先停掉）。
+**⚙ 設定 › 一般 › 備份** 會下載一個 zip：`driftnet.db`（一致的快照，driftnet 執行中也能做）、`settings.env` 和 `manifest.json`（driftnet 版本、資料庫結構版本、日期、卡片數）。**`settings.env` 不含密碼、金鑰和 token**；勾選「包含密碼和金鑰」並再輸入一次管理員密碼才會保留。通知用的金鑰和已訂閱的裝置也不會放進去，所以還原這種備份後，每台裝置要重新開啟通知。從檔案還原時會先檢查（必須是 driftnet 的備份、資料庫完整、不是來自較新版的 driftnet），把目前的資料留成 `driftnet.db.before-restore-<時間>`，並在 driftnet 下次啟動時換上備份，所以頁面會請你重新啟動。備份裡的設定只會顯示、不會自動套用，需要的自己複製。只有管理員密碼能備份或還原，分享金鑰和 agent token 都不行。終端機：`npx driftnet backup -o driftnet.zip`（沒開時也能用）和 `npx driftnet restore driftnet.zip`（driftnet 必須先停掉）。自己啟動 driftnet 的 agent（`driftnet mcp`）還開著舊資料：還原後請重新連接它們的 driftnet MCP 伺服器，在那之前它們只會回報錯誤，不會儲存。
 
 ### 進階環境變數
 

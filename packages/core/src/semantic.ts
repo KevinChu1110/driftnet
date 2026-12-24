@@ -45,6 +45,8 @@ export function embedText(item: Item, opts: { includeNote: boolean; folder?: str
  */
 export const contextualEmbedding = (env: NodeJS.ProcessEnv): boolean => /^(on|1|true|yes)$/i.test(env.DRIFTNET_EMBED_CONTEXT?.trim() ?? "");
 
+const settingsOf = (env: NodeJS.ProcessEnv): string => JSON.stringify(Object.entries(env).sort());
+
 const hashOf = (model: string, text: string) => createHash("sha256").update(`${model}\n${text}`).digest("hex").slice(0, 24);
 
 export interface SemanticOptions {
@@ -99,10 +101,13 @@ export class Semantic {
    * are embedded here. Stored vectors are never dropped or replaced, and a card changed here is left for that process.
    */
   private queryOnly = false;
-  /** Query-only: how to read the settings again, the choice in use, and the last one of the server's that was tried. */
+  /** Query-only: how to read the settings again, and the choice in use. */
   private reload: (() => NodeJS.ProcessEnv) | undefined;
   private choice: string | undefined;
-  private tried: string | undefined;
+  /** The settings configure() read last, to notice a change. There are keys in it: only ever compared, never logged or stored. */
+  private settings = "";
+  private configuredAt = 0;
+  private following: Promise<void> | undefined;
 
   /** True once configure() has run (the server started it); reconfigure() then keeps it in step with the settings. */
   configured = false;
@@ -128,6 +133,8 @@ export class Semantic {
     this.configured = true;
     if (opts.queryOnly !== undefined) this.queryOnly = opts.queryOnly;
     if (opts.reload) this.reload = opts.reload;
+    this.settings = settingsOf(env);
+    this.configuredAt = Date.now();
     const choice = embedChoice(env);
     // First, so agents stop using the old provider at once, not after a look for a local one.
     if (!this.queryOnly) this.store.setState("embed_choice", choice);
@@ -154,7 +161,7 @@ export class Semantic {
     }
     return embedder
       ? `semantic search: on (${embedder.label}${embedder.local ? ", local" : ""}); ${this.store.vectors.count()} items embedded, the rest in the background`
-      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : ' (no local embedding model found; see docs/how-it-works.md "Search by meaning")'}`;
+      : `semantic search: off${problem ? ` (${problem})` : (env.DRIFTNET_EMBED ?? "auto").toLowerCase() === "off" ? "" : " (no local embedding model found); see https://github.com/KevinChu1110/driftnet/blob/main/docs/how-it-works.md#search-by-meaning"}`;
   }
 
   /** Install an embedder (tests, plugins). Vectors of another model are dropped, then the backfill starts. */
@@ -305,23 +312,29 @@ export class Semantic {
   }
 
   /**
-   * Query-only: is this process still on the server's settings? Turned off or pointed elsewhere on the settings page, a
-   * query must not go to the old provider. Each new choice is read once; if it still differs (this process was started
-   * with settings of its own), search stays on keywords.
+   * Query-only: is this process still on the server's settings? They are read again for each query, so a new key,
+   * floor or provider reaches it too. Turned off or pointed elsewhere on the settings page, a query must not go to the
+   * old provider: if the choice still differs (this process was started with settings of its own), search stays on keywords.
    */
   private async follow(): Promise<boolean> {
+    // One look at a time: searches that arrive together share it.
+    if (this.reload) await (this.following ??= this.reread(this.reload).finally(() => (this.following = undefined)));
     const theirs = this.store.getState("embed_choice");
-    if (theirs === undefined || theirs === this.choice) return true;
-    if (this.reload && theirs !== this.tried) {
-      this.tried = theirs;
-      try {
-        const line = await this.configure(this.reload());
-        this.opts.log?.(line);
-      } catch (e) {
-        this.opts.log?.(`semantic: ${e instanceof Error ? e.message : "error"}`);
-      }
+    return theirs === undefined || theirs === this.choice;
+  }
+
+  private async reread(reload: () => NodeJS.ProcessEnv): Promise<void> {
+    try {
+      const env = reload();
+      const changed = settingsOf(env) !== this.settings;
+      // The same settings can find a local model that was not there before: the server did.
+      const look = !this.embedder && this.store.getState("embed_model") !== undefined && Date.now() - this.configuredAt >= this.opts.cooldownMs;
+      if (!changed && !look) return;
+      const line = await this.configure(env);
+      if (changed || this.embedder) this.opts.log?.(line);
+    } catch (e) {
+      this.opts.log?.(`semantic: ${e instanceof Error ? e.message : "error"}`);
     }
-    return theirs === this.choice;
   }
 
   /**
@@ -381,7 +394,7 @@ export class Semantic {
       if (this.cache.size > this.opts.cacheSize) this.cache.delete(this.cache.keys().next().value!);
       return { vec, floor: this.floor };
     } catch {
-      this.coolUntil = Date.now() + this.opts.cooldownMs;
+      if (embedder === this.embedder) this.coolUntil = Date.now() + this.opts.cooldownMs;
       return null;
     } finally {
       clearTimeout(timer);

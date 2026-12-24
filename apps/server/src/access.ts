@@ -30,8 +30,10 @@ import { sessionOk } from "./sessions.ts";
  */
 export const token = (env: NodeJS.ProcessEnv) => env.DRIFTNET_TOKEN || undefined;
 export const readKey = (env: NodeJS.ProcessEnv) => env.DRIFTNET_READ_KEY || undefined;
-export const isPrivate = (env: NodeJS.ProcessEnv) => env.DRIFTNET_ACCESS === "private";
-export const localTrust = (env: NodeJS.ProcessEnv) => (env.DRIFTNET_LOCAL_TRUST ?? "").trim().toLowerCase() !== "off";
+/** A choice as the startup check reads it (config.ts): "Private" or " private " must not pass there and mean public here. */
+const choice = (value: string | undefined) => (value ?? "").trim().toLowerCase();
+export const isPrivate = (env: NodeJS.ProcessEnv) => choice(env.DRIFTNET_ACCESS) === "private";
+export const localTrust = (env: NodeJS.ProcessEnv) => choice(env.DRIFTNET_LOCAL_TRUST) !== "off";
 /** driftnet's extension on the Chrome Web Store: the only one trusted without a password unless DRIFTNET_EXTENSION_ID says otherwise. */
 export const STORE_EXTENSION_ID = "inmlinbodfopmanbllkkjcgheelacddm";
 /** DRIFTNET_EXTENSION_ID: one id, or "any" for every extension on this machine (an unpacked build has its own id). */
@@ -47,7 +49,8 @@ export function same(given: string | null | undefined, want: string | undefined)
 const bearer = (req: IncomingMessage) => (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim() || null;
 /** The admin password itself, or a browser session made with it. */
 const passwordOrSession = (req: IncomingMessage, t: string, store: Store | undefined) => same(bearer(req), t) || sessionOk(bearer(req), t, store);
-const queryKey = (req: IncomingMessage) => new URL(req.url ?? "/", "http://x").searchParams.get("key");
+/** The ?key= of a link, however it is spelled ("?k%65y=" is one too); null without one. */
+export const queryKey = (req: IncomingMessage) => new URL(req.url ?? "/", "http://x").searchParams.get("key");
 
 type Agent = { id: string; name: string; scope: "read" | "write" };
 /** One lookup per request, including "none": a request asks who it is three or four times. */
@@ -157,6 +160,23 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
 }
 
 /**
+ * Does the request carry a password, key or token that is wrong: a guess? Every one it carries has to be right, so a
+ * valid one beside it hides nothing. A right one that may not do this is no guess. The password in a URL is never right
+ * (see canRead); X-Driftnet-Confirm is the password typed again (routes/backup.ts).
+ */
+export function wrongCredential(req: IncomingMessage, env: NodeJS.ProcessEnv, store: Store): boolean {
+  const t = token(env);
+  const k = readKey(env);
+  const b = bearer(req);
+  const confirm = req.headers["x-driftnet-confirm"];
+  return (
+    (!!req.headers.authorization && !(same(b, t) || sessionOk(b, t, store) || same(b, k) || agentOf(req, store))) ||
+    (queryKey(req) !== null && !same(queryKey(req), k)) ||
+    (confirm !== undefined && !same(String(confirm), t))
+  );
+}
+
+/**
  * The address to count wrong passwords against: the socket peer, unless that is
  * a local proxy or tunnel, which says who it forwarded in the last (the proxy's
  * own) x-forwarded-for entry. cf-connecting-ip is believed only when Cloudflare
@@ -167,7 +187,7 @@ export function hostAllowed(req: IncomingMessage, env: NodeJS.ProcessEnv, store?
 export function clientIp(req: IncomingMessage, env: NodeJS.ProcessEnv = process.env): string {
   const peer = req.socket.remoteAddress ?? "?";
   if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") return peer;
-  const mode = (env.DRIFTNET_TRUST_PROXY ?? "").toLowerCase();
+  const mode = choice(env.DRIFTNET_TRUST_PROXY);
   if (mode === "none") return peer;
   const header = (name: string) => {
     const v = req.headers[name];

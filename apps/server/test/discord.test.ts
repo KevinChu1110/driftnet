@@ -220,3 +220,35 @@ test("startDiscord runs Gateway v10 lifecycle: Identify, Heartbeat, READY + catc
     delete process.env.DISCORD_API_URL;
   }
 });
+
+test("the heartbeat follows the gateway's interval only when it makes sense", async (t) => {
+  const dn = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-discord-hb-")), DRIFTNET_JUDGE: "off" });
+  let opened: (socket: { onmessage?: (ev: { data: string }) => void }) => void = () => {};
+  const socket = new Promise<{ onmessage?: (ev: { data: string }) => void }>((ok) => (opened = ok));
+  class FakeWebSocket {
+    static OPEN = 1;
+    readyState = 1;
+    onmessage?: (ev: { data: string }) => void;
+    constructor() {
+      opened(this);
+    }
+    send() {}
+    close() {}
+  }
+  const realWS = globalThis.WebSocket;
+  (globalThis as any).WebSocket = FakeWebSocket;
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ url: "wss://mock-gw.test" })));
+  const delays: unknown[] = [];
+  const stop = startDiscord(dn, "bot-token");
+  try {
+    const { onmessage } = await socket;
+    t.mock.method(globalThis, "setInterval", (_beat: () => void, ms: unknown) => void delays.push(ms));
+    const asked = ["41250", "1000", "600000", "0", "-1", "0.5", "100", "2147483648", "1e999", "null", '"x"', '"Infinity"', "{}"];
+    for (const n of asked) onmessage!({ data: `{"op":10,"d":{"heartbeat_interval":${n}}}` });
+    onmessage!({ data: '{"op":10}' });
+    assert.deepEqual(delays, [41_250, 1000, 600_000, ...Array<number>(asked.length - 3 + 1).fill(41_250)]);
+  } finally {
+    stop();
+    globalThis.WebSocket = realWS;
+  }
+});

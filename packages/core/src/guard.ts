@@ -15,6 +15,7 @@
  * U+200D (zero-width joiner) is kept: emoji such as 🙅🏻‍♀️ are built with it.
  */
 const INVISIBLE = /[\u00AD\u034F\u061C\u180E\u200B\u200C\u200E\u200F\u2060-\u2064\uFEFF]/gu;
+export const stripInvisible = (text: string): string => text.replace(INVISIBLE, "");
 
 /**
  * Characters that can smuggle text past a human reader: bidi overrides, and
@@ -166,7 +167,7 @@ const FILLERS = /[\u115F\u1160\u2800\u3164\uFFA0]/gu;
 
 export function guard(text: string): GuardResult {
   const flags: string[] = [];
-  const visible = text.replace(INVISIBLE, "");
+  const visible = stripInvisible(text);
   const cleaned = visible.replace(SMUGGLING, "");
   if (cleaned.length !== visible.length) flags.push("hidden-chars");
   const seen = forMatching(visible.replace(FILLERS, " ").replace(SMUGGLING, ""));
