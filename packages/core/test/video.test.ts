@@ -189,6 +189,13 @@ test("subtitle parsing drops timing, tags and scrolling repeats", () => {
   assert.equal(parseSubtitles("write &amp;lt;br&amp;gt; &lt;b&gt; Q&amp;A"), "write &lt;br&gt; <b> Q&A", "each entity is decoded once");
 });
 
+test("subtitle header lines go, spoken lines that start with the same word stay", () => {
+  const spoken = ["Language models are great", "Kind of a big deal", "NOTEBOOKLM is new", "STYLE matters", "Languages like Rust"];
+  for (const line of spoken) assert.equal(parseSubtitles(`WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n${line}\n`), line);
+  const header = "WEBVTT - made by hand\nKind: captions\nLanguage: zh-TW\n\nSTYLE\n\nNOTE\n\nNOTE reviewed twice\n\n00:00:00.000 --> 00:00:02.000\nHello\n";
+  assert.equal(parseSubtitles(header), "Hello");
+});
+
 test("OCR dedupe: repeated, partial and junk lines go; the fuller read stays", () => {
   const out = dedupeLines(["Install with npm\n~~ // ::\nTRY IT FREE\n", "install with npm\nTRY IT FREE\nTry it fr\n", "Install with npm i -g cursor-agent\n\nok\n", "你好 世界工具\n"]);
   assert.deepEqual(out, ["Install with npm i -g cursor-agent", "TRY IT FREE", "你好 世界工具"]);
