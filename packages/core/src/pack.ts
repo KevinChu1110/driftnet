@@ -121,7 +121,7 @@ export function packFileName(name: string): string {
   const base = name
     .normalize("NFKD")
     .replace(/[^A-Za-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-|-$/g, "") // at most one at each end: every run became a single dash above
     .slice(0, 40);
   return `${base || "folder"}.driftnet-pack.json`;
 }

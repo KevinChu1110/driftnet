@@ -168,8 +168,8 @@ export function outlineMarkdown(md: string, budget: number): string {
   };
   for (const raw of lines) {
     const line = raw.trim();
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
-    const item = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
+    const heading = /^(#{1,4})\s+(\S.*)$/.exec(line);
+    const item = /^(?:[-*+]|\d+[.)])\s+(\S.*)$/.exec(line);
     if (heading) {
       flush();
       const text = decodeEntities(heading[2]!)

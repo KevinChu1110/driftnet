@@ -68,38 +68,46 @@ export function parseHtml(html: string): ImportEntry[] {
   let last: ImportEntry | undefined;
   // A linear walk (html.ts): a bookmark file is the reader's own, but a tag that never closes should still not stall the server.
   const scan = new Tags(html);
-  const closers = { "</h3>": new Needle(scan.lower, "</h3>"), "</a>": new Needle(scan.lower, "</a>") };
-  const upTo = (closer: keyof typeof closers, from: number) => {
-    const end = closers[closer].find(from);
-    return html.slice(from, end < 0 ? from : end);
-  };
+  // A folder name or a title is read when its tag closes (a title also ends at the next link), so no text is read twice.
+  let nameFrom = -1;
+  let open: { entry: ImportEntry; from: number } | undefined;
+  // Nesting beyond any real bookmark tree is counted, not kept: every bookmark carries its whole path.
+  const MAX_DEPTH = 50;
+  let deeper = 0;
   const ddEnd = /<(dt|\/dl|dd|h3)\b/gi;
   for (let t = scan.next(0); t; t = scan.next(t.end)) {
     const { name: tag, closing: close } = t;
     if (tag === "dl" || tag === "ul") {
-      if (close) stack.pop();
-      else {
-        stack.push(pending);
+      if (close) {
+        if (deeper) deeper--;
+        else stack.pop();
+      } else {
+        if (stack.length < MAX_DEPTH) stack.push(pending);
+        else deeper++;
         pending = null;
       }
     } else if (tag === "h3") {
-      if (close) continue;
-      const name = text(upTo("</h3>", t.end));
-      pending = name || null;
+      if (!close) pending = null;
+      else if (nameFrom >= 0) pending = text(html.slice(nameFrom, t.start)) || null;
+      nameFrom = close ? -1 : t.end;
     } else if (tag === "a") {
+      if (open) {
+        const title = text(html.slice(open.from, t.start));
+        if (title) open.entry.title = title;
+        open = undefined;
+      }
       if (close) continue;
       const a = tagAttrs(t.raw);
-      const title = text(upTo("</a>", t.end));
       if (!a.href) continue;
       const folders = stack.filter((f): f is string => !!f);
       if (folders.length && ROOT_FOLDER.test(folders[0]!)) folders.shift();
       last = {
         url: a.href,
-        ...(title ? { title } : {}),
         ...(folders.length ? { folderPath: folders } : {}),
         ...(isoTime(a.add_date ?? a.time_added) ? { addedAt: isoTime(a.add_date ?? a.time_added)! } : {}),
       };
       out.push(last);
+      open = { entry: last, from: t.end };
     } else if (tag === "dd" && !close && last) {
       // Netscape: the description of the bookmark just above.
       ddEnd.lastIndex = t.end;
@@ -194,7 +202,12 @@ export function parseJson(src: string): ImportEntry[] {
     const summary = o.summary && typeof o.summary === "object" ? (o.summary as { name?: unknown }) : undefined;
     const title = clean(o.title) ?? clean(summary?.name);
     const note = clean(o.note);
-    const fp = Array.isArray(o.folderPath) ? o.folderPath.map(clean).filter((x): x is string => !!x) : ((clean(o.folder) ?? clean(o.path))?.split(/\s*[›/>]\s*/).filter(Boolean) ?? []);
+    const fp = Array.isArray(o.folderPath)
+      ? o.folderPath.map(clean).filter((x): x is string => !!x)
+      : ((clean(o.folder) ?? clean(o.path))
+          ?.split(/[›/>]/)
+          .map((x) => x.trim())
+          .filter(Boolean) ?? []);
     const at = isoTime(o.addedAt ?? o.savedAt ?? o.createdAt ?? o.created_at ?? o.added);
     out.push({ url, ...(title ? { title } : {}), ...(note ? { note } : {}), ...(fp.length ? { folderPath: fp } : {}), ...(at ? { addedAt: at } : {}) });
   }
@@ -205,7 +218,13 @@ export function parseJson(src: string): ImportEntry[] {
 
 export function parseText(src: string): ImportEntry[] {
   const titles = new Map<string, string>();
-  for (const m of src.matchAll(/\[([^\]\n]{1,200})\]\((https?:\/\/[^)\s]+)\)/g)) {
+  const link = /\[([^\]\n]{1,200})\]\((https?:\/\/[^)\s]+)/g;
+  for (let m = link.exec(src); m; m = link.exec(src)) {
+    if (src[link.lastIndex] !== ")") {
+      // Never closed. Any other link inside this address runs into the same end, so go on near it (a title is at most 200 characters).
+      link.lastIndex = Math.max(m.index + 1, link.lastIndex - 201);
+      continue;
+    }
     const url = canonicalize(m[2]!);
     if (url && !titles.has(url)) titles.set(url, m[1]!.trim());
   }
@@ -213,6 +232,13 @@ export function parseText(src: string): ImportEntry[] {
 }
 
 // ---------- detection and the front door ----------
+
+/** Whether a tag of one of these names is in the text (with that attribute, if given). One pass, also over tags that never close. */
+function hasTag(html: string, names: string[], attr?: string): boolean {
+  const scan = new Tags(html);
+  for (let t = scan.next(0); t; t = scan.next(t.end)) if (!t.closing && names.includes(t.name) && (!attr || attr in attrs(t.raw))) return true;
+  return false;
+}
 
 export function detectFormat(src: string): ImportFormat {
   const head = src.replace(/^﻿/, "").trimStart();
@@ -227,7 +253,7 @@ export function detectFormat(src: string): ImportFormat {
       /* maybe text that starts with a bracket */
     }
   }
-  if (/<(dt|a)\b[^>]*>/i.test(head.slice(0, 200_000)) && /<a\b[^>]*\bhref\s*=/i.test(head)) return /\btime_added\s*=/i.test(head) ? "pocket" : "html";
+  if (hasTag(head.slice(0, 200_000), ["dt", "a"]) && hasTag(head, ["a"], "href")) return /\btime_added\s*=/i.test(head) ? "pocket" : "html";
   const first = head
     .split(/\r?\n/, 1)[0]!
     .toLowerCase()
@@ -253,7 +279,7 @@ export function parseImport(content: string, format: ImportFormat | "auto" = "au
         : f === "text"
           ? parseText(content)
           : // Pocket and Raindrop each come as CSV or (Pocket) HTML.
-            /<a\b[^>]*\bhref\s*=/i.test(content)
+            hasTag(content, ["a"], "href")
             ? parseHtml(content)
             : parseCsvBookmarks(content);
   return { format: f, entries };

@@ -87,7 +87,7 @@ export function onSlackEvent(dn: Driftnet, ev: any, botToken: string): Promise<v
   }
   if (ev?.type !== "message" || ev.subtype || ev.bot_id || !ev.text) return Promise.resolve();
   // Slack wraps links as <https://x|label>; unwrap before extracting.
-  const text = String(ev.text).replace(/<(https?:\/\/[^|>]+)(?:\|[^>]*)?>/g, "$1");
+  const text = String(ev.text).replace(/<(https?:\/\/[^|<>]+)(?:\|[^<>]*)?>/g, "$1");
   return Promise.resolve()
     .then(() => handleChat(dn, text, { platform: "slack", chatId: ev.channel, userId: ev.user }))
     .then(async (reply) => {

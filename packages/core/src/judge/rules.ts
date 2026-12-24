@@ -27,12 +27,13 @@ export function parseRules(text: string): { rules: Rule[]; errors: string[] } {
   const rules: Rule[] = [];
   const errors: string[] = [];
   text.split(/\r?\n/).forEach((raw, i) => {
-    const line = raw.replace(/(^|\s)#.*$/, "").trim();
+    const line = raw.replace(/(^|\s)#[\s\S]*$/, "").trim();
     if (!line) return;
-    const m = /^(.+?)\s*(?:->|→|=>)\s*(.+)$/.exec(line);
-    if (!m) return void errors.push(`line ${i + 1}: expected "pattern -> folder"`);
-    const pattern = m[1]!.trim();
-    const folder = m[2]!.trim();
+    // The first arrow after at least one character: what is before it is the pattern, what follows the folder.
+    const arrow = /->|→|=>/.exec(line.slice(1));
+    const pattern = arrow ? line.slice(0, arrow.index + 1).trim() : "";
+    const folder = arrow ? line.slice(arrow.index + 1 + arrow[0].length).trim() : "";
+    if (!pattern || !folder) return void errors.push(`line ${i + 1}: expected "pattern -> folder"`);
     let test: Rule["test"];
     if (/^kind:/i.test(pattern)) {
       const kind = pattern.slice(5).trim().toLowerCase();

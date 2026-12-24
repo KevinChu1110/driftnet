@@ -53,7 +53,12 @@ export function parseStructured<T extends z.ZodType>(schema: T, text: string): z
   let data: unknown;
   try {
     // Some models wrap JSON in a code fence even when asked not to.
-    data = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    data = JSON.parse(
+      text
+        .trim()
+        .replace(/^```(?:json)?|```$/g, "")
+        .trim(),
+    );
   } catch {
     throw new IncompleteOutput("output is not valid JSON");
   }
