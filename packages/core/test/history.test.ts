@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HistoryError, Store } from "../src/store.ts";
+import { cpuMs } from "./cpu.ts";
 
 const j = { isAiTool: 1, category: "news", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string, oneLiner = "x") => ({ name, oneLiner, highlights: [], useCases: [], tags: [] });
@@ -176,9 +177,9 @@ test("a trashed card only takes a version that brings it back", () => {
 
 test("1,000 note edits on one card stay fast and keep 20 rows", () => {
   const { store, id } = seed();
-  const t0 = performance.now();
+  const t0 = cpuMs();
   for (let k = 0; k < 1000; k++) store.setNote(id, `edit ${k}`);
-  const ms = performance.now() - t0;
+  const ms = cpuMs() - t0;
   assert.equal(rows(store, id), 20);
   assert.ok(ms < 1500, `1,000 edits took ${Math.round(ms)} ms`);
 });

@@ -6,6 +6,7 @@ import { metaTags } from "../src/extractors/http.ts";
 import { outlineHtml, outlineMarkdown } from "../src/digest.ts";
 import { cleanReadme, readmeImages } from "../src/extractors/github.ts";
 import { pageImages } from "../src/extractors/web.ts";
+import { cpuMs } from "./cpu.ts";
 
 // The regexes the scanners replace, kept here as the reference for what they must still do on ordinary input.
 const legacy = {
@@ -179,9 +180,9 @@ test("pageImages and readmeImages read attributes the same way", () => {
 
 const MB = 1_500_000;
 const timed = (label: string, fn: () => unknown, limitMs = 1500) => {
-  const t = performance.now();
+  const t = cpuMs();
   fn();
-  const ms = performance.now() - t;
+  const ms = cpuMs() - t;
   assert.ok(ms < limitMs, `${label} took ${ms.toFixed(0)} ms`);
 };
 
