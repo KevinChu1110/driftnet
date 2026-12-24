@@ -24,6 +24,8 @@ export interface Digest {
   meta: Record<string, string | number>;
   /** Candidate pictures (original URLs), best first. */
   media?: MediaRef[];
+  /** The page was read over plain http (true) or https (false): `url` is always the https form. Absent: not read. */
+  httpOnly?: boolean;
 }
 
 /** A picture or GIF that shows what the thing looks like. `url` is the third-party original; pages only ever see the proxy path. */

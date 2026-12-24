@@ -22,6 +22,8 @@ import {
 } from "./types.ts";
 import { TokenStore } from "./tokens.ts";
 
+const httpOnlyArg = (v: boolean | undefined): number | null => (v === undefined ? null : v ? 1 : 0);
+
 /** Cards: saving and refreshing them, their history, shares, source links and release tracking. */
 export class ItemStore extends TokenStore {
   // ── History ──────────────────────────────────────────────────────────────
@@ -134,6 +136,7 @@ export class ItemStore extends TokenStore {
 
   /** Looks up by canonical URL or any URL that previously resolved to the same item. */
   findByUrl(url: string): Item | null {
+    url = url.replace(/^http:/, "https:"); // a card's own http:// address (Item.url) is stored under its https key
     const row = (this.db.prepare("SELECT * FROM items WHERE url = ?").get(url) ?? this.db.prepare("SELECT i.* FROM aliases a JOIN items i ON i.id = a.item_id WHERE a.url = ?").get(url)) as
       ItemRow | undefined;
     return row ? toItem(row) : null;
@@ -162,6 +165,8 @@ export class ItemStore extends TokenStore {
       media?: MediaRef[];
       /** Repo facts the extractor already fetched: stars, last push, archived (stored as health 'archived'). */
       repo?: RepoFacts;
+      /** The page was read over plain http (true) or https (false); absent when it wasn't read. */
+      httpOnly?: boolean;
     },
     actor = "system",
   ): Item {
@@ -174,14 +179,15 @@ export class ItemStore extends TokenStore {
     const old = this.db.prepare("SELECT id, title, summary, category, user_placed FROM items WHERE url = ?").get(input.url) as Record<string, unknown> | undefined;
     const row = this.db
       .prepare(
-        `INSERT INTO items (url, title, kind, category, worth, is_ai_tool, summary, judge_engine, flags, source, suggestions, media, stars, pushed_at, health, health_checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO items (url, title, kind, category, worth, is_ai_tool, summary, judge_engine, flags, source, suggestions, media, stars, pushed_at, health, health_checked_at, http_only)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url) DO UPDATE SET
            title = excluded.title, kind = excluded.kind, category = CASE WHEN user_placed = 1 THEN category ELSE excluded.category END, worth = excluded.worth,
            is_ai_tool = excluded.is_ai_tool, summary = excluded.summary, judge_engine = excluded.judge_engine,
            flags = excluded.flags, source = excluded.source, suggestions = COALESCE(excluded.suggestions, suggestions), media = COALESCE(excluded.media, media),
            stars = COALESCE(excluded.stars, stars), pushed_at = COALESCE(excluded.pushed_at, pushed_at),
            health = COALESCE(excluded.health, health), health_checked_at = COALESCE(excluded.health_checked_at, health_checked_at),
+           http_only = COALESCE(excluded.http_only, http_only),
            updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
          RETURNING *`,
       )
@@ -199,6 +205,7 @@ export class ItemStore extends TokenStore {
         input.suggestions?.length ? JSON.stringify(input.suggestions) : null,
         input.media?.length ? JSON.stringify(input.media) : null,
         ...repoArgs(input.repo),
+        httpOnlyArg(input.httpOnly),
       ) as unknown as ItemRow;
     const alias = this.db.prepare("INSERT OR IGNORE INTO aliases (url, item_id) VALUES (?, ?)");
     for (const a of input.aliases) if (a !== input.url) alias.run(a, row.id);
@@ -222,6 +229,7 @@ export class ItemStore extends TokenStore {
       suggestions?: Suggestion[];
       media?: MediaRef[];
       repo?: RepoFacts;
+      httpOnly?: boolean;
     },
   ): Item | null {
     return this.transaction(() => this.refreshRow(id, input));
@@ -240,7 +248,7 @@ export class ItemStore extends TokenStore {
            summary = COALESCE(?, summary), judge_engine = CASE WHEN ? THEN judge_engine ELSE ? END,
            flags = ?, source = ?, suggestions = CASE WHEN ? THEN suggestions ELSE ? END, media = COALESCE(?, media),
            stars = COALESCE(?, stars), pushed_at = COALESCE(?, pushed_at),
-           health = COALESCE(?, health), health_checked_at = COALESCE(?, health_checked_at),
+           health = COALESCE(?, health), health_checked_at = COALESCE(?, health_checked_at), http_only = COALESCE(?, http_only),
            enriched_by = CASE WHEN ? THEN enriched_by ELSE NULL END,
            claimed_at = CASE WHEN ? THEN claimed_at ELSE NULL END, claimed_by = CASE WHEN ? THEN claimed_by ELSE NULL END,
            updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
@@ -265,6 +273,7 @@ export class ItemStore extends TokenStore {
         input.suggestions?.length ? JSON.stringify(input.suggestions) : null,
         input.media?.length ? JSON.stringify(input.media) : null,
         ...repoArgs(input.repo),
+        httpOnlyArg(input.httpOnly),
         keep,
         keep,
         keep,

@@ -215,7 +215,9 @@ export function parsePack(src: string | unknown): ParsedPack {
   let skipped = 0;
   for (const raw of o.items) {
     const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const url = typeof r.url === "string" && r.url.length <= 2000 && /^https?:\/\//i.test(r.url.trim()) ? canonicalize(r.url.trim()) : null;
+    const link = typeof r.url === "string" && r.url.length <= 2000 && /^https?:\/\//i.test(r.url.trim()) ? r.url.trim() : null;
+    const key = link ? canonicalize(link) : null;
+    const url = key && /^http:/i.test(link!) ? key.replace(/^https:/, "http:") : key; // the sender's card opens over http only
     const flags: string[] = [];
     const itemName = texts(r.name, 200, flags);
     if (!url || !itemName) {

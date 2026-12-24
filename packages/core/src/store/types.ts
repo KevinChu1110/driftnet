@@ -28,6 +28,8 @@ export interface ItemRow {
   health_checked_at: string | null;
   stars: number | null;
   pushed_at: string | null;
+  /** 1: the page answered only over plain http (see migration 13). */
+  http_only: number | null;
 }
 
 export interface Reputation {
@@ -227,7 +229,8 @@ export function isPending(r: ItemRow): boolean {
 export function toItem(r: ItemRow): Item {
   return {
     id: r.id,
-    url: r.url,
+    // The column is the https key that finds duplicates; the card shows the address that works.
+    url: r.http_only === 1 ? r.url.replace(/^https:/, "http:") : r.url,
     title: r.title,
     kind: r.kind as Kind,
     category: r.category,

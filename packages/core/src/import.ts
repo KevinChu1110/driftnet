@@ -487,6 +487,7 @@ export function runPackImport(store: Store, parsed: ParsedPack, progress: Import
             : null,
           flags: [],
           source: "pack",
+          httpOnly: p.url.startsWith("http:"),
           ...(p.media?.length ? { media: p.media } : {}),
         });
         store.moveItems([item.id], folder, "pack");

@@ -1,5 +1,5 @@
 import type { Digest, Kind, MediaRef } from "../types.ts";
-import { decodeEntities, fetchText, metaTags, withoutCounts } from "./http.ts";
+import { decodeEntities, type FetchResult, fetchText, metaTags, withoutCounts } from "./http.ts";
 import { mediaKindOf, normalizeMedia } from "../media.ts";
 import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../digest.ts";
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
@@ -36,6 +36,10 @@ export async function extractWeb(url: string): Promise<Digest | null> {
   // Sites that serve Markdown to agents (Cloudflare "Markdown for Agents" and friends) answer with it; the rest ignore the preference.
   const page = await fetchText(url, { headers: { accept: "text/markdown, text/html;q=0.9, */*;q=0.1" } });
   if (page.status >= 400) return null;
+  return { ...digestOf(url, page), httpOnly: page.url.startsWith("http://") };
+}
+
+function digestOf(url: string, page: FetchResult): Digest {
   // Redirected to a login wall: the page tells us nothing, and its URL is not
   // the item's URL. Keep the shared one so a browser capture can fill it in.
   if (isLoginWall(page.url)) {

@@ -227,6 +227,7 @@ export class Pipeline {
       suggestions: a.suggestions,
       media: normalizeMedia(digest.media),
       repo: repoFacts(digest),
+      httpOnly: digest.httpOnly,
     });
     store.recordShare(item.id, ctx, url);
     // Stored without a model counts too (an agent's later summary is announced as item.updated by enrich()).
@@ -335,7 +336,7 @@ export class Pipeline {
     this.refreshing.add(id);
     try {
       if (this.refused(old.url)) throw new BlockedUrl(`${hostOf(old.url)} is blocked in your settings`);
-      const digest = await this.followToTool(await extract(old.url));
+      const digest = await this.followToTool(await extract(httpsForm(old.url)));
       // A page that is down or walled now must not wipe a good summary.
       if (!digest.text.trim() && old.summary) throw new Error("The page returned no content; kept the existing summary.");
       const a = await this.analyze(digest, store.notes(id, 1)[0]);
@@ -348,6 +349,7 @@ export class Pipeline {
         suggestions: a.suggestions,
         media: normalizeMedia(a.digest.media),
         repo: repoFacts(a.digest),
+        httpOnly: a.digest.httpOnly,
       });
       // The cooldown starts once a refresh worked: a failed one (page down, model error) can be retried at once.
       this.lastRefresh.set(id, Date.now());
@@ -367,7 +369,7 @@ export class Pipeline {
     const old = store.get(id);
     if (!old) return null;
     if (this.refused(old.url)) throw new BlockedUrl(`${hostOf(old.url)} is blocked in your settings`);
-    const digest = await this.followToTool(await extract(old.url));
+    const digest = await this.followToTool(await extract(httpsForm(old.url)));
     return store.setMedia(id, normalizeMedia(digest.media));
   }
 
@@ -380,7 +382,7 @@ export class Pipeline {
     const seen = new Set([digest.url, ...digest.outlinks, ...extractUrls(digest.text)].map((u) => canonicalize(u)).filter(Boolean));
     const claimed = summary.primaryUrl ? canonicalize(summary.primaryUrl) : null;
     const { primaryUrl: _dropped, ...rest } = summary;
-    if (claimed && seen.has(claimed)) return { ...rest, primaryUrl: claimed };
+    if (claimed && seen.has(claimed)) return { ...rest, primaryUrl: digest.httpOnly && claimed === digest.url ? claimed.replace(/^https:/, "http:") : claimed };
     if (digest.kind === "post" || digest.kind === "video") {
       // The name as written (may be translated in the post), then the model's guess
       // of the repo name; either only counts if GitHub has an exact match.
@@ -471,6 +473,9 @@ export class Pipeline {
     };
   }
 }
+
+/** A card's address as it is fetched and compared: https first, even if only http answered last time. */
+const httpsForm = (url: string) => url.replace(/^http:/, "https:");
 
 /** Prefer what the browser saw when it says more than the anonymous fetch did. */
 function withPage(digest: Digest, page: PageContent | undefined): Digest {
