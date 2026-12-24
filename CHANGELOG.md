@@ -25,6 +25,7 @@ What changed in each release, written for people who use driftnet. Releases befo
 - Phone: holding a card to select it works when the list refreshes under your finger. The card used to be deselected again as you let go.
 - A request whose address or Host header can't be read is answered with 400; it used to stop the whole server. An error driftnet didn't expect now closes that one connection.
 - Long runs of one character in a shared page, a link list, a bookmark file, subtitles or a model's answer no longer keep the server busy for seconds or minutes. Everything driftnet reads from outside takes time in proportion to its length.
+- `driftnet export --format json` writes every card when driftnet isn't running. It stopped at 500 without a word.
 
 ## [2.1.3] - 2026-12-23
 
