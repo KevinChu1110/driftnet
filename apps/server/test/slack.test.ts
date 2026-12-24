@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { WebSocketServer, type WebSocket } from "ws";
 import { createDriftnet, registerExtractor } from "@driftnet/core";
-import { startSlackSocket } from "../src/adapters/slack.ts";
+import { onSlackEvent, startSlackSocket } from "../src/adapters/slack.ts";
 
 registerExtractor({
   name: "slack-fixture",
@@ -88,5 +88,29 @@ test("Slack Socket Mode: connect, ack, reply in thread, reconnect on disconnect"
     for (const ws of sockets) ws.terminate();
     wss.close();
     http.close();
+  }
+});
+
+test("Slack writes & < > as entities: the link is saved as it was shared, and typed text stays text", async () => {
+  const dn = createDriftnet({ DRIFTNET_HOME: mkdtempSync(join(tmpdir(), "driftnet-slack-")), DRIFTNET_JUDGE: "off", DRIFTNET_LOCALE: "en" });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true }))) as typeof fetch;
+  const say = (text: string) => onSlackEvent(dn, { type: "message", channel: "C1", user: "U1", ts: "1.0", text }, "xoxb-test");
+  const noteOf = (url: string) => {
+    const card = dn.store.findByUrl(url);
+    assert.ok(card, `${url} is saved`);
+    return dn.store.notes(card.id)[0];
+  };
+  try {
+    await say("Q&amp;A, 1 &lt; 2: <https://slack.test/?a=1&amp;b=2|slack.test/?a=1&amp;b=2>");
+    assert.equal(noteOf("https://slack.test/?a=1&b=2"), "Q&A, 1 < 2:");
+    // Someone wrote "&lt;" itself: one pass gives that back, not a "<".
+    await say("<https://slack.test/esc> in HTML it's &amp;lt;");
+    assert.equal(noteOf("https://slack.test/esc"), "in HTML it's &lt;");
+    // Someone typed the characters of a wrapped link: they stay in the note, nothing is cut off as a label.
+    await say("&lt;https://slack.test/typed |label&gt;");
+    assert.equal(noteOf("https://slack.test/typed"), "< |label>");
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
