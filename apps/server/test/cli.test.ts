@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { createDriftnet, registerExtractor, registerProvider } from "@driftnet/core";
 import { createApp } from "../src/app.ts";
@@ -603,6 +604,29 @@ test("cli: a damaged database or an unusable path is one line that names the fil
   const denied = Object.assign(new Error("EACCES: permission denied, mkdir '/ro/d'"), { code: "EACCES", syscall: "mkdir", path: "/ro/d" });
   assert.match(plainError(denied, { DRIFTNET_HOME: "/ro/d" })!, /^cannot use \/ro\/d: permission denied\. Set DRIFTNET_HOME/);
   assert.equal(plainError(new Error("a mistake of ours"), {}), undefined, "anything else keeps its stack trace");
+});
+
+test("cli: a database written by a newer driftnet is one line, not a stack trace", async () => {
+  const home = tmp();
+  const db = new DatabaseSync(join(home, "driftnet.db"));
+  db.exec("PRAGMA user_version = 9999");
+  db.close();
+  const line = /^driftnet: cannot open the database .*driftnet\.db: this database was written by a newer driftnet \(schema 9999\); upgrade driftnet \(this version knows schema \d+\)\n?$/;
+  const { ctx, err } = makeCtx({ DRIFTNET_HOME: home, PORT: "1" });
+  assert.equal(await HANDLERS.search!(ctx, ["x"]), 1);
+  assert.match(err.at(-1)!, line);
+  const start = runCli(["start"], { DRIFTNET_HOME: home });
+  assert.equal(start.code, 1);
+  assert.match(start.err, line);
+});
+
+test("cli export without a server is in the language ~/.driftnet/.env sets, as the page's is", async () => {
+  const home = tmp();
+  writeFileSync(join(home, ".env"), "DRIFTNET_LOCALE=ja\n");
+  createDriftnet({ DRIFTNET_HOME: home, DRIFTNET_JUDGE: "off" }).store.upsert({ ...card(1), judgement: { ...judgement, category: "coding-agent" } });
+  const { ctx, bytes } = makeCtx({ DRIFTNET_HOME: home, PORT: "1" });
+  assert.equal(await HANDLERS.export!(ctx, []), 0);
+  assert.match(new TextDecoder().decode(bytes[0]!), /コーディングエージェント/);
 });
 
 test("cli: --help after start or mcp prints the help and starts nothing; --port points at PORT", () => {

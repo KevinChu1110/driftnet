@@ -327,7 +327,7 @@ async function exportDirect(c: Connection, format: string, folder?: string): Pro
     return new TextEncoder().encode(JSON.stringify(items, null, 2) + "\n");
   }
   const { collect, toMarkdown, toVault, zip } = await import("../export.ts");
-  const data = collect(dn, resolveLocale(), true, folder);
+  const data = collect(dn, resolveLocale(c.env), true, folder);
   return format === "vault" ? zip(toVault(data)) : new TextEncoder().encode(toMarkdown(data));
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { parseEnv } from "node:util";
-import { driftnetHome } from "@driftnet/core";
+import { driftnetHome, MigrationError } from "@driftnet/core";
 
 export interface Connection {
   url: string;
@@ -52,6 +52,7 @@ const PATH_TROUBLE: Record<string, string> = {
 export function plainError(e: unknown, env: NodeJS.ProcessEnv): string | undefined {
   const { message = "", code = "", path, syscall = "" } = (e ?? {}) as Partial<NodeJS.ErrnoException>;
   const db = dbFileOf(env);
+  if (e instanceof MigrationError) return `cannot open the database ${db}: ${message}`;
   if (/file is not a database|disk image is malformed/.test(message))
     return `the database ${db} is damaged. Put a backup back with \`driftnet restore <backup.zip>\`; the damaged file is then kept next to it.`;
   if (/unable to open database file|attempt to write a readonly database/.test(message)) return `cannot open the database ${db}. Check that you may write to that file and its folder.`;
