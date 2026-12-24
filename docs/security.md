@@ -28,7 +28,8 @@ Text hidden with CSS (white on white, `display:none`) is not removed from the pa
 | Read key / a read token | read |
 | Signed card link (`/?card=<id>&s=…`) | read that one card as published: no note, no flags, never a trashed or flagged card |
 
-Wrong passwords are counted per address (20, then a 15-minute wait). Set `DRIFTNET_TRUST_PROXY` to match your proxy
+Wrong passwords, keys and tokens are counted per address (20, then a 15-minute wait); a valid one that may not do
+something is refused but not counted. Set `DRIFTNET_TRUST_PROXY` to match your proxy
 (see [Putting it online](online.md)). Tokens are stored as sha256 only. A pairing code or OAuth sign-in
 creates an ordinary token you can revoke in Settings.
 

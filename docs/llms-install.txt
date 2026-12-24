@@ -20,6 +20,7 @@ if a step fails; do not guess.
    Windsurf, Codex, Gemini CLI and VS Code, adds the driftnet MCP server to each one found, and
    installs the skill for Claude Code. Use `--client <name>` for one client, `--dry-run` to preview. Existing config is
    merged and backed up first (`<file>.bak-driftnet-<time>`); running it twice changes nothing.
+   A file with comments is not touched; init prints the entry to paste.
 5. Tell the human to restart this agent (the MCP server only loads on start).
 6. Verify after the restart: call `driftnet_search_items` with any query, or run
    `npx -y driftnet search <word>`. An empty result is fine; an error is not.

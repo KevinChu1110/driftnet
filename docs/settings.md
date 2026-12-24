@@ -6,6 +6,9 @@ All settings are environment variables, usually in `~/.driftnet/.env`. See
 [`.env.example`](../.env.example) for the common ones; this page lists them all. Many can also be set on the web page under **⚙ Settings**; a variable
 set by the environment itself (systemd, Docker, your shell) wins and shows there read-only.
 
+driftnet checks them when it starts. A wrong `DRIFTNET_ACCESS`, `DRIFTNET_LOCAL_TRUST`, `DRIFTNET_TRUST_PROXY` or `PORT` stops it with a
+message that names the setting; a wrong limit in the file only gives a warning, and the default is used.
+
 <details>
 <summary><b>All settings</b></summary>
 
@@ -27,7 +30,7 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_CLI_PATH` | `claude` / `gemini` | CLI binary for `claude-cli` / `gemini-cli` |
 | `DRIFTNET_CLI_CONCURRENCY` | `1` | CLI processes at once |
 | `DRIFTNET_LANGUAGE` | `English` | Language of summaries and bot replies |
-| `DRIFTNET_SUMMARY_DEPTH` | `standard` | How much each card says: `brief`, `standard` or `detailed` |
+| `DRIFTNET_SUMMARY_DEPTH` | `standard` | How much each card says: `brief`, `standard` or `detailed` (only `detailed` keeps how to try it) |
 | `DRIFTNET_LOCALE` | from `DRIFTNET_LANGUAGE` | Force the bot's own words to `en`, `zh-TW`, `zh-CN`, `ja`, `ko` or `es` |
 | `DRIFTNET_REPLY` | `link` | Chat replies: `link` (one line + web link), `full` (the summary in chat) or `off` |
 | `DRIFTNET_REPLY_STYLE` | `rich` | `rich` (embeds, Block Kit, Flex cards, vote buttons) or `text` (plain messages) |
@@ -52,8 +55,8 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `DRIFTNET_UPDATE_CHECK` | off | If `1`, driftnet asks `registry.npmjs.org` for the latest version number when it starts (at most once a day) and shows a small “driftnet x.y.z is out” notice in the page header (and in `driftnet status`). Nothing about you is sent. Off unless you set `1` |
 | `DRIFTNET_EMBED` | `auto` | Search by meaning: `auto` or `off`. The other `DRIFTNET_EMBED_*` settings are in [Search by meaning](how-it-works.md#search-by-meaning) |
 | `DRIFTNET_BLOCK_DOMAINS` | — | Domains never catalogued (subdomains included), comma separated |
-| `DRIFTNET_LINKS_PER_MESSAGE` | `10` | Links read from one chat message; the rest are left unread (every link may cost a model call, and anyone in the chat can paste links) |
-| `DRIFTNET_LINKS_PER_HOUR` | `60` | Links read per chat room or channel per hour; over the quota, links are left unread until the hour passes |
+| `DRIFTNET_LINKS_PER_MESSAGE` | `10` | Links read from one chat message, 1 to 999; the rest are left unread (every link may cost a model call, and anyone in the chat can paste links) |
+| `DRIFTNET_LINKS_PER_HOUR` | `60` | Links read per chat room or channel per hour (1 to 9999 in ⚙ Settings, up to 100000 here); over the quota, links are left unread until the hour passes |
 | `DRIFTNET_HEALTH` | `off` | `weekly` re-checks links about once a week and marks dead, archived and stale cards (see Link health). Off by default: it makes network requests |
 | `DRIFTNET_VIDEO` | `auto` | `auto` uses whichever of `yt-dlp`, `ffmpeg`, `tesseract` and `whisper` are installed; `captions` only reads captions and descriptions (light on battery); `watch` is `auto`, then, if the item is still thin, lets Gemini or Vertex watch the video (sends the video or its YouTube link to that model); `off` never reads videos (see Reels and shorts) |
 | `DRIFTNET_VIDEO_FRAMES` | `off` | `vision` attaches up to 8 distinct frames to the same summary request when the item is still thin (only to your configured model, which must accept pictures, e.g. an Ollama vision model) |
@@ -83,16 +86,16 @@ set by the environment itself (systemd, Docker, your shell) wins and shows there
 | `LINE_CHANNEL_SECRET` · `LINE_CHANNEL_ACCESS_TOKEN` | — | LINE |
 
 **HTTP:** `GET /` · `GET /api/items[/:id]` (`?view=favorites|trash`; a search corrected for a typo answers with `X-Search-Corrected`, URI-encoded; `?fuzzy=0` turns that off) · `POST /api/items/:id/feedback` ·
-`POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack` (`?s=` signed link) · `GET /api/folders/:id/pack-link` · `POST /api/ingest` ·
+`POST /api/items/:id/{trash,restore,favorite,unfavorite,move}` · `GET|POST /api/folders` · `PATCH|DELETE /api/folders/:id` · `GET /api/folders/:id/pack` (`?s=` signed link) · `GET /api/folders/:id/pack-link` · `POST /api/ingest` (a new card may come with `missing`: `page` or `summary`) ·
 `POST /api/chat` · `POST /api/digest/send` (`{"dryRun": true}` shows the text) · `POST /api/pending` · `POST /api/items/:id/enrich` · `GET /api/stats` ·
-`PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id` (trashed only) · `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export` (`?format=vault`) · `POST /api/import` (`{content}` or `{url}` of a pack) · `GET /api/import/:job` ·
+`PUT /api/items/:id/note` · `PUT /api/items/:id/tags` · `DELETE /api/items/:id` (trashed only) · `DELETE /api/trash` · `GET|DELETE /api/items/:id/history` · `POST /api/items/:id/history/:v/restore` · `GET|POST /api/notes` · `PUT|DELETE /api/notes/:id` · `GET /api/export` (`?format=vault`, `?folder=<id>`) · `POST /api/import` (`{content}` or `{url}` of a pack) · `GET /api/import/:job` ·
 `GET|PUT /api/settings` (this machine, or with the token) · `GET /api/backup` (`?secrets=1` plus the password again in `X-Driftnet-Confirm`) · `POST /api/backup/restore` (a zip body; both admin password only) · `POST|DELETE /api/session` (the page's sign-in: the password makes a session, `DELETE` ends it) · `GET|POST /api/agent-tokens` · `DELETE /api/agent-tokens/:id[?purge=1]` (revoke, or remove a revoked one; admin password only) · `GET /api/categories` · `POST /api/items/:id/refresh` · `POST /api/items/:id/health` · `POST /api/folders/template` · `GET /llms.txt` · `GET /feed.xml` · `GET /openapi.json` · `/mcp`
 
 </details>
 
 ## Backup and restore
 
-**⚙ Settings › General › Backup** downloads one zip: `driftnet.db` (a consistent snapshot, made while driftnet runs), `settings.env` and `manifest.json` (driftnet version, schema version, date, number of cards). **Passwords, keys and tokens are left out of `settings.env`**; tick “Include passwords and keys” and type the admin password again to keep them. Restoring from a file checks it first (it must be a driftnet backup with an intact database, not from a newer driftnet), keeps your current data as `driftnet.db.before-restore-<time>`, and swaps the backup in the next time driftnet starts, so the page asks you to restart. Settings inside a backup are shown but never applied; copy what you want. Only the admin password can back up or restore, never a share key or agent token. From a terminal: `npx driftnet backup -o driftnet.zip` (works while stopped too) and `npx driftnet restore driftnet.zip` (driftnet must be stopped).
+**⚙ Settings › General › Backup** downloads one zip: `driftnet.db` (a consistent snapshot, made while driftnet runs), `settings.env` and `manifest.json` (driftnet version, schema version, date, number of cards). **Passwords, keys and tokens are left out of `settings.env`**; tick “Include passwords and keys” and type the admin password again to keep them. The key for notifications and the devices signed up with it are left out too, so after restoring such a backup turn notifications on again on each device. Restoring from a file checks it first (it must be a driftnet backup with an intact database, not from a newer driftnet), keeps your current data as `driftnet.db.before-restore-<time>`, and swaps the backup in the next time driftnet starts, so the page asks you to restart. Settings inside a backup are shown but never applied; copy what you want. Only the admin password can back up or restore, never a share key or agent token. From a terminal: `npx driftnet backup -o driftnet.zip` (works while stopped too) and `npx driftnet restore driftnet.zip` (driftnet must be stopped). Agents that start driftnet themselves (`driftnet mcp`) keep the old data open: reconnect their driftnet MCP server after a restore. Until then they answer with an error instead of saving.
 
 ### Advanced environment variables
 

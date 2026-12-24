@@ -100,7 +100,8 @@ example.com, *.example.com {
 （或 `cloud_backup_failed`）；讀不出來的收藏會記錄 `cloud_backup_tenant_failed` 並略過。
 
 **快照和資料放在同一顆磁碟，磁碟壞了就一起沒了。** 請把 `DRIFTNET_CLOUD_BACKUP_DIR` 指到別的儲存空間，
-或定期複製到別台機器（restic、rclone、主機商的磁碟快照）。快照包含每個帳號的資料，請和正式資料一樣保密。
+或定期複製到別台機器（restic、rclone、主機商的磁碟快照）。快照包含每個帳號的資料，其中的 `control.db`
+還有每個收藏的密碼，請和正式資料一樣保密。
 
 還原方式：停掉伺服器，把快照裡的 `control.db` 和 `tenants/` 換掉 `DRIFTNET_CLOUD_DATA` 裡的
 （被換掉的資料庫旁邊若有 `-wal`、`-shm` 檔，一併刪除），再啟動。正式依賴它之前，請先實際演練一次。
