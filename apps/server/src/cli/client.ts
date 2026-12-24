@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { parseEnv } from "node:util";
 import { driftnetHome } from "@driftnet/core";
 
@@ -29,6 +29,36 @@ export function mergedEnv(env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; env
   const merged: NodeJS.ProcessEnv = { ...env };
   for (const [k, v] of Object.entries(fromFile)) if (merged[k] === undefined && v !== undefined) merged[k] = v;
   return { env: merged, envFile: file };
+}
+
+/** The database file the way the CLI finds it (no folder is created, unlike the server's own lookup). */
+export const dbFileOf = (env: NodeJS.ProcessEnv) => env.DRIFTNET_DB ?? join(driftnetHome(env), "driftnet.db");
+
+const PATH_TROUBLE: Record<string, string> = {
+  ENOENT: "there is no such file",
+  EACCES: "permission denied",
+  EPERM: "permission denied",
+  EROFS: "the disk is read-only",
+  ENOSPC: "the disk is full",
+  EISDIR: "it is a folder, not a file",
+  EEXIST: "it is a file, not a folder",
+  ENOTDIR: "part of that path is a file, not a folder",
+};
+
+/**
+ * What stopped driftnet, in one line that names the file and what to do: a damaged database, or a path that
+ * can't be used. Undefined for anything else, which keeps its stack trace.
+ */
+export function plainError(e: unknown, env: NodeJS.ProcessEnv): string | undefined {
+  const { message = "", code = "", path, syscall = "" } = (e ?? {}) as Partial<NodeJS.ErrnoException>;
+  const db = dbFileOf(env);
+  if (/file is not a database|disk image is malformed/.test(message))
+    return `the database ${db} is damaged. Put a backup back with \`driftnet restore <backup.zip>\`; the damaged file is then kept next to it.`;
+  if (/unable to open database file|attempt to write a readonly database/.test(message)) return `cannot open the database ${db}. Check that you may write to that file and its folder.`;
+  if (!path || !PATH_TROUBLE[code] || syscall.startsWith("spawn")) return undefined;
+  const why = code === "ENOENT" && !existsSync(dirname(path)) ? `the folder ${dirname(path)} does not exist` : PATH_TROUBLE[code];
+  const todo = (path + sep).startsWith(driftnetHome(env) + sep) ? "Set DRIFTNET_HOME to a folder you can write to, or fix this one." : "Fix that, or choose another place.";
+  return `cannot use ${path}: ${why}. ${todo}`;
 }
 
 /** URL: --url, DRIFTNET_URL, http://127.0.0.1:PORT. Token: --token, DRIFTNET_TOKEN. */

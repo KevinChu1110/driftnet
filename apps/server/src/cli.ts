@@ -16,8 +16,8 @@ const rest = process.argv.slice(3);
 const SUBCOMMANDS = ["add", "search", "open", "export", "import", "completion", "status", "lint", "init", "backup", "restore", "service"];
 
 const wantsHelp = rest.some((a) => a === "--help" || a === "-h");
-if (cmd === "start") await import("./main.ts");
-else if (cmd === "mcp") await import("./mcp-stdio.ts");
+if (cmd === "start") await run(() => import("./main.ts"));
+else if (cmd === "mcp") await run(() => import("./mcp-stdio.ts"));
 else if (SUBCOMMANDS.includes(cmd) && !wantsHelp) {
   const { HANDLERS, realCtx } = await import("./cli/commands.ts");
   process.exitCode = await HANDLERS[cmd]!(realCtx(), rest);
@@ -72,6 +72,19 @@ Docs: https://github.com/KevinChu1110/driftnet/blob/main/docs/cli.md`;
     const near = [...SUBCOMMANDS, "mcp", "start"].map((c) => [c, distance(c, cmd)] as const).sort((a, b) => a[1] - b[1])[0]!;
     console.error(`driftnet: unknown command "${cmd}".${near[1] <= 2 ? ` Did you mean "${near[0]}"?` : ""} Run \`driftnet --help\` for the list.`);
     process.exitCode = 1;
+  }
+}
+
+/** A start that fails on a damaged database or an unusable folder says so in one line, as the commands do. */
+async function run(load: () => Promise<unknown>): Promise<void> {
+  try {
+    await load();
+  } catch (e) {
+    const { mergedEnv, plainError } = await import("./cli/client.ts");
+    const line = plainError(e, mergedEnv(process.env).env);
+    if (!line) throw e;
+    console.error(`driftnet: ${line}`);
+    process.exit(1);
   }
 }
 

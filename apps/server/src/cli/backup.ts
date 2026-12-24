@@ -4,11 +4,8 @@ import { driftnetHome } from "@driftnet/core";
 import { BackupError, RESTORE_MAX_BYTES, applyPendingRestore, settingKeys, stageRestore, writeBackupFile } from "../backup.ts";
 import { currentVersion } from "../update.ts";
 import { parseArgs, UsageError } from "./args.ts";
-import { call, fileOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
+import { call, dbFileOf, fileOf, resolveConnection, ServerDown, TimedOut } from "./client.ts";
 import type { Ctx } from "./commands.ts";
-
-/** The database file the way the CLI finds it (no folder is created, unlike the server's own lookup). */
-const dbFileOf = (env: NodeJS.ProcessEnv) => env.DRIFTNET_DB ?? join(driftnetHome(env), "driftnet.db");
 
 /**
  * `driftnet backup [-o file] [--secrets]`: asks a running server (admin password), or, with

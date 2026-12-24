@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createDriftnet, registerExtractor } from "@driftnet/core";
 import { createApp } from "../src/app.ts";
 import { parseArgs, UsageError } from "../src/cli/args.ts";
-import { resolveConnection } from "../src/cli/client.ts";
+import { plainError, resolveConnection } from "../src/cli/client.ts";
 import { COMMANDS, completionScript } from "../src/cli/completion.ts";
 import { HANDLERS, formatItem, type Ctx } from "../src/cli/commands.ts";
 
@@ -445,6 +447,63 @@ test("cli export --folder: an older server that would send everything is refused
   } finally {
     m.close();
   }
+});
+
+/** The real command in its own process, on a throwaway home. */
+function runCli(args: string[], env: Record<string, string>) {
+  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+  const r = spawnSync(process.execPath, ["--import", "tsx", cli, ...args], {
+    env: { PATH: process.env.PATH ?? "", HOME: env.DRIFTNET_HOME!, PORT: "1", DRIFTNET_JUDGE: "off", DRIFTNET_OPEN: "0", ...env },
+    input: "",
+    encoding: "utf8",
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test("cli: a damaged database or an unusable path is one line that names the file, not a stack trace", async () => {
+  const home = tmp();
+  const db = join(home, "driftnet.db");
+  writeFileSync(db, "this is not a database, only some text that is long enough to be read as one");
+  const down = "(server not running; read the database directly)";
+  const damaged = `driftnet: the database ${db} is damaged. Put a backup back with \`driftnet restore <backup.zip>\`; the damaged file is then kept next to it.`;
+  for (const [cmd, argv, lines] of [
+    ["search", ["x"], [down, damaged]],
+    ["export", [], [down, damaged]],
+    ["backup", ["-o", join(tmp(), "b.zip")], [down, damaged]],
+    ["lint", [], [damaged]],
+  ] as const) {
+    const { ctx, err } = makeCtx({ DRIFTNET_HOME: home, PORT: "1" });
+    assert.equal(await HANDLERS[cmd]!(ctx, [...argv]), 1, cmd);
+    assert.deepEqual(err, lines, cmd);
+  }
+  for (const cmd of ["start", "mcp"]) assert.deepEqual(runCli([cmd], { DRIFTNET_HOME: home }), { code: 1, out: "", err: `${damaged}\n` }, cmd);
+
+  // What the message advises works.
+  const good = tmp();
+  createDriftnet({ DRIFTNET_HOME: good, DRIFTNET_JUDGE: "off" }).store.upsert(card(1));
+  const zip = join(tmp(), "good.zip");
+  assert.equal(await HANDLERS.backup!(makeCtx({ DRIFTNET_HOME: good, PORT: "1" }).ctx, ["-o", zip]), 0);
+  const back = makeCtx({ DRIFTNET_HOME: home, PORT: "1" });
+  assert.equal(await HANDLERS.restore!(back.ctx, [zip]), 0, back.err.join("\n"));
+
+  // A folder that isn't there, and a data folder that can't be made (here: below a file).
+  const missing = join(tmp(), "nodir");
+  for (const [cmd, file] of [
+    ["export", join(missing, "x.md")],
+    ["backup", join(missing, "x.zip")],
+  ] as const) {
+    const { ctx, err } = makeCtx({ DRIFTNET_HOME: good, PORT: "1" });
+    assert.equal(await HANDLERS[cmd]!(ctx, ["-o", file]), 1);
+    assert.equal(err.at(-1), `driftnet: cannot use ${file}: the folder ${missing} does not exist. Fix that, or choose another place.`);
+  }
+  const under = join(zip, "home");
+  assert.match(
+    runCli(["start"], { DRIFTNET_HOME: under }).err,
+    /^driftnet: cannot use .*home: part of that path is a file, not a folder\. Set DRIFTNET_HOME to a folder you can write to, or fix this one\.\n$/,
+  );
+  const denied = Object.assign(new Error("EACCES: permission denied, mkdir '/ro/d'"), { code: "EACCES", syscall: "mkdir", path: "/ro/d" });
+  assert.match(plainError(denied, { DRIFTNET_HOME: "/ro/d" })!, /^cannot use \/ro\/d: permission denied\. Set DRIFTNET_HOME/);
+  assert.equal(plainError(new Error("a mistake of ours"), {}), undefined, "anything else keeps its stack trace");
 });
 
 test("cli status, open and completion", async () => {

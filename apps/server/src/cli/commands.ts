@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { driftnetHome, videoTools, type Locale } from "@driftnet/core";
 import { parseArgs, UsageError, type ArgSpec } from "./args.ts";
-import { call, ensureDriftnet, fileOf, HttpError, ok, OtherProgram, resolveConnection, ServerDown, TimedOut, type Connection, type Reply } from "./client.ts";
+import { call, ensureDriftnet, fileOf, HttpError, mergedEnv, ok, OtherProgram, plainError, resolveConnection, ServerDown, TimedOut, type Connection, type Reply } from "./client.ts";
 import { completionScript } from "./completion.ts";
 import { init } from "./init.ts";
 import { backupCmd, restoreCmd } from "./backup.ts";
@@ -92,7 +92,7 @@ function oneOf(flag: string, v: string | boolean | undefined, allowed: string[])
   return v;
 }
 
-/** Run a command body: usage mistakes, HTTP refusals and "no server" become a message and exit code 1. */
+/** Run a command body: usage mistakes, HTTP refusals, "no server" and unusable files become a message and an exit code. */
 async function guarded(ctx: Ctx, body: () => Promise<number>): Promise<number> {
   try {
     return await body();
@@ -101,11 +101,10 @@ async function guarded(ctx: Ctx, body: () => Promise<number>): Promise<number> {
       ctx.err(`driftnet: ${e.message}`);
       return 2;
     }
-    if (e instanceof HttpError || e instanceof ServerDown) {
-      ctx.err(`driftnet: ${e.message}`);
-      return 1;
-    }
-    throw e;
+    const line = e instanceof HttpError || e instanceof ServerDown ? e.message : plainError(e, mergedEnv(ctx.env).env);
+    if (!line) throw e;
+    ctx.err(`driftnet: ${line}`);
+    return 1;
   }
 }
 
