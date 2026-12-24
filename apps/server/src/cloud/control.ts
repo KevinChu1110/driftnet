@@ -8,8 +8,10 @@ import { DatabaseSync } from "node:sqlite";
  * pending sign-in links. Each user's catalogue is a separate driftnet.db
  * (see tenants.ts), so nothing here holds a single card.
  *
- * Secrets are stored as sha256 of a random value: a copy of this file lets
- * nobody sign in or act as a catalogue's owner.
+ * Sessions, sign-in links and chat codes are stored as sha256, so a copy of
+ * this file lets nobody sign in with them. tenant_secret is stored as it is:
+ * it is each catalogue's admin password, so whoever has a copy of this file
+ * (or of a snapshot) can act as every owner. Keep both private.
  */
 
 export interface User {
