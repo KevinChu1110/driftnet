@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:net";
 import { request } from "node:http";
@@ -148,4 +148,20 @@ test("server: with OAuth on, /mcp answers 401 with the discovery pointer and the
   } finally {
     child.kill();
   }
+});
+
+/** Start driftnet with settings it should refuse; gives what it said, once it has stopped. */
+function refused(env: Record<string, string>) {
+  const home = mkdtempSync(join(tmpdir(), "driftnet-refused-"));
+  const r = spawnSync(process.execPath, ["--import", "tsx", new URL("../src/main.ts", import.meta.url).pathname], {
+    env: { PATH: process.env.PATH, HOME: home, DRIFTNET_HOME: home, DRIFTNET_OPEN: "0", DRIFTNET_JUDGE: "off", DRIFTNET_EMBED: "off", ...env },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  return { code: r.status, said: r.stderr.trim() };
+}
+
+test("server: a setting it can't start with is said in a plain sentence", () => {
+  assert.deepEqual(refused({ PORT: "abc" }), { code: 1, said: "driftnet can't start: PORT must be an integer from 1 to 65535." });
+  assert.deepEqual(refused({ PORT: "1", DRIFTNET_ACCESS: "private" }), { code: 1, said: "driftnet can't start: DRIFTNET_ACCESS=private needs DRIFTNET_TOKEN." });
 });

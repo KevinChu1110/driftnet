@@ -8,18 +8,14 @@ import { Settings } from "./settings.ts";
 import { applyPendingRestore, dbPathOf } from "./backup.ts";
 import { checkForUpdate } from "./update.ts";
 import { validateLocalConfig, ConfigError } from "./config.ts";
-import { logger } from "./logger.ts";
 import { startReleaseScheduler } from "./releases.ts";
 
 const env = process.env;
 try {
   validateLocalConfig(env);
 } catch (err) {
-  if (err instanceof ConfigError) {
-    logger.error("configuration_invalid", { error: err.message });
-  } else {
-    throw err;
-  }
+  if (!(err instanceof ConfigError)) throw err;
+  console.error(`driftnet can't start: ${err.message}.`);
   process.exit(1);
 }
 // Settings the environment itself provides (systemd, Docker, the shell) win over the file; the page shows them read-only.
