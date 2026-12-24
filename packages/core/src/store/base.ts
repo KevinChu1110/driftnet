@@ -8,7 +8,7 @@ import { ItemError, HISTORY_DAYS } from "./types.ts";
 
 /** The answer to everything once {@link StoreBase.replaced} is true. */
 export const DATA_RESTORED =
-  "driftnet's data was restored from a backup, but this process still has the old data open, so nothing it saves is kept. " +
+  "driftnet's data file was replaced (a backup was restored) or removed, but this process still has the old one open, so nothing it saves is kept. " +
   "Restart driftnet or, in an agent, reconnect the driftnet MCP server; then do this again.";
 
 /** Tells a file from another one put in its place: "" when there is none, undefined where the file system cannot say. */

@@ -408,7 +408,7 @@ test("after a restore, a process that still has the old file open says so and ne
   assert.equal(read, 0, "the page is not even read");
   whileReading = async () => {};
   assert.throws(() => b.dn.store.vote(1, 1, "telegram:u"), { message: DATA_RESTORED });
-  assert.match(DATA_RESTORED, /restored from a backup.*Restart driftnet.*reconnect the driftnet MCP server/);
+  assert.match(DATA_RESTORED, /a backup was restored.*Restart driftnet.*reconnect the driftnet MCP server/);
   // Started again, it works.
   const again = createDriftnet(b.env);
   assert.equal(again.store.replaced, false);
