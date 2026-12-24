@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -441,6 +441,33 @@ test("init: a re-run keeps env variables the user added, and the location follow
   assert.deepEqual(envIn(cursorFile(t.home)), { HTTPS_PROXY: "http://proxy:3128", DRIFTNET_AGENT: "cursor", DRIFTNET_LOCALE: "ja" });
   assert.ok(!readFileSync(codexFile(t.home), "utf8").includes(two));
   assert.match(readFileSync(codexFile(t.home), "utf8"), /HTTPS_PROXY/);
+});
+
+test("init: a config file that was there before is closed to other users once it holds the token, its backups too", { skip: process.platform === "win32" }, async () => {
+  const t = setup();
+  const files = [join(t.home, ".codeium", "windsurf", "mcp_config.json"), codexFile(t.home)];
+  for (const [f, text] of [
+    [files[0]!, '{ "mcpServers": {} }'],
+    [files[1]!, 'model = "x"\n'],
+  ] as const) {
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(f, text);
+    chmodSync(f, 0o644);
+  }
+  const mode = (f: string) => statSync(f).mode & 0o777;
+  assert.equal(await t.run("--yes"), 0);
+  assert.deepEqual(files.map(mode), [0o644, 0o644], "no token, not our business");
+  assert.equal(await t.run("--yes", "--remote", "https://dn.example.com", "--token", TOKEN), 0);
+  assert.deepEqual(files.map(mode), [0o600, 0o600]);
+  for (const f of files) {
+    assert.ok(readFileSync(f, "utf8").includes(TOKEN));
+    // What an older driftnet left behind: the token in a file everyone may read, which the next run copies.
+    chmodSync(f, 0o644);
+  }
+  assert.equal(await t.run("--yes"), 0);
+  const copies = files.flatMap((f) => baks(dirname(f)).map((b) => join(dirname(f), b))).filter((b) => readFileSync(b, "utf8").includes(TOKEN));
+  assert.ok(copies.length >= 1);
+  assert.deepEqual([...new Set(copies.map(mode))], [0o600]);
 });
 
 test("init: --remote never writes the local location; going back to local drops the token", async () => {

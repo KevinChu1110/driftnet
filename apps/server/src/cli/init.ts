@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,7 +153,14 @@ function backup(file: string): string | undefined {
   if (!existsSync(file)) return undefined;
   const b = `${file}.bak-driftnet-${stamp()}`;
   copyFileSync(file, b);
+  chmodSync(b, 0o600); // it may hold the token of an earlier run
   return b;
+}
+/** Write a client's config. With a token in it only this user may read it; `mode` alone counts for a new file only. */
+function writeConfig(file: string, text: string, secret: boolean): void {
+  mkdirSync(dirname(file), { recursive: true });
+  if (secret && existsSync(file)) chmodSync(file, 0o600);
+  writeFileSync(file, text, secret ? { mode: 0o600 } : undefined);
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -194,8 +201,7 @@ function planJson(ctx: InitCtx, client: Client, force: boolean, location: Vars, 
     detail: `${file} (${via})`,
     apply: async () => {
       const b = backup(file);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...doc, [rootKey]: { ...servers, driftnet: entry } }, null, 2) + "\n", remote ? { mode: 0o600 } : undefined);
+      writeConfig(file, JSON.stringify({ ...doc, [rootKey]: { ...servers, driftnet: entry } }, null, 2) + "\n", !!remote);
       return b ? `backup: ${b}` : undefined;
     },
   };
@@ -251,8 +257,7 @@ function planCodex(ctx: InitCtx, force: boolean, location: Vars, remote?: Remote
     detail: `${file} (${remote ? `remote ${remote.url}` : localVia(location, m?.[0])})`,
     apply: async () => {
       const b = backup(file);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, next, remote ? { mode: 0o600 } : undefined);
+      writeConfig(file, next, !!remote);
       return b ? `backup: ${b}` : undefined;
     },
   };
