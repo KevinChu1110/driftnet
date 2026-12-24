@@ -287,9 +287,9 @@ export function parseSubtitles(raw: string): string {
   for (const line of raw.split(/\r?\n/)) {
     const t = stripTags(line, "")
       .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&") // last, or "&amp;lt;" is decoded twice
       .trim();
     if (!t || /^WEBVTT/.test(t) || /^(Kind|Language|NOTE|STYLE):?/.test(t) || /-->/.test(t) || /^\d+$/.test(t)) continue;
     if (out[out.length - 1] === t || out.slice(-3).includes(t)) continue;

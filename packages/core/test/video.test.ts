@@ -186,6 +186,7 @@ test("subtitle parsing drops timing, tags and scrolling repeats", () => {
   const vtt =
     "WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000 align:start\nHello <c.color>there</c>\n\n00:00:02.000 --> 00:00:04.000\nHello there\nthis is Cursor\n\n00:00:04.000 --> 00:00:05.000\nthis is Cursor\n";
   assert.equal(parseSubtitles(vtt), "Hello there this is Cursor");
+  assert.equal(parseSubtitles("write &amp;lt;br&amp;gt; &lt;b&gt; Q&amp;A"), "write &lt;br&gt; <b> Q&A", "each entity is decoded once");
 });
 
 test("OCR dedupe: repeated, partial and junk lines go; the fuller read stays", () => {
