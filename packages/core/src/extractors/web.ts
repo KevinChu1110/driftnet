@@ -1,5 +1,5 @@
 import type { Digest, Kind, MediaRef } from "../types.ts";
-import { decodeEntities, fetchText, metaTags } from "./http.ts";
+import { decodeEntities, fetchText, metaTags, withoutCounts } from "./http.ts";
 import { mediaKindOf, normalizeMedia } from "../media.ts";
 import { clipTokens, digestBudget, outlineHtml, outlineMarkdown } from "../digest.ts";
 import { canonicalize, extractUrls, hostOf } from "../url.ts";
@@ -63,7 +63,7 @@ export async function extractWeb(url: string): Promise<Digest | null> {
   const social = isSocial(url);
   // Facebook/Instagram put the full caption in og:title (prefixed with view counts)
   // and a truncated copy in og:description.
-  const caption = (meta["og:title"] ?? "").replace(/^[^|]*(?:views|觀看|reactions|心情)[^|]*\|\s*/i, "");
+  const caption = withoutCounts(meta["og:title"] ?? "");
   const short = meta["og:description"] ?? meta["description"] ?? "";
   const description = social && caption.length > short.length ? caption : short;
   // Social pages are login walls apart from their meta caption; others get an outline.

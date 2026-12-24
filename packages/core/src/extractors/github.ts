@@ -72,7 +72,13 @@ async function repoSocialImage(pageUrl: string): Promise<string | null> {
 
 const BADGE_HOSTS =
   /(^|\.)(shields\.io|badge\.fury\.io|badgen\.net|travis-ci\.(org|com)|codecov\.io|coveralls\.io|circleci\.com|buymeacoffee\.com|ko-fi\.com|liberapay\.com|opencollective\.com|sonarcloud\.io|snyk\.io|bestpractices\.dev|app\.fossa\.com|api\.codacy\.com|readthedocs\.org|visitor-badge\.[\w.]+|hits\.seeyoufarm\.com|komarev\.com|api\.star-history\.com)$/i;
-const BADGE_PATH = /badge|sponsor|buy-?me-?a-?coffee|donate|\/workflows\/.*\.svg|favicon|\/avatars?\//i;
+const BADGE_PATH = /badge|sponsor|buy-?me-?a-?coffee|donate|favicon|\/avatars?\//i;
+/** ".../workflows/<name>/badge.svg" and friends: a build status, wherever ".svg" comes after "/workflows/". */
+const isWorkflowBadge = (path: string) => {
+  const p = path.toLowerCase();
+  const at = p.indexOf("/workflows/");
+  return at >= 0 && p.indexOf(".svg", at) >= 0;
+};
 
 /**
  * Pictures and GIFs a README shows, in order: markdown ![](x) and <img src>.
@@ -116,7 +122,7 @@ export function readmeImages(md: string, owner: string, repo: string, branch: st
     url = url.replace(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/blob\//, "$1/raw/");
     if (!/^https?:\/\//.test(url)) continue;
     const u = new URL(url);
-    if (BADGE_HOSTS.test(u.hostname) || BADGE_PATH.test(u.pathname) || /\.svg$/i.test(u.pathname)) continue;
+    if (BADGE_HOSTS.test(u.hostname) || BADGE_PATH.test(u.pathname) || isWorkflowBadge(u.pathname) || /\.svg$/i.test(u.pathname)) continue;
     out.push({ url, kind: mediaKindOf(url), alt: f.alt.trim() });
   }
   return normalizeMedia(out);

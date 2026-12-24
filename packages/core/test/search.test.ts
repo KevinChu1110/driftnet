@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
 import { cjkSubstrings, editDistance } from "../src/search-index.ts";
+import { cpuMs } from "./cpu.ts";
 
 const j = { isAiTool: 1, category: "coding", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -609,7 +610,7 @@ test("benchmark: a corrected search on 10,000 cards with a large vocabulary", { 
   const pool = Array.from({ length: 60000 }, word).concat(["design", "agent", "browser", "memory", "search"]);
   const pick = () => pool[Math.floor(r() * pool.length)]!;
   const cats = ["coding-agent", "design-frontend", "news"];
-  const t0 = performance.now();
+  const t0 = cpuMs();
   s.transaction(() => {
     for (let i = 0; i < 10000; i++) {
       const category = cats[i % 3]!;
@@ -624,12 +625,12 @@ test("benchmark: a corrected search on 10,000 cards with a large vocabulary", { 
       });
     }
   });
-  const buildMs = performance.now() - t0;
+  const buildMs = cpuMs() - t0;
   const time = (fn: () => void, reps = 10) => {
     fn();
-    const t = performance.now();
+    const t = cpuMs();
     for (let k = 0; k < reps; k++) fn();
-    return (performance.now() - t) / reps;
+    return (cpuMs() - t) / reps;
   };
   const out: { corrected?: string; total?: number } = {};
   const exact = time(() => s.list({ q: "design" }));

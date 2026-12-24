@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createDriftnet, mediaSigOk, publicMedia, setMediaSecret, withMediaScope } from "@driftnet/core";
-import { createHandler } from "../src/app.ts";
+import { contained, createHandler } from "../src/app.ts";
 import { test } from "node:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ControlDb, handleProblem } from "../src/cloud/control.ts";
@@ -70,19 +71,21 @@ async function start(
     if (opts.aiDaily) control.setAiDaily(u.id, opts.aiDaily);
   };
   const server: Server = createServer(
-    createFront({
-      control,
-      pool,
-      mailer,
-      domain: DOMAIN,
-      scheme: "https",
-      shell,
-      env: {},
-      onSignUp,
-      ...(opts.telegram ? { telegram: opts.telegram } : {}),
-      ...(opts.social ? { social: opts.social } : {}),
-      ...(opts.billing ? { billing: opts.billing } : {}),
-    }),
+    contained(
+      createFront({
+        control,
+        pool,
+        mailer,
+        domain: DOMAIN,
+        scheme: "https",
+        shell,
+        env: {},
+        onSignUp,
+        ...(opts.telegram ? { telegram: opts.telegram } : {}),
+        ...(opts.social ? { social: opts.social } : {}),
+        ...(opts.billing ? { billing: opts.billing } : {}),
+      }),
+    ),
   );
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as { port: number }).port;
@@ -1267,6 +1270,28 @@ test("cloud: notifications are the owner's, the sweep sends each account's diges
       globalThis.fetch = realFetch;
     }
     assert.deepEqual(pushed, ["https://fcm.googleapis.com/fcm/send/alice-phone"], "alice's phone only; bob has the digest off");
+  } finally {
+    await c.stop();
+  }
+});
+
+test("cloud: a request that can't be read is answered 400, and every account's server goes on", async () => {
+  const c = await start({ social: socialProviders({ DRIFTNET_CLOUD_GOOGLE_CLIENT_ID: "id", DRIFTNET_CLOUD_GOOGLE_CLIENT_SECRET: "secret" }) });
+  try {
+    const raw = await new Promise<string>((ok, fail) => {
+      const s = connect(c.port, "127.0.0.1", () => s.write(`GET // HTTP/1.1\r\nHost: ${DOMAIN}\r\nConnection: close\r\n\r\n`));
+      let got = "";
+      s.on("data", (d) => (got += String(d)));
+      s.on("close", () => ok(got));
+      s.on("error", fail);
+      s.setTimeout(5000, () => s.destroy(new Error("no answer")));
+    });
+    assert.match(raw, /^HTTP\/1\.1 400 /);
+    assert.equal((await call(c.port, "POST", DOMAIN, "/login", FORM, "x".repeat(5000))).status, 400, "a body over the limit");
+    // Three letters, six bytes: as long as the cookie's state only when counted in letters.
+    const odd = await call(c.port, "GET", DOMAIN, "/auth/google/callback?state=%C3%A9%C3%A9%C3%A9&code=x", { cookie: "dn_social=google.abc.v." });
+    assert.equal(odd.status, 400);
+    assert.equal((await call(c.port, "GET", DOMAIN, "/")).status, 200, "still answering");
   } finally {
     await c.stop();
   }

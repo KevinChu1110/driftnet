@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { z } from "zod";
 import { attrs, bodyBlock, firstBlock, Needle, stripBlocks, stripComments, stripFences, stripImages, stripLinkedBadges, stripTags, Tags, unlinkLinks } from "../src/html.ts";
 import { metaTags } from "../src/extractors/http.ts";
 import { outlineHtml, outlineMarkdown } from "../src/digest.ts";
 import { cleanReadme, readmeImages } from "../src/extractors/github.ts";
 import { pageImages } from "../src/extractors/web.ts";
+import { cpuMs } from "./cpu.ts";
 
 // The regexes the scanners replace, kept here as the reference for what they must still do on ordinary input.
 const legacy = {
@@ -178,9 +180,9 @@ test("pageImages and readmeImages read attributes the same way", () => {
 
 const MB = 1_500_000;
 const timed = (label: string, fn: () => unknown, limitMs = 1500) => {
-  const t = performance.now();
+  const t = cpuMs();
   fn();
-  const ms = performance.now() - t;
+  const ms = cpuMs() - t;
   assert.ok(ms < limitMs, `${label} took ${ms.toFixed(0)} ms`);
 };
 
@@ -212,4 +214,43 @@ test("a bookmark file whose tags never close is parsed in linear time", async ()
   timed("parseHtml <a ", () => parseHtml("<a ".repeat(Math.ceil(MB / 3))));
   timed("parseHtml <dd>", () => parseHtml(`<a href="https://x.test/">x</a>${"<dd>".repeat(Math.ceil(MB / 4))}`));
   timed("parseHtml <h3>", () => parseHtml("<h3>".repeat(Math.ceil(MB / 4))));
+  timed("parseHtml <h3> closed once", () => parseHtml("<h3>".repeat(Math.ceil(MB / 4)) + "</h3>"), 10_000);
+  timed("parseHtml <a> closed once", () => parseHtml("<a\thref=x>".repeat(Math.ceil(MB / 10)) + "</a>"), 10_000);
+  timed("parseHtml nested lists", () => parseHtml("<h3>a</h3><dl>".repeat(MB / 30) + "<a href=x>y</a>".repeat(MB / 30)), 10_000);
+});
+
+test("addresses, link lists, captions and model answers with one very long run are read in linear time", async () => {
+  const { canonicalize, extractUrls } = await import("../src/url.ts");
+  const { detectFormat, parseImport, parseJson, parseText } = await import("../src/import.ts");
+  const { parseSubtitles, videoTitle } = await import("../src/extractors/video.ts");
+  const { withoutCounts } = await import("../src/extractors/http.ts");
+  const { parseStructured } = await import("../src/llm/types.ts");
+  const { parseRules } = await import("../src/judge/rules.ts");
+  // Read again from every position, any of these takes minutes; the generous limit is for a busy machine.
+  const slow = (label: string, fn: () => unknown) => timed(label, fn, 10_000);
+  const run = (unit: string) => unit.repeat(Math.ceil(MB / unit.length));
+  slow("canonicalize ////", () => canonicalize(`https://x.test/${run("/")}x`));
+  slow("canonicalize ?utm_1&utm_2", () => canonicalize(`https://x.test/?${Array.from({ length: 50_000 }, (_, i) => `utm_${i}`).join("&")}`));
+  slow("extractUrls !!!!", () => extractUrls(`https://x.test/${run("!")}x`));
+  slow("parseText [!](http://", () => parseText(run("[!](http://")));
+  slow("parseJson folder", () => parseJson(JSON.stringify([{ url: "https://x.test/", folder: `a${run(" ")}b` }])));
+  slow("detectFormat <a ", () => detectFormat(run("<a ")));
+  slow("parseImport pocket <a ", () => parseImport(run("<a "), "pocket"));
+  slow("parseSubtitles <<<<", () => parseSubtitles(run("<")));
+  slow("videoTitle views", () => videoTitle(run("views")));
+  slow("withoutCounts views", () => withoutCounts(run("views")));
+  slow("outlineMarkdown heading", () => outlineMarkdown(`#${run("\t")}\u2028x`, 350));
+  slow("readmeImages workflows", () => readmeImages(`<img src="https://x.test${run("/workflows/")}">`, "o", "r", "main"));
+  slow("parseRules spaces", () => parseRules(`a${run(" ")}b`));
+  slow("parseStructured spaces", () => assert.throws(() => parseStructured(z.object({ b: z.string() }), `{"a":1${run(" ")}}`)));
+});
+
+test("cutting a long run short changes nothing about ordinary addresses and link lists", async () => {
+  const { canonicalize, extractUrls } = await import("../src/url.ts");
+  const { parseText } = await import("../src/import.ts");
+  assert.deepEqual(extractUrls("see https://x.test/a?!., and (https://x.test/b/)."), ["https://x.test/a", "https://x.test/b"]);
+  assert.equal(canonicalize("http://www.x.test/a//?utm_source=q&b=2&a=1&fbclid=z"), "https://x.test/a?a=1&b=2");
+  assert.equal(canonicalize("https://x.com/u/status/1?s=20&t=abc"), "https://x.com/u/status/1");
+  // A link that never closes doesn't hide the title of the next one, even when that title starts inside it.
+  assert.deepEqual(parseText("[a](https://x.test/1[b c](https://x.test/2)"), [{ url: "https://x.test/1[b" }, { url: "https://x.test/2", title: "b c" }]);
 });

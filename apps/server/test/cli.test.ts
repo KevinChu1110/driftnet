@@ -126,6 +126,28 @@ test("cli search/export: no server falls back to the database", async () => {
   assert.match(new TextDecoder().decode(md.bytes[0]!), /github\.com\/acme\/widget/);
 });
 
+test("cli export: every card is in the JSON file when no server runs, however many there are", async () => {
+  const home = tmp();
+  const env = { DRIFTNET_HOME: home, DRIFTNET_DB: join(home, "t.db"), DRIFTNET_URL: "http://127.0.0.1:1", DRIFTNET_LLM_PROVIDER: "", DRIFTNET_JUDGE: "off" };
+  const dn = createDriftnet({ ...env });
+  dn.store.transaction(() => {
+    for (let i = 0; i < 1001; i++)
+      dn.store.upsert({
+        url: `https://x.test/${i}`,
+        aliases: [],
+        title: `Card ${i}`,
+        judgement: { isAiTool: 0, category: "other", kind: "other", worth: "normal", engine: "t", confidence: 1 },
+        summary: null,
+        flags: [],
+        source: "x.test",
+      });
+  });
+  const { ctx, bytes } = makeCtx(env);
+  assert.equal(await HANDLERS.export!(ctx, ["--format", "json"]), 0);
+  const urls = (JSON.parse(new TextDecoder().decode(bytes[0]!)) as { url: string }[]).map((i) => i.url);
+  assert.equal(new Set(urls).size, 1001);
+});
+
 test("cli add: prints card link; refusal and no-server exit 1", async () => {
   const m = await mock((r) => (r.body.includes("blocked") ? [422, { error: "address not allowed" }] : [200, [{ item: item(3, "Gamma", "neat"), cached: false }]]));
   try {

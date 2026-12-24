@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { estimateTokens } from "../digest.ts";
 import type { Attachment, MediaSupport } from "../llm/types.ts";
+import { stripTags } from "../html.ts";
 import type { Digest } from "../types.ts";
+import { withoutCounts } from "./http.ts";
 import { isPublicAddress } from "./net.ts";
 
 /**
@@ -283,12 +285,11 @@ export function scrubbedEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Proces
 export function parseSubtitles(raw: string): string {
   const out: string[] = [];
   for (const line of raw.split(/\r?\n/)) {
-    const t = line
-      .replace(/<[^>]*>/g, "")
+    const t = stripTags(line, "")
       .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&") // last, or "&amp;lt;" is decoded twice
       .trim();
     if (!t || /^WEBVTT/.test(t) || /^(Kind|Language|NOTE|STYLE):?/.test(t) || /-->/.test(t) || /^\d+$/.test(t)) continue;
     if (out[out.length - 1] === t || out.slice(-3).includes(t)) continue;
@@ -488,10 +489,10 @@ export function pickSubtitleTrack(info: VideoInfo): { lang: string; auto: boolea
 
 /** "119K views · 2.4K reactions | caption…" (how Facebook titles a reel) → the caption's first line, at most 120 characters. */
 export function videoTitle(raw: string): string {
-  const line = raw
-    .replace(/^[^|\n]*(?:views|觀看|reactions|心情)[^|\n]*\|\s*/i, "")
-    .split("\n")[0]!
-    .trim();
+  // The counts and the caption share the first line; a caption that starts on the next one is still the title.
+  const nl = raw.indexOf("\n");
+  const bar = raw.indexOf("|");
+  const line = (nl >= 0 && bar > nl ? raw : withoutCounts(raw)).split("\n")[0]!.trim();
   return line.length > 120 ? line.slice(0, 117) + "…" : line;
 }
 

@@ -54,13 +54,20 @@ const ASIAN_SHARE_PARAMS = new Set([
   "social_share_type",
 ]);
 
+/** `s` without the characters of `chars` at its end. The regex for this (`[…]+$`) retries at every run it meets, which takes minutes on a long hostile one. */
+export function trimEnd(s: string, chars: string): string {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1]!)) end--;
+  return s.slice(0, end);
+}
+
 export function extractUrls(text: string): string[] {
   // Pasting several links without spaces glues them together ("…?x=1https://…").
   const found = (text.match(URL_RE) ?? []).flatMap((m) => m.split(/(?=https?:\/\/)/));
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of found) {
-    const url = canonicalize(raw.replace(/[.,;:!?]+$/, ""));
+    const url = canonicalize(trimEnd(raw, ".,;:!?"));
     if (url && !seen.has(url)) {
       seen.add(url);
       out.push(url);
@@ -87,18 +94,14 @@ export function canonicalize(raw: string): string | null {
   if (!/^#[/!]/.test(u.hash)) u.hash = "";
   u.hostname = u.hostname.toLowerCase().replace(/^(www|m|mobile)\./, "");
 
-  for (const key of [...u.searchParams.keys()]) {
-    if (key.startsWith("utm_") || TRACKING_PARAMS.has(key)) u.searchParams.delete(key);
-  }
-  if (onHost(u.hostname, SOCIAL_HOSTS)) {
-    for (const key of [...u.searchParams.keys()]) if (SOCIAL_PARAMS.has(key)) u.searchParams.delete(key);
-  }
-
-  if (onHost(u.hostname, ASIAN_SHARE_HOSTS)) {
-    for (const key of [...u.searchParams.keys()]) {
-      if (ASIAN_SHARE_PARAMS.has(key.toLowerCase()) || key.startsWith("share_")) u.searchParams.delete(key);
-    }
-  }
+  // One pass, one write: deleting parameters one by one rewrites the whole address each time.
+  const social = onHost(u.hostname, SOCIAL_HOSTS);
+  const asian = onHost(u.hostname, ASIAN_SHARE_HOSTS);
+  const tracks = (key: string) =>
+    key.startsWith("utm_") || TRACKING_PARAMS.has(key) || (social && SOCIAL_PARAMS.has(key)) || (asian && (ASIAN_SHARE_PARAMS.has(key.toLowerCase()) || key.startsWith("share_")));
+  const params = [...u.searchParams];
+  const kept = params.filter(([key]) => !tracks(key));
+  if (kept.length < params.length) u.search = new URLSearchParams(kept).toString();
 
   // youtu.be/ID and youtube.com/shorts/ID → youtube.com/watch?v=ID
   if (u.hostname === "youtu.be") {
@@ -117,7 +120,7 @@ export function canonicalize(raw: string): string | null {
   if (u.hostname === "threads.com") u.hostname = "threads.net";
 
   u.searchParams.sort();
-  if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
+  if (u.pathname.length > 1) u.pathname = trimEnd(u.pathname, "/");
   return u.toString();
 }
 

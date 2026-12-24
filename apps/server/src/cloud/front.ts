@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { withMediaScope } from "@driftnet/core";
 import { clientIp } from "../access.ts";
 import { FRONT, type FrontMark, type RequestHandler } from "../app.ts";
-import { readBody } from "../route.ts";
+import { BadRequest, readBody } from "../route.ts";
 import { ControlDb, emailOk, handleProblem, LINK_MINUTES, LOGIN_MINUTES, normalizeEmail, SESSION_DAYS, type User } from "./control.ts";
 import type { Mailer } from "./mail.ts";
 import { randomToken, type SocialProvider } from "./social.ts";
@@ -387,13 +387,18 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
 
   return async (req, res) => {
     const host = (req.headers.host ?? "").toLowerCase();
-    const url = new URL(req.url ?? "/", `${scheme}://${domain}`);
-    const path = url.pathname;
     const send = (r: Reply) => {
       if (res.headersSent) return;
       res.writeHead(r.status, { "content-type": r.type ?? "text/html; charset=utf-8", ...securityHeaders(r, formAction), ...r.headers, ...r.multiHeaders });
       res.end(r.body);
     };
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", `${scheme}://${domain}`);
+    } catch {
+      return send(page(message("That address isn't valid."), 400));
+    }
+    const path = url.pathname;
     try {
       if (host === domain || host === `www.${domain}`) return send(await apexRoute(req, path, url));
 
@@ -461,7 +466,8 @@ if(c.sandbox)Paddle.Environment.set("sandbox");Paddle.Initialize({token:c.token,
         release();
       }
     } catch (err) {
-      console.error(`[cloud] ${req.method} ${host}${path}:`, err);
+      if (err instanceof BadRequest) return send(page(message("That request was too large or not valid."), 400));
+      console.error("[cloud] %s %s%s:", req.method, host, path, err);
       send(page(message("Something went wrong."), 500));
     }
   };
@@ -557,7 +563,11 @@ export function safeNext(raw: string | null | undefined): string | null {
   return /^\/oauth\/authorize\?[^\s\\#]*$/.test(raw) ? raw : null;
 }
 
-const sameText = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const sameText = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 function signInPage(v: { email?: string; handle?: string; error?: string; askHandle?: boolean; domain?: string; next?: string | null; social?: { id: string; name: string }[] } = {}): string {
   const handleField = v.askHandle

@@ -281,7 +281,14 @@ async function exportDirect(c: Connection, format: string): Promise<Uint8Array> 
   const { createDriftnet, publicItem, resolveLocale } = await import("@driftnet/core");
   const dn = createDriftnet(c.env);
   if (format === "json") {
-    const items = dn.store.list({ clean: true, limit: 1_000_000, offset: 0 }).map((i) => publicItem(i));
+    // A list holds at most 500 cards however many are asked for: read it page by page.
+    const PAGE = 500;
+    const items: ReturnType<typeof publicItem>[] = [];
+    for (let page = PAGE; page === PAGE;) {
+      const next = dn.store.list({ clean: true, limit: PAGE, offset: items.length });
+      items.push(...next.map((i) => publicItem(i)));
+      page = next.length;
+    }
     return new TextEncoder().encode(JSON.stringify(items, null, 2) + "\n");
   }
   const { collect, toMarkdown, toVault, zip } = await import("../export.ts");

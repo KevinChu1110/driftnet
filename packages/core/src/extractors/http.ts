@@ -98,6 +98,12 @@ export function metaTags(html: string): Record<string, string> {
   return out;
 }
 
+/** "119K views · 2.4K reactions | caption…" (how Facebook titles a post or a reel) → "caption…"; any other text comes back as it is. */
+export function withoutCounts(s: string): string {
+  const bar = s.indexOf("|");
+  return bar >= 0 && /views|觀看|reactions|心情/i.test(s.slice(0, bar)) ? s.slice(bar + 1).trimStart() : s;
+}
+
 export function decodeEntities(s: string): string {
   return s
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))

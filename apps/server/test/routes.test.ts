@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { mkdtempSync } from "node:fs";
-import { request, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cardSig, createDriftnet } from "@driftnet/core";
-import { createApp, routes } from "../src/app.ts";
+import { contained, createApp, routes } from "../src/app.ts";
 import type { Route } from "../src/route.ts";
 
 const PASSWORD = "route-table-test-password-1A!";
@@ -228,4 +229,38 @@ test("DRIFTNET_LOCAL_TRUST=off: a request from this machine is a reader until it
   assert.equal((await call("GET", "/api/settings", auth)).status, 200);
   const removed = await call("PUT", "/api/settings", auth, { values: { DRIFTNET_TOKEN: null } });
   assert.equal(removed.status, 400);
+});
+
+/** One request exactly as written, so the address and the Host header can be ones Node's own client refuses to send. */
+const raw = (port: number, head: string) =>
+  new Promise<string>((ok, fail) => {
+    const s = connect(port, "127.0.0.1", () => s.write(`${head}\r\nConnection: close\r\n\r\n`));
+    let got = "";
+    s.on("data", (c) => (got += String(c)));
+    s.on("close", () => ok(got.split("\r\n")[0]!));
+    s.on("error", fail);
+    s.setTimeout(5000, () => s.destroy(new Error("no answer")));
+  });
+
+test("a request whose address can't be read is answered 400, and the server goes on", async () => {
+  const { call, port } = await start({ DRIFTNET_ACCESS: "private" });
+  assert.equal(await raw(port, "GET // HTTP/1.1\r\nHost: localhost"), "HTTP/1.1 400 Bad Request");
+  assert.equal(await raw(port, "GET / HTTP/1.1\r\nHost: a b"), "HTTP/1.1 400 Bad Request");
+  assert.equal((await call("GET", "/api/folders/%E0/pack?s=1")).status, 400);
+  assert.equal((await call("GET", "/api/folders", { authorization: `Bearer ${PASSWORD}` })).status, 200, "still answering");
+});
+
+test("an error no handler expected closes that connection only", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  const server = createServer(contained(async (req, res) => (req.url === "/bad" ? Promise.reject(new Error("boom")) : void res.end("fine"))));
+  servers.push(server);
+  try {
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    const port = (server.address() as { port: number }).port;
+    assert.equal(await raw(port, "GET /bad HTTP/1.1\r\nHost: localhost").catch(() => ""), "");
+    assert.equal(await raw(port, "GET /ok HTTP/1.1\r\nHost: localhost"), "HTTP/1.1 200 OK");
+  } finally {
+    console.error = quiet;
+  }
 });

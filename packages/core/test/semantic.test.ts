@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { Semantic, embedText } from "../src/semantic.ts";
 import { createEmbedder, isLocalUrl, normalize, type Embedder } from "../src/llm/embed.ts";
+import { cpuMs } from "./cpu.ts";
 
 const j = { isAiTool: 1, category: "coding", kind: "repo" as const, worth: "normal" as const, engine: "jev" as const, confidence: 1 };
 const sum = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -379,16 +380,16 @@ test("benchmark: search latency with 2,000 and 10,000 embedded items", { skip: p
     });
     // Reopen the file: a cold start, as after a restart (vectors must be read back from the BLOBs).
     store = new Store(file);
-    const cold = performance.now();
+    const cold = cpuMs();
     store.vectors.setModel("bench");
     store.vectors.count();
-    const coldMs = performance.now() - cold;
+    const coldMs = cpuMs() - cold;
     const q = normalize(Array.from({ length: DIM }, () => r2() - 0.5));
     const time = (fn: () => void, reps = 20) => {
       fn();
-      const t0 = performance.now();
+      const t0 = cpuMs();
       for (let k = 0; k < reps; k++) fn();
-      return (performance.now() - t0) / reps;
+      return (cpuMs() - t0) / reps;
     };
     const tot: { total?: number } = {};
     const keywordMs = time(() => store.list({ q: "oauth agent" }));
