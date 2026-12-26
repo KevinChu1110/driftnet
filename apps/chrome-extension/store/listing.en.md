@@ -7,28 +7,35 @@ The store also shows this English text for Simplified Chinese, Japanese, Spanish
 driftnet
 
 ## Short description (max 132)
-Send the post you're looking at (text, comments, links, even behind a login) to your own driftnet. Reads Threads, X and Instagram.
+Save pages to the driftnet iPhone app, or send posts (text, comments, links) from Threads, X and Instagram to your own server.
 
-(This is the manifest `description`, 130 characters, so it is already the store summary.)
+(This is the manifest `description`, 126 characters, so it is already the store summary.)
 
 ## Category
 Productivity
 
 ## Detailed description
 
-Needs driftnet running on your computer (free, open source): https://kevinchu1110.github.io/driftnet/
+Save what you find in Chrome to driftnet. Use it with the iPhone and iPad app, with your own driftnet server, or with both.
 
-Install it first, one of two ways:
+With the app (needs driftnet 1.2 or later on an iPhone or iPad):
+- In the app, open Settings and tap Connect Chrome. Enter the code in this extension's settings, once.
+- Click the toolbar button, or right-click a link. The page's address and title are encrypted in your browser and are in your collection the next time you open the app. The page's text is not read or sent.
+- What you send passes through driftnet's server, which cannot read it. It works on every plan, including the free one.
+
+With your own server (free, open source, runs on your computer): https://kevinchu1110.github.io/driftnet/
 - The desktop app for Mac (Apple chip), Windows or Linux, no terminal needed:
   https://github.com/KevinChu1110/driftnet/blob/main/docs/desktop.md
 - With Node.js 22.19 or newer, run `npx driftnet` in a terminal and keep that window open while you use it.
   Step by step: https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start
 
+What your own server gets:
+
 driftnet catches the links you find while scrolling and turns them into a searchable catalogue
 that you and your AI agents own. This extension is the "send" button for the browser.
 
 Many pages show nothing to an anonymous fetch: a Facebook photo post, a Threads reply, an
-Instagram reel whose real link hides in the comments. The extension sends what YOU see, while
+Instagram reel whose real link hides in the comments. To your own server, the extension sends what YOU see, while
 logged in:
 
 - Expands "See more" and opens the comments when the post only says "link in the comments".
@@ -41,16 +48,17 @@ logged in:
 
 Three ways to send: the toolbar button (the page), right-click a link (that link with the post
 around it), right-click a selection (that text, with the page's address, title and links).
+The app gets only the address, and the page's title where there is one.
 
-Private by design: the extension reads a tab only when you click, sends only to the driftnet
-server address you set (by default one running on your own computer, localhost:8787), and has no
-analytics, no account and no tracking.
+Private by design: the extension acts on a tab only when you click. It sends only to the app you
+connected, to the server address you set (by default your own computer, localhost:8787), or to
+both. It has no analytics, no account and no tracking.
 
 Source code (MIT licensed): https://github.com/KevinChu1110/driftnet
 
 ## Single purpose
-Send the web page, link or text selection the user chooses to the user's own driftnet server so
-it can be saved to their personal catalogue.
+Save the web page, link or text selection the user chooses to the user's own driftnet collection,
+in the driftnet app or on their own driftnet server.
 
 ## Permission justifications
 
@@ -59,22 +67,26 @@ it can be saved to their personal catalogue.
 | `activeTab` | Lets the extension read the tab the user clicked on, only at the moment of the click (toolbar button or right-click menu), without any broad access to sites. |
 | `scripting` | Runs the page reader in that tab after the user's click: it expands "See more", opens the comments and extracts text and links. |
 | `contextMenus` | Adds the right-click entries "Send link / selection / this page to driftnet". |
-| `storage` | Keeps the user's settings (server address, optional token) on their computer, and the last send result for the popup. |
+| `storage` | Keeps the user's settings (server address, optional token, and the key and token of a connected app) on their computer, and the last send result for the popup. |
 | Host access `http://localhost/*`, `http://127.0.0.1/*` | Sending the page to the default driftnet server running on the user's own computer. |
-| Optional host access (`https://*/*`, `http://*/*`) | Never granted automatically. If the user points the extension at a remote driftnet server, the settings page asks for permission for that single address only. |
+| Optional host access (`https://*/*`, `http://*/*`) | Never granted automatically. When the user connects the driftnet app, the settings page asks for `https://api.driftnetapp.com` only, to send it encrypted links. If the user points the extension at a remote driftnet server, it asks for that single address only. |
 
 Remote code: none. All code is in the package.
 
 ## Data usage disclosure (Privacy practices tab)
 
 Collected data types, tick only:
-- **Website content** (text, images, links of the page the user chooses to send).
+- **Website content**: the address and title of the page or link the user sends (and, to their own server only, its text and links).
+- **Web history**: with the app connected, the address and title of each page the user chooses to send pass through driftnet's server, with the time. They are encrypted end to end, but Chrome's policy counts sending as handling and has no exception for encrypted data. Nothing is recorded from pages the user does not send.
+- **Authentication information**: a random token that can only add links to the connected app is sent to driftnet's server. A token for the user's own server is sent only to that server. No website passwords or cookies.
 
-Everything else (personally identifiable information, health, financial, authentication
-information, personal communications, location, web history, user activity) is not collected.
-The token the user may enter is stored locally and sent only to their own server as a
-`Authorization` header; declare it as **Authentication information** if the dashboard asks about
-credentials in transit, answering that it is user-provided, local, and sent only to the user's own server.
+Not ticked: personally identifiable information, health, financial, personal communications, user
+activity, and location. Like any server, driftnet's sees the connection's IP address; it is used to
+limit abuse and in the hosting provider's connection logs, never to derive a place.
+
+Sources: [User data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
+("handle" includes transmitting; web browsing activity includes the URLs a user interacts with) and
+[Fill out the privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy).
 
 Certifications (all three):
 - I do not sell or transfer user data to third parties, outside of the approved use cases.
@@ -82,14 +94,16 @@ Certifications (all three):
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
 Plain-language answers:
-- What is collected? The page text, title, address and links of the single tab the user clicks on
-  (including any comments or replies visible on that page).
+- What is collected? For the app: the address and title of the page, or the address of the link, the user
+  sends. For the user's own server: the page text, title, address and links of the single tab the user
+  clicks on (including any comments or replies visible on that page).
 - When? Only at the user's click on the toolbar button or the right-click menu.
-- Sent to? Only the server address the user configured (their own driftnet server). The developer
-  receives nothing.
+- Sent to? Only where the user set it: their own driftnet server, the driftnet app, or both. Links for
+  the app pass through the developer's server encrypted. The developer cannot read them, and sees when
+  a link was sent and the connection's IP address. They are deleted when the app takes them in, or after 90 days.
 - Analytics / telemetry / ads? None.
 
-Privacy policy URL (once pushed):
+Privacy policy URL:
 https://github.com/KevinChu1110/driftnet/blob/main/apps/chrome-extension/store/PRIVACY.md
 
 ## Homepage / support

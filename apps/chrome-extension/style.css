@@ -43,6 +43,7 @@ a {
 }
 .status {
   font-weight: 600;
+  white-space: pre-line;
 }
 .status.done {
   color: var(--ok);
@@ -92,6 +93,15 @@ input {
   background: transparent;
   color: var(--text);
   font: inherit;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.check input {
+  width: auto;
+  margin: 0;
 }
 .hint,
 .privacy {

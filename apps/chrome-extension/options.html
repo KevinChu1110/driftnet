@@ -15,6 +15,11 @@
       <button id="disconnect" type="button" hidden></button>
       <div id="appResult" role="status" aria-live="polite"></div>
     </section>
+    <div id="also" hidden>
+      <label class="check"><input id="alsoServer" type="checkbox"><span id="alsoServerLabel"></span></label>
+      <div class="hint" id="alsoServerHint"></div>
+    </div>
+    <section id="server">
     <h2 id="serverTitle"></h2>
     <label for="serverUrl" id="serverLabel"></label>
     <input id="serverUrl" type="url" placeholder="http://localhost:8787" autocomplete="off">
@@ -23,6 +28,7 @@
     <input id="token" type="password" autocomplete="off">
     <button id="save" type="button"></button>
     <div id="result" role="status" aria-live="polite"></div>
+    </section>
     <p class="privacy" id="privacy"></p>
   </main>
   <script type="module" src="options.js"></script>

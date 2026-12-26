@@ -48,7 +48,7 @@ const manifest = json(join(out, "manifest.json"));
 const version = json(join(root, "apps/server/package.json")).version;
 
 check(manifest.manifest_version === 3, "manifest_version must be 3");
-check(manifest.version === version, `manifest version ${manifest.version} must equal apps/server version ${version}`);
+check(manifest.version === version || manifest.version.startsWith(`${version}.`), `manifest version ${manifest.version} must be apps/server version ${version}, or that with a fourth number`);
 check(manifest.homepage_url, "homepage_url missing");
 check(manifest.minimum_chrome_version, "minimum_chrome_version missing");
 check(manifest.default_locale, "default_locale missing");
@@ -80,7 +80,7 @@ if (problems.length) {
 }
 
 // ── Zip ─────────────────────────────────────────────────────────────────────
-const zip = join(root, "dist", `driftnet-extension-${version}.zip`);
+const zip = join(root, "dist", `driftnet-extension-${manifest.version}.zip`);
 rmSync(zip, { force: true });
 execFileSync("zip", ["-r", "-X", "-q", zip, "."], { cwd: out });
 console.log(`✓ manifest ok (v${version}, ${manifest.permissions.join(", ")})`);

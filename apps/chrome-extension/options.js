@@ -11,6 +11,8 @@ for (const [id, key] of [
   ["codeLabel", "appCode"],
   ["connect", "appConnect"],
   ["disconnect", "appDisconnect"],
+  ["alsoServerLabel", "alsoServer"],
+  ["alsoServerHint", "alsoServerHint"],
   ["serverTitle", "serverTitle"],
   ["serverLabel", "serverUrl"],
   ["serverHint", "serverHint"],
@@ -54,14 +56,28 @@ $("save").addEventListener("click", async () => {
   }
 });
 
-/** While an app is connected everything goes there, so the server's fields would only confuse. */
-function showApp(connected) {
+/** With an app connected, the server is used only if the user keeps it on. */
+function show({ app, alsoServer }) {
+  const connected = Boolean(app);
   $("appForm").hidden = connected;
   $("disconnect").hidden = !connected;
   $("appHint").textContent = t(connected ? "appConnected" : "appHint");
-  for (const id of ["serverTitle", "serverLabel", "serverUrl", "serverHint", "tokenLabel", "token", "save", "result"]) $(id).hidden = connected;
+  $("also").hidden = !connected;
+  $("alsoServer").checked = Boolean(alsoServer);
+  $("server").hidden = connected && !alsoServer;
 }
-showApp(Boolean((await chrome.storage.local.get("app")).app));
+const stored = () => chrome.storage.local.get(["app", "alsoServer"]);
+show(await stored());
+
+/** Someone who already sends to a server of their own must not lose that by connecting the app. */
+async function usesServer() {
+  const { serverUrl, token } = await chrome.storage.local.get(["serverUrl", "token"]);
+  if (serverUrl) return true;
+  // The default address works without ever being saved: see whether driftnet answers there.
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
+  const res = await fetch("http://localhost:8787/api/stats", { headers, signal: AbortSignal.timeout(1500) }).catch(() => null);
+  return Boolean(res && (res.ok || res.status === 401 || res.status === 403));
+}
 
 $("connect").addEventListener("click", async () => {
   const button = $("connect");
@@ -69,16 +85,21 @@ $("connect").addEventListener("click", async () => {
   if (!(await chrome.permissions.request({ origins: [`${APP_API}/*`] }))) return void ($("appResult").textContent = t("permissionDenied"));
   button.disabled = true;
   const { app, error } = await connect($("code").value);
+  if (!error) await chrome.storage.local.set({ app, alsoServer: await usesServer() });
   button.disabled = false;
   $("appResult").textContent = error ? t(error) : "";
   if (error) return;
-  await chrome.storage.local.set({ app });
   $("code").value = "";
-  showApp(true);
+  show(await stored());
+});
+
+$("alsoServer").addEventListener("change", async () => {
+  await chrome.storage.local.set({ alsoServer: $("alsoServer").checked });
+  show(await stored());
 });
 
 $("disconnect").addEventListener("click", async () => {
-  await chrome.storage.local.remove("app");
+  await chrome.storage.local.remove(["app", "alsoServer"]);
   $("appResult").textContent = t("appRemoved");
-  showApp(false);
+  show({});
 });

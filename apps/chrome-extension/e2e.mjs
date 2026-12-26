@@ -347,18 +347,33 @@ try {
   assert.match(await evaluate(popup3, `document.querySelector("#status a").href`), /README(\.zh-TW)?\.md#-/);
   console.log("✓ driftnet not running reported:", down);
 
-  // 7. Connected to the app: address and title, encrypted, and nothing for the server.
-  const before = received.length;
+  // 7. Connected to the app: address and title, encrypted.
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:${apiPort}" }).then(() => 1)`);
+  let before = received.length;
   const code = process.env.APP_CODE ?? "ABCD-EFGH-JKMN-PQRS-TUVW";
   await evaluate(options, `document.getElementById("code").value = ${JSON.stringify(code)}; document.getElementById("connect").click();`);
   await waitFor(options, `!document.getElementById("disconnect").hidden`, "app connection");
-  assert.ok(await evaluate(options, `document.getElementById("serverUrl").hidden && document.getElementById("code").value === ""`));
-  await shoot(options, "options-app.png", 560, 320);
+  assert.ok(await evaluate(options, `document.getElementById("alsoServer").checked && document.getElementById("serverUrl").offsetParent && document.getElementById("code").value === ""`));
+  await shoot(options, "options-app.png", 560, 640);
   const sendToApp = async (pattern) => {
     const p = await open(`chrome-extension://${extId}/popup.html?tab=${tabId}`);
     return waitFor(p, `(() => { const s = document.getElementById("status"); return ${pattern}.test(s.textContent) && s.textContent; })()`, "app result");
   };
-  console.log("✓ app:", await sendToApp("/^Sent\\.|^已送出/"));
+  // 7a. Someone who already had a server keeps it: both get the page.
+  console.log("✓ app and server:", await sendToApp("/Also sent|也已送到/"));
+  assert.equal(received.length, before + 1, "the server still gets the page");
+  assert.match(received.at(-1).body.page.text, /spec graph/);
+  if (!process.env.APP_API) assert.equal(appCalls.filter((c) => c.method === "POST").length, 1);
+  // 7b. One of the two fails: both results are shown.
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:9" }).then(() => 1)`);
+  console.log("✓ server down, app reached:", (await sendToApp("/Your server|你的伺服器/")).replace(/\n/g, " / "));
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:${apiPort}" }).then(() => 1)`);
+  // 7c. Switched off: the app only, and nothing for the server.
+  await evaluate(options, `document.getElementById("alsoServer").click()`);
+  await waitFor(options, `document.getElementById("server").hidden`, "server switched off");
+  before = received.length;
+  await shoot(options, "options-app-only.png", 560, 360);
+  console.log("✓ app only:", await sendToApp("/^Sent\\.|^已送出/"));
   assert.equal(received.length, before, "the self-hosted server got nothing");
   if (!process.env.APP_API) {
     const { app } = await evaluate(options, `chrome.storage.local.get("app")`);

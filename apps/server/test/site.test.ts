@@ -10,7 +10,8 @@ const PAGES = ["site/layout.html", "site/index.html", "site/privacy.html", "site
 test("the extension is versioned with the server (the store package refuses to build otherwise)", () => {
   const manifest = JSON.parse(read("apps/chrome-extension/manifest.json")) as { version: string };
   const server = JSON.parse(read("apps/server/package.json")) as { version: string };
-  assert.equal(manifest.version, server.version, "bump apps/chrome-extension/manifest.json with apps/server/package.json");
+  // A fourth number is a store update of the extension alone (2.1.3.1).
+  assert.equal(manifest.version.split(".").slice(0, 3).join("."), server.version, "bump apps/chrome-extension/manifest.json with apps/server/package.json");
 });
 
 test("the website loads nothing from another host, as its privacy policy says", () => {

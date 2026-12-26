@@ -41,20 +41,35 @@ async function settings() {
   return { serverUrl: url, token };
 }
 
-/** Read the tab (only now, on the user's click) and post it to driftnet. */
+/** Send what the user clicked to the app, to their own server, or to both, as they set it up. */
 async function send(tabId, linkUrl) {
   await setStatus({ state: "sending" }, tabId);
+  const { app, alsoServer } = await chrome.storage.local.get(["app", "alsoServer"]);
+  if (!app) return await setStatus(await sendToServer(tabId, linkUrl), tabId);
+  const [toApp, toServer] = await Promise.all([sendLinkToApp(app, tabId, linkUrl), alsoServer ? sendToServer(tabId, linkUrl) : null]);
+  if (!toServer) return await setStatus(toApp, tabId);
+  if (toApp.state === "done" && toServer.state === "done") return await setStatus({ ...toServer, app: true }, tabId);
+  // One of them failed: say how each went, so nobody has to guess what was saved.
+  const part = (s, done) => (s.state === "done" ? t(done) : s.message);
+  const message = `${t("appPart", part(toApp, "appSent"))}\n${t("serverPart", part(toServer, "saved"))}`;
+  return await setStatus({ state: "error", message, help: toServer.help }, tabId);
+}
+
+/** Only the address and title go to the app; the page itself is not read. */
+async function sendLinkToApp(app, tabId, linkUrl) {
   try {
-    const { app } = await chrome.storage.local.get("app");
-    if (app) {
-      // Only the address and title go to the app; the page itself is not read.
-      const page = linkUrl ? { url: linkUrl } : await chrome.tabs.get(tabId);
-      const error = await sendToApp(app, page);
-      if (error) return await setStatus({ state: "error", message: t(error), needsSettings: error === "appDisconnected" }, tabId);
-      return await setStatus({ state: "done", app: true }, tabId);
-    }
+    const error = await sendToApp(app, linkUrl ? { url: linkUrl } : await chrome.tabs.get(tabId));
+    return error ? { state: "error", message: t(error) } : { state: "done", app: true };
+  } catch (err) {
+    return { state: "error", message: `${t("failed")}: ${err.message}` };
+  }
+}
+
+/** Read the tab (only now, on the user's click) and post it to the user's server. Resolves to the status to show. */
+async function sendToServer(tabId, linkUrl) {
+  try {
     const { serverUrl, token } = await settings();
-    if (!serverUrl) return await setStatus({ state: "error", message: t("notConfigured"), needsSettings: true }, tabId);
+    if (!serverUrl) return { state: "error", message: t("notConfigured") };
 
     let page;
     try {
@@ -64,9 +79,9 @@ async function send(tabId, linkUrl) {
       // Browser pages (chrome://, the Web Store) are off-limits to every extension; say so.
       // Anything else is a real failure and keeps its message.
       const restricted = /cannot be scripted|cannot access|chrome:\/\/|extensions gallery/i.test(err.message);
-      return await setStatus({ state: "error", message: restricted ? t("cantReadPage") : `${t("failed")}: ${err.message}` }, tabId);
+      return { state: "error", message: restricted ? t("cantReadPage") : `${t("failed")}: ${err.message}` };
     }
-    if (!page) return await setStatus({ state: "error", message: `${t("failed")}: the page returned nothing` }, tabId);
+    if (!page) return { state: "error", message: `${t("failed")}: the page returned nothing` };
 
     let res;
     try {
@@ -83,7 +98,7 @@ async function send(tabId, linkUrl) {
     } catch {
       // fetch only throws when nothing answered (not running, wrong address, offline): "Failed to fetch" helps nobody.
       const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(serverUrl);
-      return await setStatus({ state: "error", message: local ? t("unreachableLocal") : t("unreachableRemote", serverUrl), help: t("helpUrl") }, tabId);
+      return { state: "error", message: local ? t("unreachableLocal") : t("unreachableRemote", serverUrl), help: t("helpUrl") };
     }
     if (!res.ok) {
       // The server says why (blocked address, bad token…); show that, not just a status code.
@@ -94,9 +109,9 @@ async function send(tabId, linkUrl) {
       throw new Error(`HTTP ${res.status}${res.status === 401 ? " — check the token" : reason ? ` — ${reason}` : ""}`);
     }
     const [result] = await res.json();
-    return await setStatus({ state: "done", result, serverUrl }, tabId);
+    return { state: "done", result, serverUrl };
   } catch (err) {
-    return await setStatus({ state: "error", message: `${t("failed")}: ${err.message}` }, tabId);
+    return { state: "error", message: `${t("failed")}: ${err.message}` };
   }
 }
 

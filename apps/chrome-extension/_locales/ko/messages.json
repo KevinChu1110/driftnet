@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "지금 보고 있는 게시물(본문, 댓글, 링크, 로그인이 필요한 페이지 포함)을 나만의 driftnet으로 보냅니다. Threads, X, Instagram을 지원합니다."
+    "message": "웹페이지를 iPhone·iPad의 driftnet 앱에 저장하거나, Threads, X, Instagram 게시물(본문, 댓글, 링크)을 내 driftnet 서버로 보냅니다."
   },
   "actionTitle": {
     "message": "이 페이지를 driftnet으로 보내기"
@@ -68,7 +68,7 @@
     "message": "이 서버에 접속할 권한이 허용되지 않았습니다."
   },
   "privacy": {
-    "message": "버튼을 누르거나 마우스 오른쪽 메뉴를 사용할 때만 작동하며, 내용은 연결한 앱 또는 내 서버로만 전송됩니다."
+    "message": "버튼을 클릭하거나 오른쪽 클릭 메뉴를 사용할 때만 페이지를 읽습니다. 내용은 여기 설정에 따라 연결한 앱, 내 서버 또는 둘 다로만 전송됩니다."
   },
   "worth_skip": {
     "message": "건너뛰기"
@@ -109,7 +109,7 @@
     "message": "driftnet 앱(iPhone, iPad)"
   },
   "appHint": {
-    "message": "앱 설정에서 Chrome 연결을 탭하고 코드를 여기에 입력하세요. 링크는 이 브라우저에서 암호화되어 driftnet 서버가 읽을 수 없습니다."
+    "message": "driftnet 앱 1.2 이상이 필요합니다. 앱의 ‘설정’에서 ‘Chrome 연결’을 누르고 표시된 코드를 여기에 입력하세요. 보내는 페이지의 주소와 제목은 이 브라우저에서 암호화된 뒤 driftnet 서버를 거치며, 서버는 내용을 읽을 수 없습니다."
   },
   "appCode": {
     "message": "앱의 코드"
@@ -118,7 +118,7 @@
     "message": "연결"
   },
   "appConnected": {
-    "message": "앱에 연결되었습니다. 보내는 페이지의 주소와 제목만 전송하며 다른 내용은 읽지 않습니다."
+    "message": "연결되었습니다. 보낸 페이지의 주소와 제목이 암호화되어 앱으로 전달됩니다. 선택한 텍스트를 보내면 앱에는 해당 페이지의 링크가 전달됩니다."
   },
   "appDisconnect": {
     "message": "연결 해제"
@@ -149,5 +149,30 @@
   },
   "serverTitle": {
     "message": "직접 운영하는 driftnet 서버"
+  },
+  "alsoServer": {
+    "message": "내 driftnet 서버로도 보내기"
+  },
+  "alsoServerHint": {
+    "message": "이전처럼 서버에는 페이지의 텍스트와 링크도 전달됩니다."
+  },
+  "appToo": {
+    "message": "앱으로도 보냈습니다."
+  },
+  "appPart": {
+    "message": "앱: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "내 서버: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }
