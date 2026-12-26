@@ -56,7 +56,7 @@ for (const size of Object.keys(ICONS)) check(manifest.icons?.[size] && existsSyn
 
 // Every permission must be one the code actually uses (the store rejects extras).
 const USED = { activeTab: "popup / context menu click", scripting: "collect.js", contextMenus: "background.js", storage: "settings" };
-const code = ["background.js", "options.js", "popup.js"].map((f) => readFileSync(join(out, f), "utf8")).join("\n");
+const code = ["app.js", "background.js", "options.js", "popup.js"].map((f) => readFileSync(join(out, f), "utf8")).join("\n");
 for (const perm of manifest.permissions ?? []) {
   check(perm in USED, `unexpected permission "${perm}"`);
   check(perm === "activeTab" || code.includes(`chrome.${perm}`), `permission "${perm}" is declared but never used`);

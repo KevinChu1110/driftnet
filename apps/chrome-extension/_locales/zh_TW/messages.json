@@ -68,7 +68,7 @@
     "message": "沒有取得連線到這個伺服器的權限。"
   },
   "privacy": {
-    "message": "擴充只在你按下按鈕或使用右鍵選單時讀取該分頁，讀到的內容只會送到你自己的伺服器。"
+    "message": "擴充只在你按下按鈕或使用右鍵選單時動作，內容只會送到你連接的 App 或你自己的伺服器。"
   },
   "worth_skip": {
     "message": "略過"
@@ -104,5 +104,50 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用"
+  },
+  "appTitle": {
+    "message": "driftnet App（iPhone、iPad）"
+  },
+  "appHint": {
+    "message": "在 App 的「設定」按「連接 Chrome」，把連接碼貼到這裡。連結在這個瀏覽器裡先加密，driftnet 的伺服器讀不到。"
+  },
+  "appCode": {
+    "message": "App 的連接碼"
+  },
+  "appConnect": {
+    "message": "連接"
+  },
+  "appConnected": {
+    "message": "已連接 App。會送出你選的網頁的網址和標題，不會讀其他內容。"
+  },
+  "appDisconnect": {
+    "message": "中斷連接"
+  },
+  "appRemoved": {
+    "message": "已中斷。請在 App 的設定裡也移除這個 Chrome。"
+  },
+  "appSent": {
+    "message": "已送出。下次打開 App 就會在收藏裡。"
+  },
+  "appBadCode": {
+    "message": "連接碼不對或已失效，請在 App 裡重新產生一組。"
+  },
+  "appUnreachable": {
+    "message": "現在連不到 driftnet，請稍後再試。"
+  },
+  "appDisconnected": {
+    "message": "App 已不接受這個瀏覽器的連結，請到設定重新連接。"
+  },
+  "appFull": {
+    "message": "等待收進 App 的連結太多了，請先打開 App。"
+  },
+  "appSlowDown": {
+    "message": "一次送太多了，請稍後再試。"
+  },
+  "appCantSend": {
+    "message": "只能送出網頁。"
+  },
+  "serverTitle": {
+    "message": "自己架設的 driftnet 伺服器"
   }
 }

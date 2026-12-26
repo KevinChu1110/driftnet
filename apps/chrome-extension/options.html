@@ -4,6 +4,18 @@
 <body>
   <main class="options">
     <h1 id="title"></h1>
+    <section id="app">
+      <h2 id="appTitle"></h2>
+      <p class="hint" id="appHint"></p>
+      <div id="appForm">
+        <label for="code" id="codeLabel"></label>
+        <input id="code" type="text" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="connect" type="button"></button>
+      </div>
+      <button id="disconnect" type="button" hidden></button>
+      <div id="appResult" role="status" aria-live="polite"></div>
+    </section>
+    <h2 id="serverTitle"></h2>
     <label for="serverUrl" id="serverLabel"></label>
     <input id="serverUrl" type="url" placeholder="http://localhost:8787" autocomplete="off">
     <div class="hint" id="serverHint"></div>

@@ -68,7 +68,7 @@
     "message": "이 서버에 접속할 권한이 허용되지 않았습니다."
   },
   "privacy": {
-    "message": "이 확장 프로그램은 버튼을 클릭하거나 오른쪽 클릭 메뉴를 사용할 때만 탭을 읽으며, 읽은 내용은 사용자의 서버로만 전송합니다."
+    "message": "버튼을 누르거나 마우스 오른쪽 메뉴를 사용할 때만 작동하며, 내용은 연결한 앱 또는 내 서버로만 전송됩니다."
   },
   "worth_skip": {
     "message": "건너뛰기"
@@ -104,5 +104,50 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "driftnet 앱(iPhone, iPad)"
+  },
+  "appHint": {
+    "message": "앱 설정에서 Chrome 연결을 탭하고 코드를 여기에 입력하세요. 링크는 이 브라우저에서 암호화되어 driftnet 서버가 읽을 수 없습니다."
+  },
+  "appCode": {
+    "message": "앱의 코드"
+  },
+  "appConnect": {
+    "message": "연결"
+  },
+  "appConnected": {
+    "message": "앱에 연결되었습니다. 보내는 페이지의 주소와 제목만 전송하며 다른 내용은 읽지 않습니다."
+  },
+  "appDisconnect": {
+    "message": "연결 해제"
+  },
+  "appRemoved": {
+    "message": "연결을 해제했습니다. 앱 설정에서도 이 Chrome을 제거하세요."
+  },
+  "appSent": {
+    "message": "보냈습니다. 다음에 앱을 열면 컬렉션에 있습니다."
+  },
+  "appBadCode": {
+    "message": "코드가 틀렸거나 만료되었습니다. 앱에서 새 코드를 만드세요."
+  },
+  "appUnreachable": {
+    "message": "지금 driftnet에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+  },
+  "appDisconnected": {
+    "message": "앱이 더 이상 이 브라우저의 링크를 받지 않습니다. 설정에서 다시 연결하세요."
+  },
+  "appFull": {
+    "message": "대기 중인 링크가 너무 많습니다. 앱을 열어 가져오세요."
+  },
+  "appSlowDown": {
+    "message": "한 번에 너무 많이 보냈습니다. 나중에 다시 시도하세요."
+  },
+  "appCantSend": {
+    "message": "웹페이지만 보낼 수 있습니다."
+  },
+  "serverTitle": {
+    "message": "직접 운영하는 driftnet 서버"
   }
 }

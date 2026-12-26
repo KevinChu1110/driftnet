@@ -68,7 +68,7 @@
     "message": "このサーバーへのアクセス権限が許可されませんでした。"
   },
   "privacy": {
-    "message": "この拡張機能はボタンをクリックするか右クリックメニューを使ったときだけタブを読み取り、読み取った内容をご自身のサーバーにのみ送信します。"
+    "message": "ボタンを押したときか右クリックメニューを使ったときだけ動作し、内容は接続したアプリか自分のサーバーにのみ送られます。"
   },
   "worth_skip": {
     "message": "スキップ"
@@ -104,5 +104,50 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "driftnet アプリ（iPhone・iPad）"
+  },
+  "appHint": {
+    "message": "アプリの「設定」で「Chrome を接続」をタップし、コードをここに入力してください。リンクはこのブラウザ内で暗号化され、driftnet のサーバーでは読めません。"
+  },
+  "appCode": {
+    "message": "アプリのコード"
+  },
+  "appConnect": {
+    "message": "接続"
+  },
+  "appConnected": {
+    "message": "アプリに接続済みです。送るページの URL とタイトルだけを送り、ほかの内容は読み取りません。"
+  },
+  "appDisconnect": {
+    "message": "接続を解除"
+  },
+  "appRemoved": {
+    "message": "解除しました。アプリの設定でもこの Chrome を削除してください。"
+  },
+  "appSent": {
+    "message": "送信しました。次にアプリを開くとコレクションに入ります。"
+  },
+  "appBadCode": {
+    "message": "コードが違うか、期限切れです。アプリで新しいコードを作ってください。"
+  },
+  "appUnreachable": {
+    "message": "driftnet に接続できません。しばらくしてからもう一度お試しください。"
+  },
+  "appDisconnected": {
+    "message": "アプリがこのブラウザからのリンクを受け付けていません。設定で接続し直してください。"
+  },
+  "appFull": {
+    "message": "取り込み待ちのリンクが多すぎます。アプリを開いてください。"
+  },
+  "appSlowDown": {
+    "message": "一度に送りすぎです。あとでもう一度お試しください。"
+  },
+  "appCantSend": {
+    "message": "送れるのはウェブページだけです。"
+  },
+  "serverTitle": {
+    "message": "自分で運用する driftnet サーバー"
   }
 }

@@ -117,3 +117,7 @@ button {
 #result {
   margin-top: 12px;
 }
+
+[hidden] {
+  display: none !important;
+}

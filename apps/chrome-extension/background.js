@@ -1,3 +1,4 @@
+import { sendToApp } from "./app.js";
 import { collectPage } from "./collect.js";
 
 const t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
@@ -11,7 +12,9 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (tab?.id !== undefined) void send(tab.id, info.menuItemId === "link" ? info.linkUrl : undefined);
+  if (tab?.id === undefined) return;
+  // The text of a link is not its title: the app looks that up.
+  void send(tab.id, info.menuItemId === "link" ? info.linkUrl : undefined);
 });
 
 // The popup asks the worker to send, so the request survives the popup closing.
@@ -42,6 +45,14 @@ async function settings() {
 async function send(tabId, linkUrl) {
   await setStatus({ state: "sending" }, tabId);
   try {
+    const { app } = await chrome.storage.local.get("app");
+    if (app) {
+      // Only the address and title go to the app; the page itself is not read.
+      const page = linkUrl ? { url: linkUrl } : await chrome.tabs.get(tabId);
+      const error = await sendToApp(app, page);
+      if (error) return await setStatus({ state: "error", message: t(error), needsSettings: error === "appDisconnected" }, tabId);
+      return await setStatus({ state: "done", app: true }, tabId);
+    }
     const { serverUrl, token } = await settings();
     if (!serverUrl) return await setStatus({ state: "error", message: t("notConfigured"), needsSettings: true }, tabId);
 

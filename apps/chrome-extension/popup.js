@@ -44,6 +44,8 @@ async function render(status) {
     return;
   }
 
+  if (status.app) return void (box.textContent = t("appSent"));
+
   const { item, cached } = status.result;
   const s = item.summary;
   box.textContent = cached ? t("alreadySaved") : t("saved");

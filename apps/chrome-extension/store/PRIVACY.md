@@ -1,6 +1,6 @@
 # driftnet Chrome extension: privacy policy
 
-_Last updated: 2026-12-23_
+_Last updated: when version with the app connection is published (draft)_
 
 The driftnet extension sends the page you select to the **driftnet server you configure**.
 That server may be local or operated by someone else, depending on your settings.
@@ -28,6 +28,15 @@ configuration and operator. The self-hosted software's behavior is described in 
 
 Servers other than loopback require an `https://` address. The extension asks your permission
 for an address not already granted before connecting.
+
+## If you connect the driftnet app
+
+Entering a code from the driftnet app on an iPhone or iPad sends your links there instead. Only
+the **address and title** of the page or link you choose are sent; the page's text is not read.
+They are encrypted in the browser with a key only this browser and that device have, and pass
+through driftnet's server, which cannot read them and keeps them until the app takes them in
+(90 days at most). The server sees when a link was sent and from which connection. The key and an
+add-only token are stored in the browser's local extension storage.
 
 ## What we do not do
 

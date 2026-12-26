@@ -1,3 +1,5 @@
+import { APP_API, connect } from "./app.js";
+
 const t = (key, ...subs) => chrome.i18n.getMessage(key, subs);
 const $ = (id) => document.getElementById(id);
 
@@ -5,6 +7,11 @@ document.documentElement.lang = chrome.i18n.getUILanguage();
 
 for (const [id, key] of [
   ["title", "settingsTitle"],
+  ["appTitle", "appTitle"],
+  ["codeLabel", "appCode"],
+  ["connect", "appConnect"],
+  ["disconnect", "appDisconnect"],
+  ["serverTitle", "serverTitle"],
   ["serverLabel", "serverUrl"],
   ["serverHint", "serverHint"],
   ["tokenLabel", "token"],
@@ -45,4 +52,33 @@ $("save").addEventListener("click", async () => {
   } catch (err) {
     result.textContent = `${t("failed")}: ${err.message}`;
   }
+});
+
+/** While an app is connected everything goes there, so the server's fields would only confuse. */
+function showApp(connected) {
+  $("appForm").hidden = connected;
+  $("disconnect").hidden = !connected;
+  $("appHint").textContent = t(connected ? "appConnected" : "appHint");
+  for (const id of ["serverTitle", "serverLabel", "serverUrl", "serverHint", "tokenLabel", "token", "save", "result"]) $(id).hidden = connected;
+}
+showApp(Boolean((await chrome.storage.local.get("app")).app));
+
+$("connect").addEventListener("click", async () => {
+  const button = $("connect");
+  // Asked here and not at install: only people who use the app need it.
+  if (!(await chrome.permissions.request({ origins: [`${APP_API}/*`] }))) return void ($("appResult").textContent = t("permissionDenied"));
+  button.disabled = true;
+  const { app, error } = await connect($("code").value);
+  button.disabled = false;
+  $("appResult").textContent = error ? t(error) : "";
+  if (error) return;
+  await chrome.storage.local.set({ app });
+  $("code").value = "";
+  showApp(true);
+});
+
+$("disconnect").addEventListener("click", async () => {
+  await chrome.storage.local.remove("app");
+  $("appResult").textContent = t("appRemoved");
+  showApp(false);
 });
