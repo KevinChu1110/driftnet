@@ -79,10 +79,10 @@ Collected data types, tick only:
 - **Website content**: the address and title of the page or link the user sends (and, to their own server only, its text and links).
 - **Web history**: with the app connected, the address and title of each page the user chooses to send pass through driftnet's server, with the time. They are encrypted end to end, but Chrome's policy counts sending as handling and has no exception for encrypted data. Nothing is recorded from pages the user does not send.
 - **Authentication information**: a random token that can only add links to the connected app is sent to driftnet's server. A token for the user's own server is sent only to that server. No website passwords or cookies.
+- **Location**: the dashboard names the IP address as an example of this type. With the app connected, driftnet's server sees the connection's IP address and keeps it only as a hash, for 48 hours or a little longer, to limit abuse; the hosting provider keeps connection logs. It is never used to work out where someone is.
 
-Not ticked: personally identifiable information, health, financial, personal communications, user
-activity, and location. Like any server, driftnet's sees the connection's IP address; it is used to
-limit abuse and in the hosting provider's connection logs, never to derive a place.
+Not ticked: personally identifiable information, health, financial, personal communications and user
+activity.
 
 Sources: [User data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
 ("handle" includes transmitting; web browsing activity includes the URLs a user interacts with) and
