@@ -7,7 +7,7 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-**[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://kevinchu1110.github.io/driftnet/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone app](#-iphone-app)** · **[Docs](#-docs)**
+**[▶ Try the demo](https://kevinchu1110.github.io/driftnet/demo/)** · **[Quick start](#-quick-start)** · **[Website](https://driftnetapp.com/)** · **[Chrome extension](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone app](#-iphone-app)** · **[Docs](#-docs)**
 
 🆕 **New in 2.1:** a [desktop app](docs/desktop.md) that needs no terminal, new releases of a GitHub repository on its card, "did you mean" in search, and a check for warning signs before you share a link. [What changed](CHANGELOG.md) · **Upgrading from 1.x?** Some MCP tool names changed: see the [upgrade table](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [Security model](docs/security.md) · [What stays stable](docs/stability.md)
 
