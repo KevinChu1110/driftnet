@@ -7,7 +7,7 @@
 
 [English](README.md) · **繁體中文**
 
-**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://kevinchu1110.github.io/driftnet/zh-TW/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone App](#-iphone-app)** · **[文件](#-文件)**
+**[▶ 線上試玩](https://kevinchu1110.github.io/driftnet/demo/)** · **[開始使用](#-開始使用)** · **[官方網站](https://driftnetapp.com/)** · **[Chrome 擴充](https://chromewebstore.google.com/detail/driftnet/inmlinbodfopmanbllkkjcgheelacddm)** · **[iPhone App](#-iphone-app)** · **[文件](#-文件)**
 
 🆕 **2.1 版新功能：** 不用開終端機的[桌面版](docs/zh-TW/desktop.md)、在卡片上看到 GitHub 專案的新版本、搜尋打錯字時會提示「你要找的是不是…」，以及分享前先檢查連結有沒有可疑跡象。[更新內容](CHANGELOG.md)（英文） · **從 1.x 升級？** 部分 MCP 工具改了名字，請看[升級對照表](https://github.com/KevinChu1110/driftnet/releases/tag/v2.0.0) · [安全模型](docs/zh-TW/security.md) · [哪些不會變](docs/zh-TW/stability.md)
 
