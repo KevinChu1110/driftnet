@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "今見ている投稿（本文、コメント、リンク、ログインが必要なページも）を自分の driftnet に送ります。Threads、X、Instagram に対応。"
+    "message": "ページを iPhone・iPad の driftnet アプリに保存。Threads、X、Instagram の投稿（本文、コメント、リンク）を自分のサーバーに送ることもできます。"
   },
   "actionTitle": {
     "message": "このページを driftnet に送る"
@@ -68,7 +68,7 @@
     "message": "このサーバーへのアクセス権限が許可されませんでした。"
   },
   "privacy": {
-    "message": "この拡張機能はボタンをクリックするか右クリックメニューを使ったときだけタブを読み取り、読み取った内容をご自身のサーバーにのみ送信します。"
+    "message": "ページを読み取るのは、ボタンをクリックしたときか右クリックメニューを使ったときだけです。送信先は、ここでの設定に従い、接続したアプリ、自分のサーバー、またはその両方に限られます。"
   },
   "worth_skip": {
     "message": "スキップ"
@@ -104,5 +104,75 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "driftnet アプリ（iPhone・iPad）"
+  },
+  "appHint": {
+    "message": "driftnetアプリのバージョン 1.2 以降が必要です。アプリの「設定」で「Chrome を接続」をタップし、表示されたコードをここに入力してください。送信するページのアドレスとタイトルはこのブラウザで暗号化され、driftnet のサーバーを経由しますが、サーバーは内容を読めません。"
+  },
+  "appCode": {
+    "message": "アプリのコード"
+  },
+  "appConnect": {
+    "message": "接続"
+  },
+  "appConnected": {
+    "message": "接続済みです。送信したページのアドレスとタイトルが、暗号化されてアプリに届きます。選択したテキストを送信した場合、アプリにはそのページのリンクが届きます。"
+  },
+  "appDisconnect": {
+    "message": "接続を解除"
+  },
+  "appRemoved": {
+    "message": "解除しました。アプリの設定でもこの Chrome を削除してください。"
+  },
+  "appSent": {
+    "message": "送信しました。次にアプリを開くとコレクションに入ります。"
+  },
+  "appBadCode": {
+    "message": "コードが違うか、期限切れです。アプリで新しいコードを作ってください。"
+  },
+  "appUnreachable": {
+    "message": "driftnet に接続できません。しばらくしてからもう一度お試しください。"
+  },
+  "appDisconnected": {
+    "message": "アプリがこのブラウザからのリンクを受け付けていません。設定で接続し直してください。"
+  },
+  "appFull": {
+    "message": "取り込み待ちのリンクが多すぎます。アプリを開いてください。"
+  },
+  "appSlowDown": {
+    "message": "一度に送りすぎです。あとでもう一度お試しください。"
+  },
+  "appCantSend": {
+    "message": "送れるのはウェブページだけです。"
+  },
+  "serverTitle": {
+    "message": "自分で運用する driftnet サーバー"
+  },
+  "alsoServer": {
+    "message": "自分の driftnet サーバーにも送信する"
+  },
+  "alsoServerHint": {
+    "message": "これまでどおり、サーバーにはページの本文とリンクも届きます。"
+  },
+  "appToo": {
+    "message": "アプリにも送信しました。"
+  },
+  "appPart": {
+    "message": "アプリ：$R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "自分のサーバー：$R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }

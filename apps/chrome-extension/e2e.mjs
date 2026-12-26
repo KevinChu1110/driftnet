@@ -8,7 +8,8 @@
 // Branded Chrome ignores --load-extension (Chrome 137+); use Chrome for Testing or Chromium.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createDecipheriv } from "node:crypto";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,7 +21,11 @@ if (!CHROME) {
   console.error("Set CHROME to a Chrome for Testing or Chromium binary.");
   process.exit(2);
 }
-const EXT = dirname(fileURLToPath(import.meta.url));
+const SRC = dirname(fileURLToPath(import.meta.url));
+// A copy, so that the app part can talk to a server on this computer.
+// APP_API and APP_CODE: use a real one, with a code a real app has made.
+const EXT = mkdtempSync(join(tmpdir(), "driftnet-ext-"));
+cpSync(SRC, EXT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listen = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
 
@@ -37,10 +42,17 @@ const SUMMARY = ZH
 
 // ── A fake driftnet: records what the extension sends ───────────────────────
 const received = [];
+const appCalls = [];
+let appStatus = 200;
 const api = createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
   res.setHeader("content-type", "application/json");
+  if (req.url === "/v1/browser-links") {
+    appCalls.push({ method: req.method, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : null });
+    res.statusCode = appStatus;
+    return res.end("{}");
+  }
   if (req.url === "/api/stats") return res.end(JSON.stringify({ items: 7, shares: 9, byCategory: {} }));
   if (req.url === "/api/ui") return res.end(JSON.stringify({ locale: "en", categories: { "coding-agent": { en: "Coding agents", "zh-TW": "AI 寫程式" } } }));
   if (req.url === "/api/ingest" && req.method === "POST") {
@@ -65,6 +77,9 @@ const api = createServer(async (req, res) => {
   res.end("{}");
 });
 const apiPort = await listen(api);
+const APP_API = process.env.APP_API ?? `http://127.0.0.1:${apiPort}`;
+const appJs = readFileSync(join(EXT, "app.js"), "utf8");
+writeFileSync(join(EXT, "app.js"), appJs.replace(/APP_API = "[^"]+"/, `APP_API = "${APP_API}"`));
 
 // ── A fake social post ──────────────────────────────────────────────────────
 const page = createServer((_req, res) => {
@@ -159,7 +174,7 @@ const cdp = (method, params = {}, sessionId) =>
     ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
 const evaluate = async (sessionId, expression) => {
-  const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+  const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 };
@@ -331,6 +346,52 @@ try {
   assert.doesNotMatch(down, /Failed to fetch/);
   assert.match(await evaluate(popup3, `document.querySelector("#status a").href`), /README(\.zh-TW)?\.md#-/);
   console.log("✓ driftnet not running reported:", down);
+
+  // 7. Connected to the app: address and title, encrypted.
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:${apiPort}" }).then(() => 1)`);
+  let before = received.length;
+  const code = process.env.APP_CODE ?? "ABCD-EFGH-JKMN-PQRS-TUVW";
+  await evaluate(options, `document.getElementById("code").value = ${JSON.stringify(code)}; document.getElementById("connect").click();`);
+  await waitFor(options, `!document.getElementById("disconnect").hidden`, "app connection");
+  assert.ok(await evaluate(options, `document.getElementById("alsoServer").checked && document.getElementById("serverUrl").offsetParent && document.getElementById("code").value === ""`));
+  await shoot(options, "options-app.png", 560, 640);
+  const sendToApp = async (pattern) => {
+    const p = await open(`chrome-extension://${extId}/popup.html?tab=${tabId}`);
+    return waitFor(p, `(() => { const s = document.getElementById("status"); return ${pattern}.test(s.textContent) && s.textContent; })()`, "app result");
+  };
+  // 7a. Someone who already had a server keeps it: both get the page.
+  console.log("✓ app and server:", await sendToApp("/Also sent|也已送到/"));
+  assert.equal(received.length, before + 1, "the server still gets the page");
+  assert.match(received.at(-1).body.page.text, /spec graph/);
+  if (!process.env.APP_API) assert.equal(appCalls.filter((c) => c.method === "POST").length, 1);
+  // 7b. One of the two fails: both results are shown.
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:9" }).then(() => 1)`);
+  console.log("✓ server down, app reached:", (await sendToApp("/Your server|你的伺服器/")).replace(/\n/g, " / "));
+  await evaluate(options, `chrome.storage.local.set({ serverUrl: "http://127.0.0.1:${apiPort}" }).then(() => 1)`);
+  // 7c. Switched off: the app only, and nothing for the server.
+  await evaluate(options, `document.getElementById("alsoServer").click()`);
+  await waitFor(options, `document.getElementById("server").hidden`, "server switched off");
+  before = received.length;
+  await shoot(options, "options-app-only.png", 560, 360);
+  console.log("✓ app only:", await sendToApp("/^Sent\\.|^已送出/"));
+  assert.equal(received.length, before, "the self-hosted server got nothing");
+  if (!process.env.APP_API) {
+    const { app } = await evaluate(options, `chrome.storage.local.get("app")`);
+    const { auth: appAuth, body: sent } = appCalls.at(-1);
+    assert.equal(appAuth, `Bearer ${app.token}`);
+    assert.deepEqual(Object.keys(sent).sort(), ["id", "sealed"]);
+    const box = Buffer.from(sent.sealed, "base64");
+    const d = createDecipheriv("aes-256-gcm", Buffer.from(app.key, "base64"), box.subarray(0, 12));
+    d.setAAD(Buffer.from(`driftnet-browser-v1:${sent.id}`)).setAuthTag(box.subarray(-16));
+    const link = JSON.parse(Buffer.concat([d.update(box.subarray(12, -16)), d.final()]));
+    assert.deepEqual(link, { url: `http://127.0.0.1:${pagePort}/post`, title: "AI Tools Daily" });
+    appStatus = 401;
+    console.log("✓ app removed the browser:", await sendToApp("/no longer accepts|已不接受/"));
+  }
+  await evaluate(options, `document.getElementById("disconnect").click()`);
+  await waitFor(options, `document.getElementById("disconnect").hidden`, "disconnected");
+  assert.deepEqual(await evaluate(options, `chrome.storage.local.get("app")`), {});
+  console.log("✓ app disconnected");
   console.log("\nall extension checks passed");
 } catch (err) {
   failed = true;
@@ -342,6 +403,7 @@ try {
   page.close();
   fixtures.close();
   // Chrome may still be writing for a moment: retry, or the run fails after every check has passed.
+  rmSync(EXT, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   process.exit(failed ? 1 : 0);
 }

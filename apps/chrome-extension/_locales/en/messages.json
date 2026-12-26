@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "Send the post you're looking at (text, comments, links, even behind a login) to your own driftnet. Reads Threads, X and Instagram."
+    "message": "Save pages to the driftnet iPhone app, or send posts (text, comments, links) from Threads, X and Instagram to your own server."
   },
   "actionTitle": {
     "message": "Send this page to driftnet"
@@ -68,7 +68,7 @@
     "message": "Permission to reach this server was not granted."
   },
   "privacy": {
-    "message": "The extension only reads a tab when you click it or use the right-click menu, and sends what it read to your server only."
+    "message": "The extension reads a page only when you click it or use the right-click menu. It sends only to the app you connected, to your own server, or to both, as set here."
   },
   "worth_skip": {
     "message": "skip"
@@ -104,5 +104,75 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "driftnet app (iPhone, iPad)"
+  },
+  "appHint": {
+    "message": "Needs the driftnet app, version 1.2 or later. In the app, open Settings, tap Connect Chrome, and enter the code here. The address and title of each page you send are encrypted in this browser and pass through driftnet's server, which cannot read them."
+  },
+  "appCode": {
+    "message": "Code from the app"
+  },
+  "appConnect": {
+    "message": "Connect"
+  },
+  "appConnected": {
+    "message": "Connected. The app gets the address and title of what you send, encrypted. If you select text and send it, the app gets the page it is on."
+  },
+  "appDisconnect": {
+    "message": "Disconnect"
+  },
+  "appRemoved": {
+    "message": "Disconnected. Remove this Chrome in the app's settings too."
+  },
+  "appSent": {
+    "message": "Sent. It is in your collection the next time you open the app."
+  },
+  "appBadCode": {
+    "message": "This code is wrong or no longer valid. Get a new one in the app."
+  },
+  "appUnreachable": {
+    "message": "Can't reach driftnet right now. Try again in a moment."
+  },
+  "appDisconnected": {
+    "message": "The app no longer accepts links from this browser. Connect again in the settings."
+  },
+  "appFull": {
+    "message": "Too many links are waiting. Open the app to take them in."
+  },
+  "appSlowDown": {
+    "message": "Too many links at once. Try again later."
+  },
+  "appCantSend": {
+    "message": "Only web pages can be sent."
+  },
+  "serverTitle": {
+    "message": "Your own driftnet server"
+  },
+  "alsoServer": {
+    "message": "Also send to my own driftnet server"
+  },
+  "alsoServerHint": {
+    "message": "It gets the page's text and links too, as before."
+  },
+  "appToo": {
+    "message": "Also sent to the app."
+  },
+  "appPart": {
+    "message": "App: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "Your server: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }

@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "Envía la publicación que estás viendo (texto, comentarios, enlaces, incluso tras iniciar sesión) a tu propio driftnet. Compatible con Threads, X e Instagram."
+    "message": "Guarda páginas en la app driftnet para iPhone, o envía publicaciones de Threads, X e Instagram con comentarios a tu servidor."
   },
   "actionTitle": {
     "message": "Enviar esta página a driftnet"
@@ -68,7 +68,7 @@
     "message": "No se concedió permiso para acceder a este servidor."
   },
   "privacy": {
-    "message": "La extensión solo lee una pestaña cuando haces clic en ella o usas el menú contextual, y envía lo leído únicamente a tu servidor."
+    "message": "La extensión solo lee una página cuando haces clic en el botón o usas el menú contextual. Solo envía a la app que conectaste, a tu propio servidor o a ambos, según lo que elijas aquí."
   },
   "worth_skip": {
     "message": "omitir"
@@ -104,5 +104,75 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "App driftnet (iPhone, iPad)"
+  },
+  "appHint": {
+    "message": "Necesita la app driftnet 1.2 o posterior. En la app, abre Ajustes, toca Conectar Chrome e introduce aquí el código. La dirección y el título de cada página que envías se cifran en este navegador y pasan por el servidor de driftnet, que no puede leerlos."
+  },
+  "appCode": {
+    "message": "Código de la app"
+  },
+  "appConnect": {
+    "message": "Conectar"
+  },
+  "appConnected": {
+    "message": "Conectado. La app recibe, cifrados, la dirección y el título de lo que envías. Si seleccionas texto y lo envías, la app recibe la página donde está."
+  },
+  "appDisconnect": {
+    "message": "Desconectar"
+  },
+  "appRemoved": {
+    "message": "Desconectado. Quita también este Chrome en los ajustes de la app."
+  },
+  "appSent": {
+    "message": "Enviado. Estará en tu colección la próxima vez que abras la app."
+  },
+  "appBadCode": {
+    "message": "El código no es correcto o ha caducado. Crea otro en la app."
+  },
+  "appUnreachable": {
+    "message": "Ahora no se puede conectar con driftnet. Inténtalo en un momento."
+  },
+  "appDisconnected": {
+    "message": "La app ya no acepta enlaces de este navegador. Vuelve a conectarlo en los ajustes."
+  },
+  "appFull": {
+    "message": "Hay demasiados enlaces en espera. Abre la app para recibirlos."
+  },
+  "appSlowDown": {
+    "message": "Demasiados enlaces a la vez. Inténtalo más tarde."
+  },
+  "appCantSend": {
+    "message": "Solo se pueden enviar páginas web."
+  },
+  "serverTitle": {
+    "message": "Tu propio servidor driftnet"
+  },
+  "alsoServer": {
+    "message": "Enviar también a mi propio servidor driftnet"
+  },
+  "alsoServerHint": {
+    "message": "Como antes, también recibe el texto y los enlaces de la página."
+  },
+  "appToo": {
+    "message": "También se envió a la app."
+  },
+  "appPart": {
+    "message": "App: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "Tu servidor: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }

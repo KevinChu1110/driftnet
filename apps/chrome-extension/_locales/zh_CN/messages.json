@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "把你正在看的帖子（正文、评论、链接，登录后才能看到的也行）发送到你自己的 driftnet。支持 Threads、X 和 Instagram。"
+    "message": "把网页保存到 iPhone、iPad 上的 driftnet App，或把 Threads、X、Instagram 帖子的正文、评论和链接发送到你自己的 driftnet 服务器。"
   },
   "actionTitle": {
     "message": "将此页面发送到 driftnet"
@@ -68,7 +68,7 @@
     "message": "未授予访问此服务器的权限。"
   },
   "privacy": {
-    "message": "扩展仅在你点击图标或使用右键菜单时读取当前标签页，且仅将读取的内容发送到你自己的服务器。"
+    "message": "只有当你点击按钮或使用右键菜单时，扩展程序才会读取网页。内容只会按这里的设置，发送到你连接的 App、你自己的服务器，或两者。"
   },
   "worth_skip": {
     "message": "跳过"
@@ -104,5 +104,75 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.zh-TW.md#-開始使用"
+  },
+  "appTitle": {
+    "message": "driftnet App（iPhone、iPad）"
+  },
+  "appHint": {
+    "message": "需要 driftnet App 1.2 或更高版本。在 App 中打开“设置”，点“连接 Chrome”，把连接码填在这里。你发送的网页，其网址和标题会先在此浏览器中加密，再经过 driftnet 的服务器，服务器无法读取内容。"
+  },
+  "appCode": {
+    "message": "App 的连接码"
+  },
+  "appConnect": {
+    "message": "连接"
+  },
+  "appConnected": {
+    "message": "已连接。App 会收到你发送的网址和标题，传输时已加密。选中文字再发送时，App 收到的是该网页的链接。"
+  },
+  "appDisconnect": {
+    "message": "断开连接"
+  },
+  "appRemoved": {
+    "message": "已断开。请在 App 的设置里也移除这个 Chrome。"
+  },
+  "appSent": {
+    "message": "已发送。下次打开 App 就会在收藏里。"
+  },
+  "appBadCode": {
+    "message": "连接码不对或已失效，请在 App 里重新生成一组。"
+  },
+  "appUnreachable": {
+    "message": "现在连不上 driftnet，请稍后再试。"
+  },
+  "appDisconnected": {
+    "message": "App 已不接受这个浏览器的链接，请到设置重新连接。"
+  },
+  "appFull": {
+    "message": "等待收进 App 的链接太多了，请先打开 App。"
+  },
+  "appSlowDown": {
+    "message": "一次发送太多了，请稍后再试。"
+  },
+  "appCantSend": {
+    "message": "只能发送网页。"
+  },
+  "serverTitle": {
+    "message": "自己架设的 driftnet 服务器"
+  },
+  "alsoServer": {
+    "message": "同时发送到我自己的 driftnet 服务器"
+  },
+  "alsoServerHint": {
+    "message": "和以前一样，服务器还会收到网页的文字和链接。"
+  },
+  "appToo": {
+    "message": "也已发送到 App。"
+  },
+  "appPart": {
+    "message": "App：$R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "你的服务器：$R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }

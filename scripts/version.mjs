@@ -38,7 +38,9 @@ for (const { path, pattern, count } of FILES) {
   texts.set(path, text);
   const versions = found(text, pattern);
   if (versions.length !== count) problems.push(`${path}: expected ${count} version field(s), found ${versions.length}`);
-  else if (arg === "--check") for (const v of versions) if (v !== target) problems.push(`${path}: ${v}, expected ${target}`);
+  // The extension may add a fourth number for a store update of its own between releases (2.1.3.1).
+  else if (arg === "--check")
+    for (const v of versions) if (v !== target && !(path.startsWith("apps/chrome-extension/") && v.startsWith(`${target}.`))) problems.push(`${path}: ${v}, expected ${target}`);
 }
 
 // Nothing is written unless every file has the fields it should.

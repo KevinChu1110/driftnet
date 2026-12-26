@@ -3,7 +3,7 @@
     "message": "driftnet"
   },
   "description": {
-    "message": "지금 보고 있는 게시물(본문, 댓글, 링크, 로그인이 필요한 페이지 포함)을 나만의 driftnet으로 보냅니다. Threads, X, Instagram을 지원합니다."
+    "message": "웹페이지를 iPhone·iPad의 driftnet 앱에 저장하거나, Threads, X, Instagram 게시물(본문, 댓글, 링크)을 내 driftnet 서버로 보냅니다."
   },
   "actionTitle": {
     "message": "이 페이지를 driftnet으로 보내기"
@@ -68,7 +68,7 @@
     "message": "이 서버에 접속할 권한이 허용되지 않았습니다."
   },
   "privacy": {
-    "message": "이 확장 프로그램은 버튼을 클릭하거나 오른쪽 클릭 메뉴를 사용할 때만 탭을 읽으며, 읽은 내용은 사용자의 서버로만 전송합니다."
+    "message": "버튼을 클릭하거나 오른쪽 클릭 메뉴를 사용할 때만 페이지를 읽습니다. 내용은 여기 설정에 따라 연결한 앱, 내 서버 또는 둘 다로만 전송됩니다."
   },
   "worth_skip": {
     "message": "건너뛰기"
@@ -104,5 +104,75 @@
   },
   "helpUrl": {
     "message": "https://github.com/KevinChu1110/driftnet/blob/main/README.md#-quick-start"
+  },
+  "appTitle": {
+    "message": "driftnet 앱(iPhone, iPad)"
+  },
+  "appHint": {
+    "message": "driftnet 앱 1.2 이상이 필요합니다. 앱의 ‘설정’에서 ‘Chrome 연결’을 누르고 표시된 코드를 여기에 입력하세요. 보내는 페이지의 주소와 제목은 이 브라우저에서 암호화된 뒤 driftnet 서버를 거치며, 서버는 내용을 읽을 수 없습니다."
+  },
+  "appCode": {
+    "message": "앱의 코드"
+  },
+  "appConnect": {
+    "message": "연결"
+  },
+  "appConnected": {
+    "message": "연결되었습니다. 보낸 페이지의 주소와 제목이 암호화되어 앱으로 전달됩니다. 선택한 텍스트를 보내면 앱에는 해당 페이지의 링크가 전달됩니다."
+  },
+  "appDisconnect": {
+    "message": "연결 해제"
+  },
+  "appRemoved": {
+    "message": "연결을 해제했습니다. 앱 설정에서도 이 Chrome을 제거하세요."
+  },
+  "appSent": {
+    "message": "보냈습니다. 다음에 앱을 열면 컬렉션에 있습니다."
+  },
+  "appBadCode": {
+    "message": "코드가 틀렸거나 만료되었습니다. 앱에서 새 코드를 만드세요."
+  },
+  "appUnreachable": {
+    "message": "지금 driftnet에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+  },
+  "appDisconnected": {
+    "message": "앱이 더 이상 이 브라우저의 링크를 받지 않습니다. 설정에서 다시 연결하세요."
+  },
+  "appFull": {
+    "message": "대기 중인 링크가 너무 많습니다. 앱을 열어 가져오세요."
+  },
+  "appSlowDown": {
+    "message": "한 번에 너무 많이 보냈습니다. 나중에 다시 시도하세요."
+  },
+  "appCantSend": {
+    "message": "웹페이지만 보낼 수 있습니다."
+  },
+  "serverTitle": {
+    "message": "직접 운영하는 driftnet 서버"
+  },
+  "alsoServer": {
+    "message": "내 driftnet 서버로도 보내기"
+  },
+  "alsoServerHint": {
+    "message": "이전처럼 서버에는 페이지의 텍스트와 링크도 전달됩니다."
+  },
+  "appToo": {
+    "message": "앱으로도 보냈습니다."
+  },
+  "appPart": {
+    "message": "앱: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
+  },
+  "serverPart": {
+    "message": "내 서버: $R$",
+    "placeholders": {
+      "r": {
+        "content": "$1"
+      }
+    }
   }
 }

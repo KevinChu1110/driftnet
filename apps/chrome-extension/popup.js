@@ -44,9 +44,12 @@ async function render(status) {
     return;
   }
 
+  if (status.app && !status.result) return void (box.textContent = t("appSent"));
+
   const { item, cached } = status.result;
   const s = item.summary;
   box.textContent = cached ? t("alreadySaved") : t("saved");
+  if (status.app) box.append(` ${t("appToo")}`);
   const head = el("h2", s?.name ?? item.title);
   const tags = el("div");
   tags.append(el("span", await categoryLabel(status.serverUrl, item.category), "badge"), el("span", t(`worth_${item.worth.replace("-", "_")}`) || item.worth, "badge"));

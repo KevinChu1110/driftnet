@@ -31,5 +31,9 @@
 未封裝的版本有自己的擴充功能 ID。沒設密碼的 driftnet 只信任商店版本，所以請在擴充功能的設定裡填 token，
 或把 `DRIFTNET_EXTENSION_ID` 設成 `chrome://extensions` 顯示的 ID（見[設定](settings.md)）。
 
-預設連 `http://localhost:8787`；用遠端伺服器的話，到擴充的設定填網址和 token。只有你按下時才讀取該分頁，內容只送到你自己的伺服器。
+**送到哪裡。** 預設送到 `http://localhost:8787`；用遠端伺服器的話，到擴充的設定填網址和 token。也可以連接
+iPhone、iPad 上的 driftnet App（1.2 以上）：在 App 打開「設定」，按「連接 Chrome」，把連接碼填進擴充的設定。
+App 只會收到在瀏覽器裡加密過的網址和標題。原本就有用伺服器的話，兩邊都會收到；只想送到 App，可以在設定裡關掉伺服器。
+
+只有你按下時才讀取該分頁。
 見[隱私權政策](../../apps/chrome-extension/store/PRIVACY.md)。

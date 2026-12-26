@@ -33,6 +33,11 @@ An unpacked build has its own extension id. A driftnet with no password trusts o
 either put a token in the extension's settings, or set `DRIFTNET_EXTENSION_ID` to the id shown on
 `chrome://extensions` (see [Settings](settings.md)).
 
-It talks to `http://localhost:8787`; for a remote server, set the URL and token in its settings. It
-reads a tab only when you click, and sends only to your own server. See the
+**Where it sends.** To `http://localhost:8787` by default; for a remote server, set the URL and token in its
+settings. You can also connect the driftnet app (1.2 or later) on an iPhone or iPad: in the app, open
+**Settings**, tap **Connect Chrome**, and enter the code in the extension's settings. The app gets only the
+address and title, encrypted in the browser. If you already use a server, both get what you send; switch the
+server off in the settings if you only want the app.
+
+It reads a tab only when you click. See the
 [privacy policy](../apps/chrome-extension/store/PRIVACY.md).
